@@ -37,7 +37,7 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "shortcutName": "XI Forever Offline"
+      "shortcutName": "XIFO App"
     },
     "linux": {
       "target": "AppImage",
