@@ -16,6 +16,8 @@ export type GearSlot = { key: string; label: string; mask: number };
 // the game's equipment slot bits (item_equipment.slot); rings fit either ring slot
 export const SLOTS: Record<'fish' | 'craft', GearSlot[]> = {
   fish: [
+    // (2026-12-05, VirtualReality) the Forever Pole (main) and Forever Patch (head) carry fishing skill too
+    { key: 'main', label: 'Main', mask: 1 }, { key: 'head', label: 'Head', mask: 16 },
     { key: 'body', label: 'Body', mask: 32 }, { key: 'hands', label: 'Hands', mask: 64 },
     { key: 'legs', label: 'Legs', mask: 128 }, { key: 'feet', label: 'Feet', mask: 256 },
   ],
