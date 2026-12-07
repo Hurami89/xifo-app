@@ -25,7 +25,8 @@ export type Card = {
 /** Crafting done in the app, as it is sent: results on their way home, the character's own materials used, skill gained
  *  (tenths, by craft name; negative when the specialization rule took it), gil spent in the shop, how many crafts. */
 export type CraftPart = { n: number; made: { item: number; count: number }[]; used: { item: number; count: number }[];
-  skills: Record<string, number>; gil: number };
+  skills: Record<string, number>; gil: number;
+  earned?: number; sold?: { item: number; count: number }[] };   // (2026-12-06, notsensible) gil from selling in the app
 export type TmCard = { uid: number; id: number; type: 'P' | 'M' | 'X' | 'A'; arrows: number; atk: number; pdef: number; mdef: number };
 export type Pending = { id: string; char: string; made: number; count: number; skill: number; gil: number;
   tetra?: { gil: number; wins: number; upgrades: { uid: number }[] } | null; craft?: CraftPart | null };

@@ -235,6 +235,8 @@ export type Bench = {
   skill: number[];                     // tenths gained (or lost) per craft, not yet sent
   gil: number;                         // gil spent in the shop, not yet sent
   n: number;                           // crafts not yet sent
+  earned?: number;                     // (2026-12-06, notsensible) gil from selling here, not yet sent
+  sold?: Record<string, number>;       // what was sold, not yet sent (for the launcher's log)
 };
 export const freshBench = (): Bench => ({ stock: {}, used: {}, made: {}, skill: [0, 0, 0, 0, 0, 0, 0, 0], gil: 0, n: 0 });
 
@@ -243,11 +245,23 @@ export const freshBench = (): Bench => ({ stock: {}, used: {}, made: {}, skill: 
 export type Session = {
   world: World; skills: Skills; keys: number[]; bags: Record<number, number>; gil: number; bench: Bench;
   rebuy: boolean; keep: boolean;
+  stopAtCap?: boolean;                 // (2026-12-06, Quaiton) auto-craft stops once the recipe gives no more skill-ups
+  sellTo?: SellTo | null;              // (2026-12-06, notsensible) results are sold right away instead of kept or sent home
 };
+export type SellTo = 'npc' | 'ah';
 export type Bought = { id: number; n: number; price: number; source: 'shop' | 'ah' };
 export type Step =
-  | { ok: true; outcome: Outcome; failCraft: number; item: number; qty: number; lost: number[]; ups: SkillChange[]; bought: Bought[] }
-  | { ok: false; why: Exclude<Why, null> | 'materials' | 'gil'; missing: { id: number; n: number }[]; cost: number };
+  | { ok: true; outcome: Outcome; failCraft: number; item: number; qty: number; lost: number[]; ups: SkillChange[]; bought: Bought[]; sold: number }
+  | { ok: false; why: Exclude<Why, null> | 'materials' | 'gil' | 'cap'; missing: { id: number; n: number }[]; cost: number };
+
+/** (2026-12-06, Quaiton) True when no craft of the recipe can rise from it any more: each is at its guild rank's cap, or
+ *  the recipe is no longer above it (the same rules rollSkillUps uses). */
+export function capped(r: Recipe, s: Skills, world: World): boolean {
+  return r.skills.every(([c, level]) => {
+    const have = s.skill[c];
+    return have >= (s.rank[c] + 1) * 100 || level - Math.floor(have / 10) <= (world.modern ? -11 : 0);
+  });
+}
 
 const add = (m: Record<string, number>, id: number, n: number) => {
   const v = (m[id] || 0) + n;
@@ -318,19 +332,25 @@ export function craftOnce(r: Recipe, x: Session, rng: Rng = Math.random): Step {
   const { outcome, failCraft } = rollSynth(r, x.skills, x.world, rng);
   take(x, crystal, 1);
   let lost: number[] = [];
-  let item = 0, qty = 0;
+  let item = 0, qty = 0, sold = 0;
   if (outcome === 'fail') {
     lost = rollLoss(r, rng);
     lost.forEach((id) => take(x, id, 1));
   } else {
     r.ingredients.forEach((id) => take(x, id, 1));
     [item, qty] = resultOf(r, outcome);
-    add(x.keep ? x.bench.stock : x.bench.made, item, qty);
+    if (x.sellTo && sellPriceOf(item, x.world, x.sellTo) > 0) {
+      add(x.bench.stock, item, qty);
+      sold = sell(x.bench, item, qty, x.world, x.sellTo);
+      x.gil += sold;
+    } else {
+      add(x.keep ? x.bench.stock : x.bench.made, item, qty);
+    }
   }
   const ups = rollSkillUps(r, x.skills, x.world, outcome, rng);
   ups.forEach((u) => { x.bench.skill[u.craft] += u.amount; });
   x.bench.n += 1;
-  return { ok: true, outcome, failCraft, item, qty, lost, ups, bought };
+  return { ok: true, outcome, failCraft, item, qty, lost, ups, bought, sold };
 }
 
 /** Send things from the shelf home (all of an item, or everything). */
@@ -342,6 +362,28 @@ export function sendHome(bench: Bench, id?: number) {
   });
 }
 
+/** (2026-12-06, notsensible) What one of an item fetches when sold from the app: the NPC's price, or the auction house's
+ *  going price (as buying there; never for hardcore characters, nor for Exclusive items). 0 = it can't be sold that way. */
+export function sellPriceOf(id: number, world: World, to: SellTo): number {
+  const it = ITEMS[id];
+  if (!it) return 0;
+  if (to === 'npc') return it.sell > 0 ? it.sell : 0;
+  if (!world.ah || it.ah <= 0 || it.ex) return 0;
+  return Math.max(Math.floor(it.ah * world.ahRate), it.sell);
+}
+
+/** Sell up to `n` of an item from the shelf. Returns the gil it brought (0 when it can't be sold that way). */
+export function sell(bench: Bench, id: number, n: number, world: World, to: SellTo): number {
+  const price = sellPriceOf(id, world, to);
+  n = Math.min(n, bench.stock[id] || 0);
+  if (price <= 0 || n <= 0) return 0;
+  add(bench.stock, id, -n);
+  bench.earned = (bench.earned || 0) + price * n;
+  bench.sold = bench.sold || {};
+  add(bench.sold, id, n);
+  return price * n;
+}
+
 /** The crafts the auto-crafter made while the app was closed: at most CATCHUP_HOURS, until something runs out. */
 export function catchUp(r: Recipe, x: Session, sinceMs: number, nowMs: number, rng: Rng = Math.random):
   { steps: Extract<Step, { ok: true }>[]; stopped: Extract<Step, { ok: false }> | null; usedMs: number } {
@@ -350,6 +392,7 @@ export function catchUp(r: Recipe, x: Session, sinceMs: number, nowMs: number, r
   const steps: Extract<Step, { ok: true }>[] = [];
   let stopped: Extract<Step, { ok: false }> | null = null;
   for (let i = 0; i < count; i++) {
+    if (x.stopAtCap && capped(r, x.skills, x.world)) { stopped = { ok: false, why: 'cap', missing: [], cost: 0 }; break; }
     const step = craftOnce(r, x, rng);
     if (!step.ok) { stopped = step; break; }
     steps.push(step);

@@ -23,7 +23,7 @@ import { sfx } from './sfx';
 const RANKS = ['Amateur', 'Recruit', 'Initiate', 'Novice', 'Apprentice', 'Journeyman', 'Craftsman', 'Artisan', 'Adept', 'Veteran', 'Expert'];
 const WHY: Record<string, string> = { content: "that content is switched off in your world", key: 'it needs a guild key item you do not have',
   skill: 'it is more than 15 levels above your skill', rare: 'you already have that Rare item', materials: 'the materials ran out',
-  gil: 'the gil ran out' };
+  gil: 'the gil ran out', cap: 'this recipe gives no more skill-ups (Stop at skill cap is on)' };
 
 type Run = { at: number; recipe: number; auto: boolean };
 type Save = {
@@ -32,6 +32,8 @@ type Save = {
   recipe: number | null; tab: number;
   run: Run | null;                       // the craft on the bench: when it began (for the catch-up) and whether Auto is on
   rebuy: boolean; keep: boolean;
+  stopCap?: boolean;                     // (2026-12-06, Quaiton) auto-craft stops once the recipe gives no more skill-ups
+  sellTo?: E.SellTo | null;              // (2026-12-06, notsensible) sell each result right away (NPC or auction house)
   total: number; hq: number; breaks: number;
 };
 const fresh = (): Save => ({ bench: E.freshBench(), outbox: null, recipe: null, tab: 0, run: null, rebuy: false, keep: false, total: 0, hq: 0, breaks: 0 });
@@ -42,8 +44,10 @@ const partOf = (b: E.Bench): CraftPart => ({
   made: Object.entries(b.made).map(([id, n]) => ({ item: Number(id), count: n })),
   used: Object.entries(b.used).map(([id, n]) => ({ item: Number(id), count: n })),
   skills: Object.fromEntries(b.skill.map((v, i) => [E.CRAFTS[i], v]).filter(([, v]) => v !== 0)),
+  earned: b.earned || 0,
+  sold: Object.entries(b.sold || {}).map(([id, n]) => ({ item: Number(id), count: n })),
 });
-const hasWork = (b: E.Bench) => b.n > 0 || b.gil > 0 || Object.keys(b.made).length > 0 || Object.keys(b.used).length > 0 || b.skill.some((v) => v !== 0);
+const hasWork = (b: E.Bench) => b.n > 0 || b.gil > 0 || (b.earned || 0) > 0 || Object.keys(b.made).length > 0 || Object.keys(b.used).length > 0 || b.skill.some((v) => v !== 0);
 
 export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsHint: Card[] | null; goMe: () => void; active?: boolean }) {
   const [cards, setCards] = useState<Card[] | null>(cardsHint);
@@ -153,9 +157,12 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
     parts.forEach((p) => p.used.forEach((u) => { bags[u.item] = (bags[u.item] || 0) - u.count; }));
     Object.entries(s.bench.used).forEach(([id, n]) => { bags[Number(id)] = (bags[Number(id)] || 0) - n; });
     Object.keys(bags).forEach((id) => { if (bags[Number(id)] <= 0) delete bags[Number(id)]; });
-    const gil = Math.max(0, card.gil - pendingFor.reduce((n, p) => n + p.gil, 0) - (outbox?.craft?.gil || 0) - s.bench.gil - fishGil);
+    // (2026-12-06) gil from selling here (sent or not yet) can be spent at once: the launcher adds it before taking what was spent
+    const earned = parts.reduce((n, p) => n + (p.earned || 0), 0) + (s.bench.earned || 0);
+    const gil = Math.max(0, card.gil + earned - pendingFor.reduce((n, p) => n + p.gil, 0) - (outbox?.craft?.gil || 0) - s.bench.gil - fishGil);
     return { world, skills: { skill, rank, bonus: gear.craft, ring: gear.ring }, keys: card.craft.keys, bags, gil,
-      bench: JSON.parse(JSON.stringify(s.bench)), rebuy: s.rebuy, keep: s.keep };
+      bench: JSON.parse(JSON.stringify(s.bench)), rebuy: s.rebuy, keep: s.keep, stopAtCap: !!s.stopCap,
+      sellTo: s.sellTo === 'ah' && !world.ah ? null : s.sellTo || null };
   }, [card, pendingFor, outbox, world, fishGil, gear]);
   const now = sessionOf(save);
   const recipe = save.recipe ? E.RECIPE[save.recipe] || null : null;
@@ -215,7 +222,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
       sfx('lost');
     } else {
       const hq = step.outcome !== 'nq';
-      say(`${hq ? 'High quality! ' : ''}Made ${step.qty} ${E.itemName(step.item)}${x.keep ? ' (kept on the shelf)' : ''}.`, 'good');
+      say(`${hq ? 'High quality! ' : ''}Made ${step.qty} ${E.itemName(step.item)}${step.sold ? `, sold for ${step.sold.toLocaleString()} gil` : x.keep ? ' (kept on the shelf)' : ''}.`, 'good');
       sfx(hq ? 'gold' : 'catch');
     }
     step.ups.forEach((u) => {
@@ -236,6 +243,16 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
     return true;
   };
 
+  /** (2026-12-06, notsensible) Sell everything of one item on the shelf. */
+  const sellShelf = (id: number, to: E.SellTo) => {
+    const w = live.current.sessionOf(saveRef.current)?.world;
+    if (!w) return;
+    let got = 0;
+    const n = saveRef.current.bench.stock[id] || 0;
+    update((d) => { got = E.sell(d.bench, id, n, w, to); });
+    if (got) { say(`Sold ${n} ${E.itemName(id)} ${to === 'ah' ? 'on the auction house' : 'to an NPC'} for ${got.toLocaleString()} gil.`, 'good'); sfx('gold', 0.6); soon(); }
+  };
+
   const stop = (text?: string) => {
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
     if (saveRef.current.run) update((d) => { d.run = null; });
@@ -253,6 +270,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
     const step = E.craftOnce(r, x);
     if (!settle(r, x, step)) return stop(`Crafting stopped: ${WHY[(step as any).why] || 'it cannot be made'}.`);
     soon();
+    if (run.auto && x.stopAtCap && E.capped(r, x.skills, x.world)) return stop(`Auto-craft stopped: ${WHY.cap}.`);
     if (run.auto) begin(r, true); else stop();
   };
 
@@ -262,7 +280,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
     if (!x) return;
     const why = E.blocked(r, x.skills, x.world, x.keys, (id) => E.holding(x, id) + (x.bench.made[id] || 0));
     const short = E.shortFor(r, x);
-    const stuck = why || (short.missing.length && (!x.rebuy || short.cost === Infinity) ? 'materials' : short.cost > x.gil ? 'gil' : null);
+    const stuck = why || (auto && x.stopAtCap && E.capped(r, x.skills, x.world) ? 'cap' : null) || (short.missing.length && (!x.rebuy || short.cost === Infinity) ? 'materials' : short.cost > x.gil ? 'gil' : null);
     if (stuck) return stop(`Can't craft ${r.name}: ${WHY[stuck]}.`);
     update((d) => { d.run = { at: Date.now(), recipe: r.id, auto }; });
     if (timer.current) clearTimeout(timer.current);
@@ -289,16 +307,17 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
     const before = [...x.skills.skill];
     const got = E.catchUp(r, x, run.at, Date.now());
     const made: Record<number, number> = {};
-    let hq = 0, breaks = 0, spent = 0;
+    let hq = 0, breaks = 0, spent = 0, gained = 0;
     got.steps.forEach((st0) => {
       if (st0.outcome === 'fail') breaks += 1; else { made[st0.item] = (made[st0.item] || 0) + st0.qty; if (st0.outcome !== 'nq') hq += 1; }
       st0.bought.forEach((b) => { spent += b.n * b.price; });
+      gained += st0.sold;
     });
     update((d) => { d.bench = x.bench; d.total += got.steps.length; d.hq += hq; d.breaks += breaks; });
     const mins = Math.round(Math.min(elapsed, E.CATCHUP_HOURS * 3600000) / 60000);
     const list = Object.entries(made).map(([id, n]) => `${n} ${E.itemName(Number(id))}`).join(', ');
     say(`While you were away (${mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`}): ${got.steps.length} crafts`
-      + `${list ? `, made ${list}` : ''}${hq ? ` (${hq} high quality)` : ''}${breaks ? `, ${breaks} failed` : ''}${spent ? `, ${spent.toLocaleString()} gil spent` : ''}.`,
+      + `${list ? `, made ${list}` : ''}${hq ? ` (${hq} high quality)` : ''}${breaks ? `, ${breaks} failed` : ''}${spent ? `, ${spent.toLocaleString()} gil spent` : ''}${gained ? `, ${gained.toLocaleString()} gil from selling` : ''}.`,
       got.steps.length ? 'good' : 'info');
     E.CRAFTS.forEach((name, i) => {
       const d = x.skills.skill[i] - before[i];
@@ -469,6 +488,10 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
                 <T style={[st.rowText, { color: C.ink }]}>{E.itemName(Number(id))}</T>
                 <T style={st.rowSub}>x{n}</T>
                 <Btn small label="Send home" onPress={() => { update((d) => { E.sendHome(d.bench, Number(id)); }); soon(); }} />
+                {E.sellPriceOf(Number(id), x.world, 'npc') > 0
+                  ? <Btn small label={`Sell ${(E.sellPriceOf(Number(id), x.world, 'npc') * n).toLocaleString()}g`} onPress={() => { sellShelf(Number(id), 'npc'); }} /> : null}
+                {E.sellPriceOf(Number(id), x.world, 'ah') > 0
+                  ? <Btn small label={`AH ${(E.sellPriceOf(Number(id), x.world, 'ah') * n).toLocaleString()}g`} onPress={() => { sellShelf(Number(id), 'ah'); }} /> : null}
               </View>
             )) : <T style={st.none}>The shelf is empty.</T>}
           </Pane>
@@ -529,6 +552,9 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
             <View style={st.tools}>
               <Btn small active={save.rebuy} label={`Auto-rebuy: ${save.rebuy ? 'on' : 'off'}`} onPress={() => update((d) => { d.rebuy = !d.rebuy; })} style={st.tool} />
               <Btn small active={save.keep} label={`Results: ${save.keep ? 'keep here' : 'send home'}`} onPress={() => update((d) => { d.keep = !d.keep; })} style={st.tool} />
+              <Btn small active={!!save.sellTo} label={`Sell results: ${save.sellTo === 'npc' ? 'to an NPC' : save.sellTo === 'ah' ? 'auction house' : 'off'}`}
+                onPress={() => update((d) => { d.sellTo = !d.sellTo ? 'npc' : d.sellTo === 'npc' && x.world.ah ? 'ah' : null; })} style={st.tool} />
+              <Btn small active={!!save.stopCap} label={`Stop at skill cap: ${save.stopCap ? 'on' : 'off'}`} onPress={() => update((d) => { d.stopCap = !d.stopCap; })} style={st.tool} />
             </View>
             <Strip title="Materials" right={short && short.missing.length && short.cost !== Infinity
               ? <T style={st.rowSub}>missing: {short.cost.toLocaleString()} gil</T> : undefined} />
