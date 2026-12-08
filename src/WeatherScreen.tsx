@@ -19,6 +19,8 @@ const PIXEL_B = 'Pixel-Bold';
 const AREAS = [...new Set(ZONES.map((z) => z.area))];
 const MOG_AT = { x: 266, y: 162 }; // feet, on the map grid
 const MOG_SCALE = 0.78;
+const TYPE_MS = 55; // ms per letter as the Moogle talks (was 28)
+const READ_MS = 45; // extra ms per letter the finished line stays up to be read
 const native = Platform.OS !== 'web';
 
 // --------------------------------------------------------------------------- what the Moogle says
@@ -153,11 +155,12 @@ function Broadcast({ active, onPick, focus }: { active: boolean; onPick: (zone: 
   useEffect(() => {
     if (!active) return;
     setTyped(0);
-    const typer = setInterval(() => setTyped((n) => (n >= cur.text.length ? n : n + 1)), 28);
+    // (2026-12-07, Akiraheaven: "goes too fast to read") slower typing, and the whole line stays up long enough to read
+    const typer = setInterval(() => setTyped((n) => (n >= cur.text.length ? n : n + 1)), TYPE_MS);
     const next = setTimeout(() => {
       if (jump) { setJump(null); return; }
       if (step + 1 >= show.length) { setLoop((l) => l + 1); setStep(0); } else setStep(step + 1);
-    }, Math.max(3600, cur.text.length * 28 + 2200));
+    }, Math.max(6000, cur.text.length * (TYPE_MS + READ_MS) + 2500));
     return () => { clearInterval(typer); clearTimeout(next); };
   }, [step, loop, jump, active]);
 
