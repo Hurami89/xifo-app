@@ -153,7 +153,9 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
   const outbox = save.outbox && !pendingFor.some((p) => p.id === save.outbox!.id) ? save.outbox : null;
   const skill = card ? Math.min(cap, Math.round(card.fishing.skill * 10) + pendingFor.reduce((n, p) => n + p.skill, 0)
     + save.unsent.skill + (outbox?.skill || 0)) : 0;
-  const gil = card ? Math.max(0, card.gil - pendingFor.reduce((n, p) => n + p.gil, 0) - save.unsent.gil - (outbox?.gil || 0) - craftGil) : 0;
+  // (2026-12-07, Quaiton) gil from Craftzilla sales on their way (sent, not yet at a PLAY) counts too
+  const gil = card ? Math.max(0, card.gil + pendingFor.reduce((n, p) => n + (p.craft?.earned || 0), 0) - pendingFor.reduce((n, p) => n + p.gil, 0)
+    - save.unsent.gil - (outbox?.gil || 0) - craftGil) : 0;
   const listedIds = pendingFor.map((p) => p.id).join(',');
   useEffect(() => {
     if (!active || !who) { setCraftGil(0); return; }

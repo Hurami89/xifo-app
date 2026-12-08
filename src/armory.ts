@@ -97,7 +97,13 @@ export async function spentElsewhere(game: 'fish' | 'craft', who: string, listed
   const s: any = await getJSON<any>(game + '.' + who, null);
   if (!s) return 0;
   const out = s.outbox && !listed.has(s.outbox.id) ? s.outbox : null;
-  const n = game === 'fish' ? (s.unsent?.gil || 0) + (out?.gil || 0) : (s.bench?.gil || 0) + (out?.craft?.gil || 0);
+  // (2026-12-07, Quaiton) Craftzilla's sales count too: gil from selling there, not sent yet, is spendable here (a
+  // negative result = more earned than spent)
+  if (game === 'craft') {
+    const n = (s.bench?.gil || 0) + (out?.craft?.gil || 0) - (s.bench?.earned || 0) - (out?.craft?.earned || 0);
+    return Number(n) || 0;
+  }
+  const n = (s.unsent?.gil || 0) + (out?.gil || 0);
   return Math.max(0, Number(n) || 0);
 }
 
