@@ -170,7 +170,11 @@ export function rodsFor(owned: number[]): Rod[] {
 export const AUTO_ACCURACY = 0.9;       // share of arrows it answers right: it lands ~87-92% of what a careful player
                                         // does, in fights ~10% longer, so ~85% of the fish an hour of fishing by hand brings
 export const AUTO_REACT = [0.25, 0.5];  // its reaction time, seconds (min, max)
-export const DAILY_CATCHES = 200;       // the game's fishing fatigue: a character lands at most this many a day
+// (2026-12-08, the user: "Im gonna remove the limit next update ... now that they go to the mog house shouldnt need a
+// limit"; Syfin, Zach) no daily cap any more: 0 = no limit. Set a number to bring the game's fishing fatigue back.
+export const DAILY_CATCHES: number = 0;
+/** True when the character has landed the day's limit (never while DAILY_CATCHES is 0). */
+export const wornOut = (count: number) => DAILY_CATCHES > 0 && count >= DAILY_CATCHES;
 export const CATCHUP_HOURS = 4;         // after the app was closed, at most this long is fished out at once
 
 export const CAST_SECONDS = 3.5;        // the cast, from the swing to the bobber settling

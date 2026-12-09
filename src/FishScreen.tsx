@@ -2,7 +2,7 @@
 // gear, and it fishes by itself, like a fishbot (2026-11-25, the user: "take out the minigame ... it still takes a bit
 // to catch a fish, comparable to in game, ... fish up a little less than in game"): see AUTO in fishing/engine.ts.
 // While the app is closed the time is fished out when it opens again (at most CATCHUP_HOURS, while the bait lasts,
-// and never past the game's daily DAILY_CATCHES). Catches, skill-ups and gil spent are sent to xiforever.com and arrive with the character at the
+// and never past DAILY_CATCHES when that is set; 0 = no daily limit, since 2026-12-08). Catches, skill-ups and gil spent are sent to xiforever.com and arrive with the character at the
 // launcher's next PLAY (delivery box, fishing skill, gil). Rules and data: src/fishing/engine.ts, src/fishData.json.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Image, Pressable, ScrollView, StyleSheet, Vibration, View } from 'react-native';
@@ -284,7 +284,7 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
     if (!L.spot || !L.rod) return stopAuto('Pick a fishing spot first.');
     if (!L.bait) return stopAuto('Out of bait: fishing stops. Visit the Tackle Shop or pick other bait.');
     const s = saveRef.current;
-    if (E.fatigueNow(s.daily).count >= E.DAILY_CATCHES) {
+    if (E.wornOut(E.fatigueNow(s.daily).count)) {
       return stopAuto(`${who} is worn out from fishing (${E.DAILY_CATCHES} catches). Rested in ${E.restText(s.daily)}.`);
     }
     const r = E.autoCast(L.spot, L.bait.bait, Math.floor(L.skill / 10) + gearRef.current, L.rod);
@@ -463,7 +463,7 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
     const got: Record<string, { n: number; best: number }> = {};
     while (t < seconds) {
       if (!b || left <= 0) { why = 'the bait ran out'; break; }
-      if (E.fatigueNow(fat, startMs + t * 1000).count >= E.DAILY_CATCHES) {
+      if (E.wornOut(E.fatigueNow(fat, startMs + t * 1000).count)) {
         // worn out: rest until the stretch ends, then fish on if the time away goes that far
         const end = E.fatigueEnds(fat, startMs + t * 1000);
         if ((end - startMs) / 1000 >= seconds) { why = `${who} got worn out (${E.DAILY_CATCHES} catches; rested in ${E.restText(fat)})`; break; }
@@ -709,7 +709,7 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
             <View style={{ flex: 1 }}>
               <T style={st.autoTitle}>{auto ? (status.text || 'Fishing...') : 'Ready to fish'}</T>
               <T style={st.rowSub}>{auto ? `This session: ${session.casts} casts · ${session.caught} caught` : 'It fishes by itself, at the game\'s pace.'}
-                {`  ·  ${today}/${E.DAILY_CATCHES} catches${rest ? ` (resets in ${rest})` : ''}`}</T>
+                {E.DAILY_CATCHES > 0 ? `  ·  ${today}/${E.DAILY_CATCHES} catches${rest ? ` (resets in ${rest})` : ''}` : ''}</T>
               {show ? (
                 <View style={[st.meter, { marginTop: 5 }]}>
                   <LinearGradient colors={TH.staminaGrad as any} style={[st.meterFill, { width: `${Math.max(0, show.stamina)}%` }]} />
@@ -717,7 +717,7 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
               ) : null}
             </View>
             <Btn primary={!auto} label={auto ? 'Stop' : 'Start fishing'} onPress={() => (auto ? stopAuto(`${who} stops fishing.`) : startAuto())}
-              disabled={!auto && (!baitSel || today >= E.DAILY_CATCHES)} style={{ minWidth: 130 }} />
+              disabled={!auto && (!baitSel || E.wornOut(today))} style={{ minWidth: 130 }} />
           </View>
           <View style={{ marginTop: 8 }}>
             <T style={st.rowSub}>Junk (rusty buckets, subligars...){(save.junk || 'send') === 'repurpose'
