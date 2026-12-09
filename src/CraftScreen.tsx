@@ -483,15 +483,21 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
           <T style={st.p}>Things you bought here, and results you chose to keep for more crafting. They are used before the things in {who}'s bags. Send them home and they wait in the delivery box at your next PLAY.</T>
           <Pane>
             {stock.length ? stock.map(([id, n]) => (
-              <View key={id} style={st.row}>
-                <ItemIcon id={Number(id)} base={base} size={24} />
-                <T style={[st.rowText, { color: C.ink }]}>{E.itemName(Number(id))}</T>
-                <T style={st.rowSub}>x{n}</T>
-                <Btn small label="Send home" onPress={() => { update((d) => { E.sendHome(d.bench, Number(id)); }); soon(); }} />
-                {E.sellPriceOf(Number(id), x.world, 'npc') > 0
-                  ? <Btn small label={`Sell ${(E.sellPriceOf(Number(id), x.world, 'npc') * n).toLocaleString()}g`} onPress={() => { sellShelf(Number(id), 'npc'); }} /> : null}
-                {E.sellPriceOf(Number(id), x.world, 'ah') > 0
-                  ? <Btn small label={`AH ${(E.sellPriceOf(Number(id), x.world, 'ah') * n).toLocaleString()}g`} onPress={() => { sellShelf(Number(id), 'ah'); }} /> : null}
+              // (2026-12-08, TinyRhino: on a phone the name was squashed into one-letter columns beside three buttons)
+              // two lines: the item and how many on top, its buttons under it
+              <View key={id} style={st.shelfItem}>
+                <View style={st.shelfTop}>
+                  <ItemIcon id={Number(id)} base={base} size={24} />
+                  <T style={[st.rowText, { color: C.ink }]}>{E.itemName(Number(id))}</T>
+                  <T style={st.rowSub}>x{n}</T>
+                </View>
+                <View style={st.shelfBtns}>
+                  <Btn small label="Send home" onPress={() => { update((d) => { E.sendHome(d.bench, Number(id)); }); soon(); }} />
+                  {E.sellPriceOf(Number(id), x.world, 'npc') > 0
+                    ? <Btn small label={`Sell ${(E.sellPriceOf(Number(id), x.world, 'npc') * n).toLocaleString()}g`} onPress={() => { sellShelf(Number(id), 'npc'); }} /> : null}
+                  {E.sellPriceOf(Number(id), x.world, 'ah') > 0
+                    ? <Btn small label={`AH ${(E.sellPriceOf(Number(id), x.world, 'ah') * n).toLocaleString()}g`} onPress={() => { sellShelf(Number(id), 'ah'); }} /> : null}
+                </View>
               </View>
             )) : <T style={st.none}>The shelf is empty.</T>}
           </Pane>
@@ -629,6 +635,9 @@ const st = StyleSheet.create({
   statSub: { fontSize: 10.5, color: C.dim },
   sending: { fontSize: 12, color: C.onWall, textShadowColor: C.onWallShadow, textShadowRadius: 3, textAlign: 'center', marginTop: 4 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: C.rowLine, gap: 6 },
+  shelfItem: { paddingHorizontal: 8, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: C.rowLine, gap: 6 },
+  shelfTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  shelfBtns: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6 },
   rowOn: { backgroundColor: C.rowPressed },
   rowText: { flex: 1, fontFamily: F.semi, fontSize: 14, color: C.link },
   rowSub: { fontSize: 12, color: C.dim },
