@@ -110,11 +110,11 @@ export default function MeScreen({ onCards, view = 'char' }: { onCards?: (cards:
   );
 }
 
-/** An item's 32x32 icon, from the hub (xiforever.com/armory/icon/<id>.png, cached there). Nothing if it has none. */
+/** An item's 32x32 icon, from the hub (xiforever.com/armory/i/<id>.png, cached there). Nothing if it has none. */
 export function ItemIcon({ id, base, size = 32 }: { id?: number; base: string; size?: number }) {
   const [bad, setBad] = useState(false);
   if (!id || bad) return <View style={[st.icon, { width: size, height: size }, st.iconEmpty]} />;
-  return <Image source={{ uri: `${base}/armory/icon/${id}.png` }} onError={() => setBad(true)}
+  return <Image source={{ uri: `${base}/armory/i/${id}.png` }} onError={() => setBad(true)}
     style={[st.icon, { width: size, height: size }]} resizeMode="contain" />;
 }
 

@@ -368,7 +368,7 @@ function Jobs({ char, m, close }: { char: RosterChar; m: RosterMate; close: (cha
 
 function Report({ v, camps, close }: { v: Venture; camps: Record<string, Camp>; close: () => void }) {
   const [icon, setIcon] = useState('');
-  useEffect(() => { siteUrl().then((u) => setIcon(u + '/armory/icon/')); }, []);
+  useEffect(() => { siteUrl().then((u) => setIcon(u + '/armory/i/')); }, []);
   const total = v.end - v.start;
   const firstKill = v.events.find((e) => e.k === 'kill');
   const best = v.events.find((e) => e.k === 'kill' && (e.up || e.sc)) || firstKill;
