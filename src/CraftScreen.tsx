@@ -64,6 +64,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
   const [tick, setTick] = useState(0);
   const [find, setFind] = useState('');
   const [all, setAll] = useState(false);
+  const [desynth, setDesynth] = useState(false);   // (2026-12-10, Akiraheaven) the recipe list shows desynthesis
   const saveRef = useRef<Save>(save);
   const saveFor = useRef<string | null>(null);     // whose save saveRef holds (timers and the sender outlive a render)
   const lineId = useRef(0);
@@ -218,11 +219,11 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
       const lost: Record<number, number> = {};
       step.lost.forEach((id) => { lost[id] = (lost[id] || 0) + 1; });
       const list = Object.entries(lost).map(([id, n]) => `${n} ${E.itemName(Number(id))}`).join(', ');
-      say(`The synthesis failed. ${list ? `Lost: ${list}.` : 'Only the crystal was lost.'}`, 'bad');
+      say(`The ${r.desynth ? 'desynthesis' : 'synthesis'} failed. ${list ? `Lost: ${list}.` : 'Only the crystal was lost.'}`, 'bad');
       sfx('lost');
     } else {
       const hq = step.outcome !== 'nq';
-      say(`${hq ? 'High quality! ' : ''}Made ${step.qty} ${E.itemName(step.item)}${step.sold ? `, sold for ${step.sold.toLocaleString()} gil` : x.keep ? ' (kept on the shelf)' : ''}.`, 'good');
+      say(`${hq ? 'High quality! ' : ''}${r.desynth ? 'Got' : 'Made'} ${step.qty} ${E.itemName(step.item)}${step.sold ? `, sold for ${step.sold.toLocaleString()} gil` : x.keep ? ' (kept on the shelf)' : ''}.`, 'good');
       sfx(hq ? 'gold' : 'catch');
     }
     step.ups.forEach((u) => {
@@ -425,7 +426,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
     const tab = save.tab;
     const mine = Math.floor(x.skills.skill[tab] / 10);
     const text = find.trim().toLowerCase();
-    const list = E.RECIPES.filter((r) => r.craft === tab && x.world.tags.includes(r.tag)
+    const list = (desynth ? E.DESYNTHS : E.RECIPES).filter((r) => r.craft === tab && x.world.tags.includes(r.tag)
       && (text ? r.name.toLowerCase().includes(text) : all || (r.level >= mine - 5 && r.level <= mine + 15)));
     return (
       <ScrollView contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled">
@@ -443,6 +444,11 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
             <Field value={find} onChangeText={setFind} placeholder="Find a recipe" autoCapitalize="none" autoCorrect={false} boxStyle={{ flex: 1 }} />
             <Btn small label={all ? 'Near my level' : 'All levels'} onPress={() => setAll(!all)} />
           </View>
+          {/* (2026-12-10, Akiraheaven: "desynth stuff in the app craftzilla") */}
+          <View style={st.findRow}>
+            <Btn small active={!desynth} label="Synthesis" onPress={() => setDesynth(false)} />
+            <Btn small active={desynth} label="Desynthesis" onPress={() => setDesynth(true)} />
+          </View>
           <T style={st.note}>{E.CRAFTS[tab]} {E.fmtSkill(x.skills.skill[tab])} · {RANKS[x.skills.rank[tab]] || 'Amateur'} (cap {(x.skills.rank[tab] + 1) * 10}). Skill rises only on recipes above your level.</T>
           <Pane>
             {list.length ? list.slice(0, 150).map((r) => {
@@ -455,8 +461,10 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
                   style={({ pressed }) => [st.row, pressed && st.rowOn, why === 'skill' && { opacity: 0.45 }]}>
                   <View style={[st.dot, { backgroundColor: E.ELEMENT_COLORS[E.elementOf(r.crystal)] }]} />
                   <View style={{ flex: 1 }}>
-                    <T style={st.rowText}>{r.level} · {r.name}{r.qty[0] > 1 ? ` x${r.qty[0]}` : ''}</T>
-                    <T style={st.rowSub} numberOfLines={2}>{Object.entries(need).map(([id, n]) => `${n > 1 ? `${n} ` : ''}${E.itemName(Number(id))}`).join(', ')}
+                    <T style={st.rowText}>{r.level} · {r.name}{!r.desynth && r.qty[0] > 1 ? ` x${r.qty[0]}` : ''}</T>
+                    <T style={st.rowSub} numberOfLines={2}>{r.desynth
+                      ? `gives ${r.results.filter((id, i, a) => a.indexOf(id) === i).map((id) => E.itemName(id)).join(' or ')}`
+                      : Object.entries(need).map(([id, n]) => `${n > 1 ? `${n} ` : ''}${E.itemName(Number(id))}`).join(', ')}
                       {r.skills.length > 1 ? ` · also ${r.skills.filter(([c]) => c !== r.craft).map(([c, lv]) => `${E.CRAFTS[c]} ${lv}`).join(', ')}` : ''}</T>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
@@ -466,7 +474,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
                   </View>
                 </Pressable>
               );
-            }) : <T style={st.none}>No recipes here{text ? ' by that name' : ' near your level'}.</T>}
+            }) : <T style={st.none}>No {desynth ? 'desynthesis' : 'recipes'} here{text ? ' by that name' : ' near your level'}.</T>}
             {list.length > 150 ? <T style={st.none}>{list.length - 150} more: type a name to find them.</T> : null}
           </Pane>
         </Win>
@@ -529,7 +537,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
         <Stat label="Crafted" value={String(save.total)} sub={save.total ? `${save.hq} HQ · ${save.breaks} failed` : undefined} />
       </View>
       <ToolGear game="craft" card={card} base={base} crafts={E.CRAFTS} locked={!!running} onBonus={setGear} />
-      <Win title={recipe ? `${recipe.name}${recipe.qty[0] > 1 ? ` x${recipe.qty[0]}` : ''}` : 'Craftzilla'} style={{ marginTop: 10 }}
+      <Win title={recipe ? recipe.desynth ? `Desynthesis: ${recipe.name}` : `${recipe.name}${recipe.qty[0] > 1 ? ` x${recipe.qty[0]}` : ''}` : 'Craftzilla'} style={{ marginTop: 10 }}
         right={<Btn small label="Recipes ›" onPress={() => setView('recipes')} style={st.headBtn} />}>
         <Scene phase={phase} element={recipe ? E.elementOf(crystal) : 6} start={running?.at || 0} seconds={E.CRAFT_SECONDS} burst={burst} active={active} />
         {!recipe ? (

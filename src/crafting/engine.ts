@@ -14,6 +14,7 @@ export type Item = { id: number; name: string; stack: number; rare: boolean; ex:
 export type Recipe = {
   id: number; ki: number; skills: [number, number][]; crystal: number; ingredients: number[]; results: number[]; qty: number[];
   tag: number; craft: number; level: number; name: string;
+  desynth?: boolean;                   // (2026-12-10, Akiraheaven) a desynthesis: the item in, its materials out
 };
 export type Outcome = 'fail' | 'nq' | 'hq1' | 'hq2' | 'hq3';
 /** What the launcher's card says about the world and the character's rules (card.craft). */
@@ -40,8 +41,16 @@ export const RECIPES: Recipe[] = (DATA.recipes as unknown as RawRecipe[]).map((r
   return { id: r[0], ki: r[1], skills: r[2], crystal: r[3], ingredients: r[4], results: r[5], qty: r[6], tag: r[7],
     craft: top[0], level: top[1], name: ITEMS[r[5][0]]?.name || `Item ${r[5][0]}` };
 });
+/** (2026-12-10, Akiraheaven: "desynth stuff in the app craftzilla") the era's desynthesis recipes, named after the item
+ *  that goes in. The results are the materials, NQ to HQ3 (the server's synth_recipes, Desynth = 1). */
+export const DESYNTHS: Recipe[] = ((DATA as { desynth?: unknown }).desynth as RawRecipe[] || []).map((r) => {
+  const top = r[2].reduce((a, b) => (b[1] > a[1] ? b : a));
+  return { id: r[0], ki: r[1], skills: r[2], crystal: r[3], ingredients: r[4], results: r[5], qty: r[6], tag: r[7],
+    craft: top[0], level: top[1], name: ITEMS[r[4][0]]?.name || `Item ${r[4][0]}`, desynth: true };
+});
 export const RECIPE: Record<number, Recipe> = {};
 RECIPES.forEach((r) => { RECIPE[r.id] = r; });
+DESYNTHS.forEach((r) => { RECIPE[r.id] = r; });
 
 export const itemName = (id: number) => ITEMS[id]?.name || `Item ${id}`;
 /** 4096-4103 Fire, Ice, Wind, Earth, Lightning, Water, Light, Dark (and their HQ crystals). */
@@ -71,6 +80,17 @@ export function hqTier(diff: number): number {
   return 4;
 }
 const HQ_CHANCE = [0, 1.5625, 6.25, 25, 50];
+
+/** (2026-12-10) Desynthesis, as the server's synthutils calculateDesynthResult: each craft's part holds with 40% at or
+ *  under the skill, 5% less per level over (1-7), then 10% falling to 0 at 10 over; a craft ring +1% (and no HQ). */
+export function desynthRate(diff: number): number {
+  if (diff >= 8) return 10 - 10 * (diff - 7) / 3;
+  if (diff >= 1) return 40 - 5 * (diff - 1);
+  return 40;
+}
+/** A desynthesis that holds is HQ at 60% (times the world's HQ rate, at most 80%); an HQ goes up to HQ2 at 50% and from
+ *  there to HQ3 at a third: NQ / HQ1 / HQ2 / HQ3 = 40 / 30 / 20 / 10% at the era rate. */
+export const desynthHqChance = (world: World) => Math.min(60 * world.hq, 80);
 export const hqChance = (tier: number, world: World) => Math.min(HQ_CHANCE[tier] * world.hq, 80);
 
 /** The server refuses a recipe more than 15 levels above any of its crafts. */
@@ -78,6 +98,14 @@ export const skillOk = (r: Recipe, s: Skills) => r.skills.every(([c, lv]) => ski
 
 /** The recipe's worst success chance and its HQ chance, for showing (percent). */
 export function odds(r: Recipe, s: Skills, world: World): { success: number; hq: number; tier: number } {
+  if (r.desynth) {
+    let held = 100, ring = false;
+    r.skills.forEach(([c, lv]) => {
+      held *= Math.max(0, desynthRate(difficulty(lv, skillFor(s, c))) + (s.ring?.[c] ? 1 : 0)) / 100;
+      if (s.ring?.[c]) ring = true;
+    });
+    return { success: held, hq: ring ? 0 : desynthHqChance(world), tier: ring ? 0 : 1 };
+  }
   let success = 100, tier = 4;
   let ring = false;
   r.skills.forEach(([c, lv]) => {
@@ -91,6 +119,7 @@ export function odds(r: Recipe, s: Skills, world: World): { success: number; hq:
 
 /** One synthesis: breaks are checked per craft involved, in craft order (the first one that fails is the failing skill). */
 export function rollSynth(r: Recipe, s: Skills, world: World, rng: Rng = Math.random): { outcome: Outcome; failCraft: number } {
+  if (r.desynth) return rollDesynth(r, s, world, rng);
   let tier = 4, canHq = true;
   const order = [...r.skills].sort((a, b) => a[0] - b[0]);
   for (const [c, lv] of order) {
@@ -106,6 +135,25 @@ export function rollSynth(r: Recipe, s: Skills, world: World, rng: Rng = Math.ra
   let up = 0;
   for (let tries = 0; tries < (tier === 2 ? 1 : 2); tries++) {
     if (rng() * 100 <= 25) up += 1; else break;
+  }
+  return { outcome: (['hq1', 'hq2', 'hq3'] as Outcome[])[up], failCraft: -1 };
+}
+
+/** (2026-12-10) One desynthesis (the server's calculateDesynthResult, in the same order of rolls). */
+export function rollDesynth(r: Recipe, s: Skills, world: World, rng: Rng = Math.random): { outcome: Outcome; failCraft: number } {
+  let canHq = true;
+  const order = [...r.skills].sort((a, b) => a[0] - b[0]);
+  for (const [c, lv] of order) {
+    const rate = desynthRate(difficulty(lv, skillFor(s, c))) + (s.ring?.[c] ? 1 : 0);
+    if (s.ring?.[c]) canHq = false;
+    if (rng() * 100 > rate) return { outcome: 'fail', failCraft: c };
+  }
+  if (!canHq) return { outcome: 'nq', failCraft: -1 };
+  if (rng() * 100 > desynthHqChance(world)) return { outcome: 'nq', failCraft: -1 };
+  let up = 0;
+  if (rng() * 100 < 50) {
+    up = 1;
+    if (rng() * 100 < 100 / 3) up = 2;
   }
   return { outcome: (['hq1', 'hq2', 'hq3'] as Outcome[])[up], failCraft: -1 };
 }
@@ -143,13 +191,15 @@ export function rollSkillUps(r: Recipe, s: Skills, world: World, outcome: Outcom
     if (base <= (world.modern ? -11 : 0)) continue;
     if (outcome === 'fail' && (base > 5 || base <= 0)) continue;
     let chance: number;
-    if (world.modern) {
+    if (r.desynth) {
+      chance = 0.05;                   // (2026-12-10) the server: retail desynthesis logs, a flat ~5%, break or not
+    } else if (world.modern) {
       chance = base > 1 ? base * (3 - Math.log(1.2 + have / 100)) / 5 : (3 - Math.log(1.2 + have / 100)) / (6 - base);
     } else {
       chance = have < 500 ? 0.6 : 0.25;
     }
     chance *= world.rate;
-    if (outcome === 'fail') chance /= 2;
+    if (outcome === 'fail' && !r.desynth) chance /= 2;
     if (rng() >= chance) continue;
     let amount = 1;
     if (have < 600) {
