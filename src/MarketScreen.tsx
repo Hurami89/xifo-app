@@ -141,6 +141,18 @@ function BuyPanel({ c, row, free, done }: { c: Card; row: AhRow; free: number; d
   );
 }
 
+/** (2026-12-10, Fishsticks) how many of one bag item are already in listings waiting to go home, so the same items
+ *  can't be listed twice before the game has taken them out of the bag. A stack listing holds a whole stack. */
+export function queuedOf(pending: Pending[], char: string, bag: string, id: number, m: Market | null): number {
+  const size = (m?.items[String(id)] || [1, 1])[0] || 1;
+  let n = 0;
+  for (const p of pending) {
+    if (p.char !== char || !p.market) continue;
+    for (const s of p.market.sells) if (s.item === id && (!s.bag || s.bag === bag)) n += (s.stack ? size : 1) * s.count;
+  }
+  return n;
+}
+
 /** Put one bag item on the auction house: single or stack, the price, how many, the fee. */
 function SellPanel({ c, s, m, free, done }: { c: Card; s: Stack; m: Market; free: number; done: (msg: string) => void }) {
   const [size, ok] = m.items[String(s.id)] || [1, 1];
@@ -243,9 +255,11 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
             </ScrollView>
           ) : null}
           {market && !hardcore && shown.length ? <T style={st.small}>Tap an item to sell it on the auction house.</T> : null}
-          {shown.map((s, i) => {
-            const key = `${s.bag}-${s.id}-${i}`;
-            const can = !!market && !hardcore;
+          {shown.map((s0, i) => {
+            const key = `${s0.bag}-${s0.id}-${i}`;
+            const held = queuedOf(pending, c.name, s0.bag, s0.id, market);
+            const s = held ? { ...s0, count: Math.max(0, s0.count - held) } : s0;
+            const can = !!market && !hardcore && s.count > 0;
             return (
               <View key={key}>
                 <Pressable disabled={!can} onPress={() => setOpen(open === key ? '' : key)} accessibilityRole="button"
