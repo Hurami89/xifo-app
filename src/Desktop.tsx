@@ -1,3 +1,6 @@
+// (2.0, 2026-12-09, Hurami) Five tabs: Home (Since you were away, news; Wiki and World behind the top switch), Play
+// (the games as tiles; a game opens over them with a back arrow), Market (My bags, Auction House), Chat, Me (Character,
+// Squad). Before 2.0: Home, Chat, Play (a switch of five games), Wiki, Me.
 // The app's frame (2026-11-26, in place of the Windows-desktop frame with its taskbar and Start menu): a slim top
 // bar, the screens, and a bottom bar of five tabs: Home, Chat, Play, Wiki, Me. Play holds Fishing,
 // Ventures, Cards and Weather (2026-11-28) behind a switch in the top bar and opens the one used last. The gear opens Settings: sound, the
@@ -18,26 +21,28 @@ import CraftScreen from './CraftScreen';
 import VenturesScreen from './VenturesScreen';
 import WeatherScreen from './WeatherScreen';
 import TetraScreen from './TetraScreen';
-import type { Card } from './armory';
+import PlayHub, { Game, GAMES } from './PlayHub';
+import MarketScreen, { Side, SIDES } from './MarketScreen';
+import SinceAway from './SinceAway';
+import CrystalBoyScreen from './CrystalBoyScreen';
+import { Card, Market, Pending, cachedMe, me } from './armory';
 import { ART, Btn, F, Field, Icon, IconBtn, IconName, Seg, T } from './ui';
 import { TH, THEMES, ThemeName } from './theme';
 import { getJSON, LINKS, setJSON } from './store';
 import { APP_VERSION, checkUpdate, installUpdate, Update } from './update';
 import { setFx, setMusic, useSound } from './sfx';
 
-type Tab = 'home' | 'chat' | 'play' | 'wiki' | 'me';
-type Game = 'fish' | 'craft' | 'vent' | 'tm' | 'wx';
+type Tab = 'home' | 'play' | 'market' | 'chat' | 'me';
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: 'home', label: 'Home', icon: 'home' }, { id: 'chat', label: 'Chat', icon: 'chat' }, { id: 'play', label: 'Play', icon: 'play' },
-  { id: 'wiki', label: 'Wiki', icon: 'book' }, { id: 'me', label: 'Me', icon: 'person' },
+  { id: 'home', label: 'Home', icon: 'home' }, { id: 'play', label: 'Play', icon: 'play' }, { id: 'market', label: 'Market', icon: 'bag' },
+  { id: 'chat', label: 'Chat', icon: 'chat' }, { id: 'me', label: 'Me', icon: 'person' },
 ];
-// (2026-12-03) Craftzilla joined: five games, so the switch uses the short names
-const GAMES: { id: Game; label: string }[] = [{ id: 'fish', label: 'Fish' }, { id: 'craft', label: 'Craft' }, { id: 'vent', label: 'Ventures' }, { id: 'tm', label: 'Cards' },
-  { id: 'wx', label: 'Weather' }];
-// (2026-12-04) the Wiki tab holds the wiki and kenny-wong's World monitor, behind a switch like Play's
-type Lib = 'wiki' | 'world';
-const LIBS: { id: Lib; label: string }[] = [{ id: 'wiki', label: 'Wiki' }, { id: 'world', label: 'World' }];
-const TITLE: Record<Tab, string> = { home: 'XI: Forever Offline', chat: 'Stinkshell chat', play: '', wiki: 'Wiki', me: 'My characters' };
+// Home holds the news, the wiki and kenny-wong's World monitor behind a switch (before 2.0: a Wiki tab)
+type Lib = 'home' | 'wiki' | 'world';
+const LIBS: { id: Lib; label: string }[] = [{ id: 'home', label: 'Home' }, { id: 'wiki', label: 'Wiki' }, { id: 'world', label: 'World' }];
+type MeView = 'char' | 'squad';
+const MES: { id: MeView; label: string }[] = [{ id: 'char', label: 'Character' }, { id: 'squad', label: 'Squad' }];
+const TITLE: Record<Tab, string> = { home: 'XI: Forever Offline', chat: 'Stinkshell chat', play: 'Play', market: 'Market', me: 'My characters' };
 const WIDE = Platform.OS === 'web';
 
 /** Settings, up from the bottom: sound, the look, the app's version and (for testing) the chat room's address. */
@@ -126,22 +131,43 @@ function Settings({ close, update, setUpdate }: { close: () => void; update: Upd
 
 export default function Desktop() {
   const [tab, setTab] = useState<Tab>('home');
-  const [game, setGame] = useState<Game>('fish');
-  const [lib, setLib] = useState<Lib>('wiki');
+  const [game, setGame] = useState<Game | null>(null);       // null: the tiles
+  const [lib, setLib] = useState<Lib>('home');
+  const [side, setSide] = useState<Side>('bags');
+  const [meView, setMeView] = useState<MeView>('char');
+  const [paired, setPaired] = useState(true);
   const [settings, setSettings] = useState(false);
   const [count, setCount] = useState<number | null>(null);
   const [cards, setCards] = useState<Card[] | null>(null);
+  const [market, setMarket] = useState<Market | null>(null);     // (2.0) the auction house and orders waiting for PLAY
+  const [pending, setPending] = useState<Pending[]>([]);
   const [seen, setSeen] = useState<Record<string, boolean>>({});
   const [update, setUpdate] = useState<Update | null>(null);
   const sound = useSound();
   const insets = useSafeAreaInsets();
   useEffect(() => { checkUpdate().then((u) => { if (u && u !== 'error') setUpdate(u); }); }, []);
-  useEffect(() => { getJSON<Game>('app.play', 'fish').then((g) => { if (GAMES.some((x) => x.id === g)) setGame(g); }); }, []);
-  useEffect(() => { getJSON<Lib>('app.wiki', 'wiki').then((l) => { if (LIBS.some((x) => x.id === l)) setLib(l); }); }, []);
+  // (2.0) the characters at start (the last copy at once, then the launcher's newest): Home and Market need them too
+  const loadCards = async () => {
+    const cached = await cachedMe();
+    if (cached) {
+      setCards((now) => now || cached.cards);
+      setMarket((now) => now || cached.market || null);
+      setPending((now) => (now.length ? now : cached.pending || []));
+    }
+    const out = await me();
+    if (out.unpaired) { setPaired(false); return; }
+    setPaired(true);
+    if (out.cards) {
+      setCards(out.cards);
+      setMarket(out.market || null);
+      setPending(out.pending || []);
+    }
+  };
+  useEffect(() => { loadCards(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // a screen is made the first time it shows (also when the game used last arrives from storage after Play was opened)
   useEffect(() => {
-    const k = tab === 'play' ? game : tab === 'wiki' ? lib : tab;
+    const k = tab === 'play' ? game || 'hub' : tab === 'home' ? lib : tab;
     setSeen((s) => (s[k] ? s : { ...s, [k]: true }));
   }, [tab, game, lib]);
   // Android's back button closes Settings first
@@ -151,9 +177,16 @@ export default function Desktop() {
     return () => sub.remove();
   }, [settings]);
   const go = (t: Tab) => { setTab(t); setSettings(false); };
-  const pick = (g: Game) => { setGame(g); setJSON('app.play', g); };
-  const pickLib = (l: Lib) => { setLib(l); setJSON('app.wiki', l); };
+  const pick = (g: Game | null) => setGame(g);
+  const pickLib = (l: Lib) => setLib(l);
   const playing = (g: Game) => tab === 'play' && game === g;
+  // Android's back button: from a game back to the tiles
+  useEffect(() => {
+    if (!(tab === 'play' && game) || settings) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setGame(null); return true; });
+    return () => sub.remove();
+  }, [tab, game, settings]);
+  const gameLabel = GAMES.find((g) => g.id === game)?.label || '';
   const loud = sound.fx || sound.music;
   const hide = (shown: boolean) => [st.screen, !shown && st.hidden];
 
@@ -164,10 +197,13 @@ export default function Desktop() {
       <View style={[{ flex: 1 }, WIDE && st.column]}>
         <LinearGradient colors={TH.titleGrad as any} style={[st.top, { paddingTop: insets.top, paddingLeft: Math.max(insets.left, 12), paddingRight: Math.max(insets.right, 2) }]}>
           <View style={st.topRow}>
-            {tab === 'play'
-              ? <Seg items={GAMES} value={game} onChange={pick} style={{ flex: 1, marginRight: 4 }} />
-              : tab === 'wiki' ? <Seg items={LIBS} value={lib} onChange={pickLib} style={{ flex: 1, marginRight: 4 }} />
-              : <T style={st.topTitle} numberOfLines={1}>{TITLE[tab]}</T>}
+            {tab === 'play' && game ? (
+              <IconBtn name="back" label="Back to the games" color={TH.titleText} onPress={() => pick(null)} style={{ marginLeft: -8 }} />
+            ) : null}
+            {tab === 'home' ? <Seg items={LIBS} value={lib} onChange={pickLib} style={{ flex: 1, marginRight: 4 }} />
+              : tab === 'market' ? <Seg items={SIDES} value={side} onChange={setSide} style={{ flex: 1, marginRight: 4 }} />
+              : tab === 'me' ? <Seg items={MES} value={meView} onChange={setMeView} style={{ flex: 1, marginRight: 4 }} />
+              : <T style={st.topTitle} numberOfLines={1}>{tab === 'play' && game ? gameLabel : TITLE[tab]}</T>}
             {tab === 'play' ? (
               <IconBtn name={loud ? 'sound' : 'mute'} label={loud ? 'Sound is on' : 'Sound is off'} color={TH.titleText}
                 onPress={() => { setFx(!loud); setMusic(!loud); }} />
@@ -177,15 +213,20 @@ export default function Desktop() {
         </LinearGradient>
         <View style={{ flex: 1, paddingLeft: insets.left, paddingRight: insets.right }}>
           <View style={hide(tab === 'chat')}><ChatScreen onCount={setCount} /></View>
-          <View style={hide(tab === 'wiki' && lib === 'wiki')}><WikiScreen /></View>
-          {seen.world && <View style={hide(tab === 'wiki' && lib === 'world')}><WorldScreen active={tab === 'wiki' && lib === 'world' && !settings} /></View>}
-          <View style={hide(tab === 'home')}><NewsScreen goChat={() => go('chat')} goWiki={() => go('wiki')} /></View>
+          {seen.wiki && <View style={hide(tab === 'home' && lib === 'wiki')}><WikiScreen /></View>}
+          {seen.world && <View style={hide(tab === 'home' && lib === 'world')}><WorldScreen active={tab === 'home' && lib === 'world' && !settings} /></View>}
+          <View style={hide(tab === 'home' && lib === 'home')}>
+            <NewsScreen goChat={() => go('chat')} goWiki={() => { setTab('home'); setLib('wiki'); }} top={<SinceAway cards={cards} market={market} />} />
+          </View>
+          {seen.hub && <View style={hide(tab === 'play' && !game)}><PlayHub open={pick} running={seen} /></View>}
+          {seen.market && <View style={hide(tab === 'market')}><MarketScreen side={side} cards={cards} market={market} pending={pending} paired={paired} reload={loadCards} /></View>}
+          {seen.cb && <View style={hide(playing('cb'))}><CrystalBoyScreen active={playing('cb')} /></View>}
           {seen.fish && <View style={hide(playing('fish'))}><FishScreen cardsHint={cards} goMe={() => go('me')} active={playing('fish')} /></View>}
           {seen.craft && <View style={hide(playing('craft'))}><CraftScreen cardsHint={cards} goMe={() => go('me')} active={playing('craft')} /></View>}
           {seen.vent && <View style={hide(playing('vent'))}><VenturesScreen active={playing('vent')} /></View>}
           {seen.tm && <View style={hide(playing('tm'))}><TetraScreen active={playing('tm')} goMe={() => go('me')} /></View>}
           {seen.wx && <View style={hide(playing('wx'))}><WeatherScreen active={playing('wx')} /></View>}
-          {seen.me && <View style={hide(tab === 'me')}><MeScreen onCards={setCards} /></View>}
+          {seen.me && <View style={hide(tab === 'me')}><MeScreen onCards={setCards} view={meView} /></View>}
         </View>
         <LinearGradient colors={TH.taskGrad as any} style={[st.bar, { paddingBottom: insets.bottom }]}>
           {TABS.map((t) => {

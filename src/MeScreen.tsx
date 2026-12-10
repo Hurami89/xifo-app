@@ -51,7 +51,7 @@ export function PairBox({ onPaired, title = 'Pair with my launcher' }: { onPaire
   );
 }
 
-export default function MeScreen({ onCards }: { onCards?: (cards: Card[]) => void }) {
+export default function MeScreen({ onCards, view = 'char' }: { onCards?: (cards: Card[]) => void; view?: 'char' | 'squad' }) {
   const [cards, setCards] = useState<Card[] | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
   const [pick, setPick] = useState(0);
@@ -95,7 +95,8 @@ export default function MeScreen({ onCards }: { onCards?: (cards: Card[]) => voi
           <T style={st.p}>This phone is paired. Now press <T style={st.b}>SYNC NOW</T> on the launcher's Characters page, then pull down here.</T>
         </Win>
       )}
-      {c && <Profile c={c} pending={pending.filter((p) => p.char === c.name)} />}
+      {c && view === 'char' && <Profile c={c} pending={pending.filter((p) => p.char === c.name)} />}
+      {c && view === 'squad' && <SquadPage c={c} />}
       {cards === null && !loading && <T style={st.warn}>Pull down to load your characters.</T>}
       <View style={{ flexDirection: 'row', gap: 6, justifyContent: 'center', marginTop: 4 }}>
         <Btn small label="Refresh" onPress={load} />
@@ -203,25 +204,64 @@ export function Profile({ c, pending }: { c: Card; pending: Pending[] }) {
           ))}
         </Win>
       ) : null}
-      {c.squad.length ? (
-        <Win title={`${c.name}'s Squad`} style={{ marginBottom: 12 }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {c.squad.map((m) => (
-              <View key={m.name} style={st.mate}>
-                <Image source={faceOf(m.race, m.face)} style={st.mateFace} />
-                <T style={st.mateName}>{m.name}</T>
-                <T style={st.mateJob}>{JOBS[m.mjob - 1]}{m.level}{m.sjob ? `/${JOBS[m.sjob - 1]}` : ''}</T>
-                <View style={st.mateIcons}>{m.equip.slice(0, 8).map((e) => <ItemIcon key={e.slot} id={e.id} base={base} size={24} />)}</View>
+    </>
+  );
+}
+
+/** (2.0) Me > Squad: every squad mate with job, support job, role and the gear they wear, slot by slot. */
+export function SquadPage({ c }: { c: Card }) {
+  const [base, setBase] = useState(LINKS.website);
+  useEffect(() => { siteUrl().then(setBase).catch(() => {}); }, []);
+  if (!c.squad.length) {
+    return (
+      <Win title={`${c.name}'s Squad`}>
+        <T style={st.p}>No squad mates at the last sync. Make one in the game (!squad) or on the launcher's Squad tab, then sync.</T>
+      </Win>
+    );
+  }
+  return (
+    <>
+      {c.squad.map((m) => {
+        const gear = new Map(m.equip.map((e) => [e.slot, e]));
+        const worn = SLOT_ORDER.filter((s) => gear.get(s));
+        return (
+          <Win key={m.name} title="" style={{ marginBottom: 12 }}>
+            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+              <Image source={faceOf(m.race, m.face)} style={st.squadFace} />
+              <View style={{ flex: 1 }}>
+                <T style={st.squadName}>{m.name}</T>
+                <T style={st.job}>{JOBS[m.mjob - 1]}{m.level}{m.sjob ? `/${JOBS[m.sjob - 1]}` : ''}</T>
+                <T style={st.sub}>{(RACES[m.race] || ['Hume'])[0]}{m.role ? ` · ${m.role}` : ''}</T>
               </View>
-            ))}
-          </ScrollView>
-        </Win>
-      ) : null}
+            </View>
+            {worn.length ? (
+              <View style={[st.equip, { marginTop: 8 }]}>
+                {worn.map((s) => {
+                  const e = gear.get(s)!;
+                  return (
+                    <View key={s} style={st.slot}>
+                      <View style={st.slotIn}>
+                        <ItemIcon id={e.id} base={base} size={28} />
+                        <View style={{ flex: 1 }}>
+                          <T style={st.slotName}>{SLOT_NAME[s]}</T>
+                          <T style={st.slotItem} numberOfLines={2}>{e.name}</T>
+                        </View>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : <T style={st.none}>Nothing equipped.</T>}
+          </Win>
+        );
+      })}
     </>
   );
 }
 
 const st = StyleSheet.create({
+  squadFace: { width: 72, height: 67, borderRadius: 6 },
+  squadName: { fontFamily: F.bold, fontSize: 20, color: C.accent },
   wrap: { padding: 10, paddingBottom: 24 },
   h: { fontFamily: F.bold, fontSize: 18, color: C.accent, marginBottom: 6 },
   p: { fontSize: 14.5, lineHeight: 21, marginBottom: 3 },

@@ -29,7 +29,21 @@ export type CraftPart = { n: number; made: { item: number; count: number }[]; us
   earned?: number; sold?: { item: number; count: number }[] };   // (2026-12-06, notsensible) gil from selling in the app
 export type TmCard = { uid: number; id: number; type: 'P' | 'M' | 'X' | 'A'; arrows: number; atk: number; pdef: number; mdef: number };
 export type Pending = { id: string; char: string; made: number; count: number; skill: number; gil: number;
-  tetra?: { gil: number; wins: number; upgrades: { uid: number }[] } | null; craft?: CraftPart | null };
+  tetra?: { gil: number; wins: number; upgrades: { uid: number }[] } | null; craft?: CraftPart | null;
+  market?: MarketOrders | null };
+/** (2.0, 2026-12-09) The world's auction house as the launcher last sent it (launcher_market.snapshot in the kit):
+ *  on = [item, stack 0/1, lowest price, how many] for sale; sold = [item, stack, usual price, when]; mine and sales =
+ *  [character, item, stack, price, when] of your own characters; items = {id: [stack size, can be sold 1/0]};
+ *  news = [when, character, line] of what your phone's orders did. */
+export type Market = {
+  at: number; on: [number, number, number, number][]; sold: [number, number, number, number][];
+  mine: [string, number, number, number, number][]; sales: [string, number, number, number, number][];
+  news: [number, string, string][]; items: Record<string, [number, number]>; names: Record<string, string>;
+  fees: Partial<Record<'AH_BASE_FEE_SINGLE' | 'AH_BASE_FEE_STACKS' | 'AH_TAX_RATE_SINGLE' | 'AH_TAX_RATE_STACKS' | 'AH_MAX_FEE' | 'AH_LIST_LIMIT', number>>;
+};
+export type BuyOrder = { item: number; stack: 0 | 1; price: number; count: number; name?: string };
+export type SellOrder = BuyOrder & { bag: string };
+export type MarketOrders = { buys: BuyOrder[]; sells: SellOrder[] };
 
 export const JOBS = ['WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU',
   'COR', 'PUP', 'DNC', 'SCH', 'GEO', 'RUN'];
@@ -79,13 +93,13 @@ export async function claim(code: string): Promise<{ ok?: boolean; names?: strin
   return call('/claim', { code });
 }
 
-export async function me(): Promise<{ cards?: Card[]; pending?: Pending[]; error?: string; unpaired?: boolean; offline?: boolean }> {
+export async function me(): Promise<{ cards?: Card[]; pending?: Pending[]; market?: Market | null; error?: string; unpaired?: boolean; offline?: boolean }> {
   const out = await call('/me');
-  if (out.cards) await setJSON('armory.me', { cards: out.cards, pending: out.pending || [], at: Date.now() });
+  if (out.cards) await setJSON('armory.me', { cards: out.cards, pending: out.pending || [], market: out.market || null, at: Date.now() });
   return out;
 }
 
-export async function cachedMe(): Promise<{ cards: Card[]; pending: Pending[]; at: number } | null> {
+export async function cachedMe(): Promise<{ cards: Card[]; pending: Pending[]; market?: Market | null; at: number } | null> {
   return getJSON('armory.me', null);
 }
 
@@ -110,7 +124,7 @@ export async function spentElsewhere(game: 'fish' | 'craft', who: string, listed
 export type Report = { id: string; char: string; catches: { item: number; count: number; name: string }[]; skill: number;
   gil: number; gilFound: number; bait: { item: number; count: number }[];
   tetra?: { gil: number; wins: number; played: number; upgrades: { uid: number; id: number; type: string }[] };
-  craft?: CraftPart };
+  craft?: CraftPart; market?: MarketOrders };
 
 export async function sendReport(r: Report): Promise<{ ok?: boolean; error?: string; offline?: boolean }> {
   return call('/fish', r);

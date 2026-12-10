@@ -140,8 +140,28 @@ def check():
     return im
 
 
+def bag():
+    """(2.0) Market: a coin pouch tied at the neck."""
+    im = canvas()
+    ImageDraw.Draw(im).ellipse([3.4 * K, 8.2 * K, 20.6 * K, 22.2 * K], fill=255)       # the pouch
+    poly(im, [(8.2, 9.6), (15.8, 9.6), (17.4, 4.0), (6.6, 4.0)])                       # the gathered neck
+    box(im, 7.0, 8.4, 17.0, 10.4, 0.8, fill=0)                                         # the cord
+    box(im, 7.6, 8.9, 16.4, 9.9, 0.4)
+    dot(im, 12, 15.4, 3.0, fill=0)                                                      # a coin mark
+    dot(im, 12, 15.4, 1.6)
+    return im
+
+
+def search():
+    im = canvas()
+    arc(im, 10, 10, 6.2, 0, 360, 2.4)
+    line(im, [(14.6, 14.6), (20.6, 20.6)], 2.8)
+    return im
+
+
 ICONS = {'home': home, 'chat': chat, 'play': play, 'book': book, 'person': person, 'gear': gear,
-         'sound': lambda: speaker(True), 'mute': lambda: speaker(False), 'back': back, 'close': close, 'check': check}
+         'sound': lambda: speaker(True), 'mute': lambda: speaker(False), 'back': back, 'close': close, 'check': check,
+         'bag': bag, 'search': search}
 
 
 def main():

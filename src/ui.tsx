@@ -41,6 +41,7 @@ export const ICONS = {
   book: require('../assets/ui/book.png'), person: require('../assets/ui/person.png'), gear: require('../assets/ui/gear.png'),
   sound: require('../assets/ui/sound.png'), mute: require('../assets/ui/mute.png'), back: require('../assets/ui/back.png'),
   close: require('../assets/ui/close.png'), check: require('../assets/ui/check.png'),
+  bag: require('../assets/ui/bag.png'), search: require('../assets/ui/search.png'),   // (2.0) Market
 };
 export type IconName = keyof typeof ICONS;
 

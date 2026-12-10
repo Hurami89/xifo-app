@@ -43,7 +43,7 @@ const newer = (a: string, b: string) => {
   return false;
 };
 
-export default function NewsScreen({ goChat, goWiki }: { goChat: () => void; goWiki: () => void }) {
+export default function NewsScreen({ goChat, goWiki, top }: { goChat: () => void; goWiki: () => void; top?: React.ReactNode }) {
   const [banner, setBanner] = useState(0);
   const [release, setRelease] = useState<Release | null>(null);
   const [notes, setNotes] = useState<{ title: string; body: string } | null>(null);
@@ -96,6 +96,7 @@ export default function NewsScreen({ goChat, goWiki }: { goChat: () => void; goW
 
   return (
     <ScrollView contentContainerStyle={st.wrap} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
+      {top}
       {appUpdate && (
         <Pressable onPress={() => { if (!updating) installUpdate(appUpdate, setUpdating); }} style={st.infoBar}>
           <T style={st.infoText}>{updating || `A new version of this app is out (${appUpdate.tag}). Tap here to update.`}</T>
