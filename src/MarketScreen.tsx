@@ -9,7 +9,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Btn, C, F, Field, Icon, Seg, T, Win } from './ui';
-import { Card, Market, MarketOrders, Pending, newId, sendReport, siteUrl } from './armory';
+import { Card, ERA_JOBS, Market, MarketOrders, Pending, newId, sendReport, siteUrl } from './armory';
 import { itemName } from './crafting/engine';
 import { ItemIcon, PairBox } from './MeScreen';
 import { LINKS } from './store';
@@ -54,17 +54,63 @@ export function listingFee(price: number, stack: number, fees: Market['fees'] = 
   return Math.min(f.AH_MAX_FEE, base + Math.floor((price * rate) / 100));
 }
 
-export type AhRow = { id: number; stack: number; name: string; price: number; count: number; usual: number };
+export type AhRow = { id: number; stack: number; name: string; price: number; count: number; usual: number; level: number; jobs: number };
 
-/** What is for sale, with the usual price beside it, searched by name. Exported for the tests. */
-export function ahRows(m: Market | null | undefined, text: string): AhRow[] {
+/** (2026-12-11, Dragus: "menus like the in game ah") the game's own auction house menu: a group, then its categories
+ *  (the numbers are the game's category ids, item_basic.aH). A group with one category has no second row. */
+export const AH_MENU: { label: string; cats: [number, string][] }[] = [
+  { label: 'Weapons', cats: [[1, 'Hand-to-Hand'], [2, 'Daggers'], [3, 'Swords'], [4, 'Great Swords'], [5, 'Axes'], [6, 'Great Axes'],
+    [7, 'Scythes'], [8, 'Polearms'], [9, 'Katana'], [10, 'Great Katana'], [11, 'Clubs'], [12, 'Staves'], [13, 'Ranged'],
+    [14, 'Instruments'], [15, 'Ammunition'], [47, 'Fishing Gear'], [48, 'Pet Items'], [62, 'Grips']] },
+  { label: 'Armor', cats: [[16, 'Shields'], [17, 'Head'], [18, 'Body'], [19, 'Hands'], [20, 'Legs'], [21, 'Feet'], [22, 'Neck'],
+    [23, 'Waist'], [24, 'Earrings'], [25, 'Rings'], [26, 'Back']] },
+  { label: 'Scrolls', cats: [[28, 'White Magic'], [29, 'Black Magic'], [30, 'Summoning'], [31, 'Ninjutsu'], [32, 'Songs'], [60, 'Dice']] },
+  { label: 'Medicines', cats: [[33, 'Medicines']] },
+  { label: 'Furnishings', cats: [[34, 'Furnishings']] },
+  { label: 'Materials', cats: [[38, 'Smithing'], [39, 'Goldsmithing'], [40, 'Clothcraft'], [41, 'Leathercraft'], [42, 'Bonecraft'],
+    [43, 'Woodworking'], [44, 'Alchemy'], [63, 'Alchemy 2']] },
+  { label: 'Food', cats: [[51, 'Fish'], [52, 'Meat & Eggs'], [53, 'Seafood'], [54, 'Vegetables'], [55, 'Soups'], [56, 'Breads & Rice'],
+    [57, 'Sweets'], [58, 'Drinks'], [59, 'Ingredients']] },
+  { label: 'Crystals', cats: [[35, 'Crystals']] },
+  { label: 'Others', cats: [[36, 'Cards'], [37, 'Cursed Items'], [46, 'Misc.'], [49, 'Ninja Tools'], [50, 'Beast-made'], [61, 'Automaton'],
+    [64, 'Misc. 2'], [65, 'Misc. 3']] },
+];
+
+/** The categories a menu choice stands for: group -1 = everything (null), cat 0 = the whole group. */
+export function menuCats(group: number, cat: number): number[] | null {
+  const g = AH_MENU[group];
+  if (!g) return null;
+  return cat && g.cats.some(([id]) => id === cat) ? [cat] : g.cats.map(([id]) => id);
+}
+
+/** "Lv.50 WAR PLD", "Lv.7 All jobs", or '' for what has no level (materials, food). */
+export function gearLine(level: number, jobs: number): string {
+  if (!level) return '';
+  const all = (1 << ERA_JOBS.length) - 1;
+  const who = (jobs & all) === all ? 'All jobs' : ERA_JOBS.filter((_j, i) => jobs & (1 << i)).join(' ');
+  return `Lv.${level}${who ? ` ${who}` : ''}`;
+}
+
+/** What is for sale, with the usual price beside it, searched by name and (with a newer launcher) narrowed to the
+ *  game's categories: gear by level, the rest by name. Exported for the tests. */
+export function ahRows(m: Market | null | undefined, text: string, cats: number[] | null = null): AhRow[] {
   if (!m) return [];
   const usual = new Map(m.sold.map(([i, s, p]) => [`${i}:${s}`, p]));
   const q = text.trim().toLowerCase();
+  const info = m.info || {};
+  const want = cats && m.info ? new Set(cats) : null;
   return m.on
-    .map(([id, stack, price, count]) => ({ id, stack, price, count, usual: usual.get(`${id}:${stack}`) || 0, name: nameIn(m, id) }))
+    .filter(([id]) => !want || want.has((info[String(id)] || [0])[0]))
+    .map(([id, stack, price, count]) => ({ id, stack, price, count, usual: usual.get(`${id}:${stack}`) || 0, name: nameIn(m, id),
+      level: (info[String(id)] || [0, 0, 0])[1] || 0, jobs: (info[String(id)] || [0, 0, 0])[2] || 0 }))
     .filter((r) => !q || r.name.toLowerCase().includes(q))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.stack - b.stack);
+    .sort((a, b) => (want ? a.level - b.level : 0) || a.name.localeCompare(b.name) || a.stack - b.stack);
+}
+
+/** The last sales of one line, newest first: [price, when]. */
+export function salesOf(m: Market | null | undefined, id: number, stack: number): [number, number][] {
+  return (m?.hist || []).filter((r) => r[0] === id && r[1] === stack).map((r) => [r[2], r[3]] as [number, number])
+    .sort((a, b) => b[1] - a[1]).slice(0, 10);
 }
 
 /** Gil this character has for the auction house: the card's, less what orders still waiting for PLAY may spend. */
@@ -106,7 +152,10 @@ function Stepper({ value, max, onChange }: { value: number; max: number; onChang
 }
 
 /** Buy one line of the auction house: how many, the most you'll pay each, then Buy. */
-function BuyPanel({ c, row, free, done }: { c: Card; row: AhRow; free: number; done: (msg: string) => void }) {
+function BuyPanel({ c, row, free, done, m }: { c: Card; row: AhRow; free: number; done: (msg: string) => void; m?: Market | null }) {
+  const sales = salesOf(m, row.id, row.stack);
+  const stats = m?.stats?.[String(row.id)] || '';
+  const gear = gearLine(row.level, row.jobs);
   const [n, setN] = useState(1);
   const [cap, setCap] = useState(String(row.price));
   const [busy, setBusy] = useState(false);
@@ -124,6 +173,18 @@ function BuyPanel({ c, row, free, done }: { c: Card; row: AhRow; free: number; d
   };
   return (
     <View style={st.panel}>
+      {gear || stats ? (
+        <View style={st.detail}>
+          {gear ? <T style={st.label}>{gear}</T> : null}
+          {stats ? <T style={st.line}>{stats}</T> : null}
+        </View>
+      ) : null}
+      {sales.length ? (
+        <View style={st.detail}>
+          <T style={st.sub}>Last sales</T>
+          {sales.map(([p, w], i) => <T key={i} style={st.line}>• {gilText(p)} <T style={st.where}>{w ? ago(w) : ''}</T></T>)}
+        </View>
+      ) : null}
       <View style={st.panelRow}><T style={st.label}>How many</T><Stepper value={n} max={Math.min(12, row.count)} onChange={setN} /></View>
       <View style={st.panelRow}>
         <T style={st.label}>Pay up to (each)</T>
@@ -210,6 +271,8 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
   const [bag, setBag] = useState('All');
   const [view, setView] = useState<AhView>('browse');
   const [ahText, setAhText] = useState('');
+  const [group, setGroup] = useState(-1);      // (2026-12-11, Dragus) the game's auction house menu: -1 = everything
+  const [cat, setCat] = useState(0);           // 0 = the whole group
   const [open, setOpen] = useState('');
   const [note, setNote] = useState('');
   const [base, setBase] = useState(LINKS.website);
@@ -219,7 +282,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
   const stacks = useMemo(() => (c ? stacksOf(c) : []), [c]);
   const bags = useMemo(() => ['All', ...Array.from(new Set(stacks.map((s) => s.bag)))], [stacks]);
   const shown = useMemo(() => filterStacks(stacks, text, bags.includes(bag) ? bag : 'All'), [stacks, text, bag, bags]);
-  const rows = useMemo(() => ahRows(market, ahText).slice(0, 200), [market, ahText]);
+  const rows = useMemo(() => ahRows(market, ahText, menuCats(group, cat)).slice(0, 200), [market, ahText, group, cat]);
   const hardcore = !!c?.hardcore && [1, 2, 3].includes(c.hardcore.mode);
   const free = c ? gilFree(c, pending, market?.fees) : 0;
   const waiting = pending.filter((p) => c && p.char === c.name && p.market);
@@ -303,6 +366,28 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
                   <Icon name="search" size={18} color={C.dim} />
                   <Field boxStyle={{ flex: 1 }} value={ahText} onChangeText={setAhText} placeholder="Find an item for sale" autoCapitalize="none" />
                 </View>
+                {market.info ? (
+                  <>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingTop: 8, paddingBottom: 4 }}>
+                      {[{ label: 'All' }, ...AH_MENU].map((g, i) => (
+                        <Pressable key={g.label} onPress={() => { setGroup(i - 1); setCat(0); setOpen(''); }} accessibilityRole="button"
+                          accessibilityLabel={`Show ${g.label}`} style={[st.chip, group === i - 1 && st.chipOn]}>
+                          <T style={[st.chipText, group === i - 1 && { color: C.chipOnText }]}>{g.label}</T>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                    {group >= 0 && AH_MENU[group].cats.length > 1 ? (
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
+                        {[[0, 'All'] as [number, string], ...AH_MENU[group].cats].map(([id, label]) => (
+                          <Pressable key={id} onPress={() => { setCat(id); setOpen(''); }} accessibilityRole="button"
+                            accessibilityLabel={`Show ${label}`} style={[st.chip, cat === id && st.chipOn]}>
+                            <T style={[st.chipText, cat === id && { color: C.chipOnText }]}>{label}</T>
+                          </Pressable>
+                        ))}
+                      </ScrollView>
+                    ) : null}
+                  </>
+                ) : <T style={st.small}>Update the launcher to browse by category, as on the game's auction house.</T>}
                 {rows.map((r) => {
                   const key = `${r.id}:${r.stack}`;
                   return (
@@ -312,11 +397,11 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
                         <ItemIcon id={r.id} base={base} size={28} />
                         <View style={{ flex: 1 }}>
                           <T style={st.item} numberOfLines={1}>{r.name}{r.stack ? <T style={st.tag}>  stack</T> : null}</T>
-                          <T style={st.sub2}>{r.count} for sale{r.usual ? ` · usually ${gilText(r.usual)}` : ''}</T>
+                          <T style={st.sub2}>{gearLine(r.level, r.jobs) ? `${gearLine(r.level, r.jobs)} · ` : ''}{r.count} for sale{r.usual ? ` · usually ${gilText(r.usual)}` : ''}</T>
                         </View>
                         <T style={st.price}>{gilText(r.price)}</T>
                       </Pressable>
-                      {open === key ? <BuyPanel c={c} row={r} free={free} done={done} /> : null}
+                      {open === key ? <BuyPanel c={c} row={r} free={free} done={done} m={market} /> : null}
                     </View>
                   );
                 })}
@@ -387,6 +472,7 @@ const st = StyleSheet.create({
   label: { fontFamily: F.semi, fontSize: 14 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepNum: { fontFamily: F.bold, fontSize: 16, minWidth: 24, textAlign: 'center' },
+  detail: { marginBottom: 8, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: C.rowLine },
   waitBox: { marginVertical: 6, padding: 8, borderRadius: 4, borderWidth: 1, borderColor: C.chipEdge },
   noteBox: { padding: 10, marginBottom: 10, borderRadius: 4, backgroundColor: C.chipOn, borderWidth: 1, borderColor: C.chipOnEdge },
   noteText: { color: C.chipOnText, fontSize: 13.5 },
