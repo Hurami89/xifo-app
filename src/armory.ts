@@ -40,6 +40,9 @@ export type Market = {
   mine: [string, number, number, number, number][]; sales: [string, number, number, number, number][];
   news: [number, string, string][]; items: Record<string, [number, number]>; names: Record<string, string>;
   fees: Partial<Record<'AH_BASE_FEE_SINGLE' | 'AH_BASE_FEE_STACKS' | 'AH_TAX_RATE_SINGLE' | 'AH_TAX_RATE_STACKS' | 'AH_MAX_FEE' | 'AH_LIST_LIMIT', number>>;
+  // (2026-12-11, Dragus) from a newer launcher and hub: info[id] = [the game's auction house category, level, jobs as
+  // bits], hist = the last sales [item, stack, price, when], stats[id] = one line of what a piece of gear gives
+  info?: Record<string, [number, number, number]>; hist?: [number, number, number, number][]; stats?: Record<string, string>;
 };
 export type BuyOrder = { item: number; stack: 0 | 1; price: number; count: number; name?: string };
 export type SellOrder = BuyOrder & { bag: string };
@@ -128,6 +131,38 @@ export type Report = { id: string; char: string; catches: { item: number; count:
 
 export async function sendReport(r: Report): Promise<{ ok?: boolean; error?: string; offline?: boolean }> {
   return call('/fish', r);
+}
+
+// (2026-12-10) Recruits (bot players that belong to one of your characters): their own merit points and merits, as the
+// launcher last sent them (src/RecruitMerits.tsx). `queued` = upgrades waiting for the game (+2, -1).
+export type RecruitMerit = { id: number; label: string; count: number; max: number; next: number; queued: number };
+export type RecruitGroup = { key: string; name: string; merits: RecruitMerit[] };
+export type Recruit = { id: number; owner: number; char: string; name: string; job: string; level: number; points: number;
+  most: number; limit: number; mode: number; at: number; status: string; results: string[]; waiting: number; groups: RecruitGroup[] };
+export type Recruits = { recruits?: Recruit[]; at?: number; now?: number; notes?: string[]; ok?: boolean; error?: string;
+  unpaired?: boolean; offline?: boolean };
+
+export async function recruits(): Promise<Recruits> {
+  return call('/recruits');
+}
+
+/** One merit of one recruit, up (+1) or down (-1). The game carries it out; the answer is the list as it stands now. */
+export async function recruitWish(bot: number, merit: number, delta: number): Promise<Recruits> {
+  return call('/recruits/wish', { bot, merit, delta });
+}
+
+// (2026-12-12) The Tackle Shop's bait and lures of one character, the same on every paired device (src/fishing/tackle.ts).
+// An older xiforever.com answers with an error: the tackle then stays on this device, as before.
+export type TackleBox = { ok?: boolean; exists?: boolean; bait?: Record<string, number>; rev?: number; error?: string;
+  unpaired?: boolean; offline?: boolean };
+
+export async function tackleGet(char: string): Promise<TackleBox> {
+  return call('/tackle?char=' + encodeURIComponent(char), undefined, 8000);
+}
+
+/** One change (bought +n, used -n); `id` makes it count once however often it is sent. */
+export async function tackleChange(char: string, id: string, delta: Record<string, number>): Promise<TackleBox> {
+  return call('/tackle', { char, id, delta }, 12000);
 }
 
 export const newId = () => 'f' + Array.from(getRandomBytes(10), (b) => b.toString(16).padStart(2, '0')).join('');

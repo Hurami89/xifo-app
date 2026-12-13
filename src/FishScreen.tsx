@@ -9,12 +9,13 @@ import { AppState, Image, Pressable, ScrollView, StyleSheet, Vibration, View } f
 import { LinearGradient } from 'expo-linear-gradient';
 import { Btn, C, F, Pane, Seg, Strip, T, Win } from './ui';
 import { faceOf } from './faces';
-import { Card, cachedMe, me, newId, Pending, Report, sendReport, siteUrl, spentElsewhere } from './armory';
+import { Card, cachedMe, me, newId, Pending, Report, sendReport, siteUrl, spentElsewhere, tackleChange, tackleGet } from './armory';
 import ToolGear from './ToolGear';
 import { Bonus, NO_BONUS } from './toolgear';
 import { ItemIcon, PairBox } from './MeScreen';
 import { getJSON, LINKS, setJSON } from './store';
 import * as E from './fishing/engine';
+import * as TK from './fishing/tackle';
 import Scene, { Phase, SCENE_RATIO } from './fishing/Scene';
 import { TH } from './theme';
 import { sfx, useMusic } from './sfx';
@@ -23,7 +24,9 @@ const RANKS = ['Amateur', 'Recruit', 'Initiate', 'Novice', 'Apprentice', 'Journe
 
 type Save = {
   starter: boolean;
-  bait: Record<string, number>;          // phone-only bait and lures (starter pack, bought)
+  bait: Record<string, number>;          // the app's own bait and lures (starter pack, bought), shared between your devices
+  tackleBase?: Record<string, number>;   // (2026-12-12) xiforever.com's tackle box when this device last heard from it
+  tackleOut?: { id: string; delta: Record<string, number> } | null;   // a change sent and not answered yet
   ownedUsed: Record<string, number>;     // the character's own bait used, not yet sent
   skillHigh: number;                     // best known fishing skill in tenths
   unsent: { catches: Record<string, number>; skill: number; gil: number; gilFound: number };
@@ -80,6 +83,9 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
   const fightTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const checked = useRef<Record<string, boolean>>({});
   const sendTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tackleBusy = useRef(false);
+  const whoRef = useRef<string | null>(null);
+  whoRef.current = who;
 
   // (2026-12-03, VirtualReality: a report counted twice) fresh cards from another tab come with the pending list of the
   // same /me answer (cached by me()); taking the cards without it left a stale list holding reports the cards include
@@ -120,6 +126,12 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
     if (!who) return;
     (async () => {
       const s = { ...fresh(), ...(await getJSON<Save>('fish.' + who, fresh())) };
+      // (2026-12-12) a character that already has a tackle box on xiforever.com (another device of yours) got its
+      // starter pack there: this device takes that box instead of a second pack
+      if (!s.starter) {
+        const box = await tackleGet(who).catch(() => ({} as any));
+        if (box.ok && box.exists) s.starter = true;
+      }
       if (!s.starter) {
         Object.entries(E.STARTER).forEach(([id, n]) => { s.bait[id] = (s.bait[id] || 0) + n; });
         s.starter = true;
@@ -227,15 +239,53 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
     }
   }, [who]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ------------------------------------------------------------------ the tackle box, shared between your devices
+  // (2026-12-12, Hasuko) what was bought or used here goes to xiforever.com, and its answer is the stock (fishing/tackle.ts).
+  // No answer (offline, an older xiforever.com, not paired): nothing changes here, and it is tried again later.
+  const syncTackle = useCallback(async () => {
+    if (!who || tackleBusy.current || whoRef.current !== who) return;
+    tackleBusy.current = true;
+    try {
+      const s0 = saveRef.current;
+      let out = s0.tackleOut || null;
+      if (!out) {
+        const delta = TK.unsent(s0.bait, s0.tackleBase || {}, null);
+        // (a device's first time: it brings the stock it has, even when that is nothing, so the box exists)
+        if (Object.keys(delta).length || !s0.tackleBase) {
+          out = { id: newId(), delta };
+          const sent = out;
+          update((d) => { d.tackleOut = sent; });
+        }
+      }
+      const res = out ? await tackleChange(who, out.id, out.delta) : await tackleGet(who);
+      if (!res.ok || !res.bait || whoRef.current !== who) return;
+      const hub = res.bait;
+      const answered = out;
+      update((d) => {
+        d.bait = TK.afterAnswer(d.bait, d.tackleBase || {}, answered ? answered.delta : null, hub);
+        d.tackleBase = hub;
+        d.tackleOut = null;
+      });
+    } finally {
+      tackleBusy.current = false;
+    }
+  }, [who]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!active || !who || loadedFor !== who) return;
+    syncTackle();
+    const t = setInterval(syncTackle, 60000);
+    return () => clearInterval(t);
+  }, [active, who, loadedFor, syncTackle]);
+
   const soon = () => {
     if (sendTimer.current) clearTimeout(sendTimer.current);
-    sendTimer.current = setTimeout(flush, 15000);
+    sendTimer.current = setTimeout(() => { flush(); syncTackle(); }, 15000);
   };
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => { if (s !== 'active') flush(); });
+    const sub = AppState.addEventListener('change', (s) => { if (s !== 'active') { flush(); syncTackle(); } });
     const t = setInterval(flush, 120000);
     return () => { sub.remove(); clearInterval(t); };
-  }, [flush]);
+  }, [flush, syncTackle]);
 
   // ------------------------------------------------------------------ the auto-fisher
   // What the loop needs, as it is now (the loop runs in timers across renders).
@@ -598,7 +648,7 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
       <ScrollView contentContainerStyle={st.wrap}>
         {head}
         <Win title="Tackle Shop" right={<Btn small label="‹ Back" onPress={() => setView(save.zone ? 'spot' : 'where')} style={st.headBtn} />}>
-          <T style={st.p}>Paid with {who}'s gil (taken off at the next PLAY). Bait bought here stays on the phone; lures are never used up.</T>
+          <T style={st.p}>Paid with {who}'s gil (taken off at the next PLAY). Bait bought here stays in the app, on all your devices; lures are never used up.</T>
           <Pane>
             {Object.entries(E.SHOP).map(([id, price]) => {
               const b = E.BAIT[id];
