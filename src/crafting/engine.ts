@@ -435,10 +435,11 @@ export function sell(bench: Bench, id: number, n: number, world: World, to: Sell
 }
 
 /** The crafts the auto-crafter made while the app was closed: at most CATCHUP_HOURS, until something runs out. */
-export function catchUp(r: Recipe, x: Session, sinceMs: number, nowMs: number, rng: Rng = Math.random):
+export function catchUp(r: Recipe, x: Session, sinceMs: number, nowMs: number, rng: Rng = Math.random, max: number = Infinity):
   { steps: Extract<Step, { ok: true }>[]; stopped: Extract<Step, { ok: false }> | null; usedMs: number } {
   const span = Math.max(0, Math.min(nowMs - sinceMs, CATCHUP_HOURS * 3600 * 1000));
-  const count = Math.floor(span / (CRAFT_SECONDS * 1000));
+  // (2026-12-12, Minx, FalconX51: "craft 12, then stop") max: at most this many crafts, however long the app was away
+  const count = Math.min(Math.floor(span / (CRAFT_SECONDS * 1000)), Math.max(0, max));
   const steps: Extract<Step, { ok: true }>[] = [];
   let stopped: Extract<Step, { ok: false }> | null = null;
   for (let i = 0; i < count; i++) {

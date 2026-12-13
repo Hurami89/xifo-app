@@ -25,7 +25,9 @@ const WHY: Record<string, string> = { content: "that content is switched off in 
   skill: 'it is more than 15 levels above your skill', rare: 'you already have that Rare item', materials: 'the materials ran out',
   gil: 'the gil ran out', cap: 'this recipe gives no more skill-ups (Stop at skill cap is on)' };
 
-type Run = { at: number; recipe: number; auto: boolean };
+// left (2026-12-12, Minx, FalconX51: "craft 12, then stop"): how many crafts Auto still has to do, this one included;
+// not set = until the materials or the gil run out
+type Run = { at: number; recipe: number; auto: boolean; left?: number };
 type Save = {
   bench: E.Bench;
   outbox: Report | null;                 // a report being sent (kept until xiforever.com has it)
@@ -33,6 +35,7 @@ type Save = {
   run: Run | null;                       // the craft on the bench: when it began (for the catch-up) and whether Auto is on
   rebuy: boolean; keep: boolean;
   stopCap?: boolean;                     // (2026-12-06, Quaiton) auto-craft stops once the recipe gives no more skill-ups
+  times?: number;                        // (2026-12-12) Auto-craft makes this many and stops (0 or not set: no limit)
   sellTo?: E.SellTo | null;              // (2026-12-06, notsensible) sell each result right away (NPC or auction house)
   total: number; hq: number; breaks: number;
 };
@@ -272,18 +275,20 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
     if (!settle(r, x, step)) return stop(`Crafting stopped: ${WHY[(step as any).why] || 'it cannot be made'}.`);
     soon();
     if (run.auto && x.stopAtCap && E.capped(r, x.skills, x.world)) return stop(`Auto-craft stopped: ${WHY.cap}.`);
-    if (run.auto) begin(r, true); else stop();
+    if (!run.auto) return stop();
+    if (run.left !== undefined && run.left <= 1) return stop('Auto-craft finished: that was the number you asked for.');
+    begin(r, true, run.left !== undefined ? run.left - 1 : undefined);
   };
 
   /** Start one craft (30 seconds). Nothing is used until it finishes. */
-  const begin = (r: E.Recipe, auto: boolean) => {
+  const begin = (r: E.Recipe, auto: boolean, left?: number) => {
     const x = live.current.sessionOf(saveRef.current);
     if (!x) return;
     const why = E.blocked(r, x.skills, x.world, x.keys, (id) => E.holding(x, id) + (x.bench.made[id] || 0));
     const short = E.shortFor(r, x);
     const stuck = why || (auto && x.stopAtCap && E.capped(r, x.skills, x.world) ? 'cap' : null) || (short.missing.length && (!x.rebuy || short.cost === Infinity) ? 'materials' : short.cost > x.gil ? 'gil' : null);
     if (stuck) return stop(`Can't craft ${r.name}: ${WHY[stuck]}.`);
-    update((d) => { d.run = { at: Date.now(), recipe: r.id, auto }; });
+    update((d) => { d.run = left !== undefined ? { at: Date.now(), recipe: r.id, auto, left } : { at: Date.now(), recipe: r.id, auto }; });
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(finish, E.CRAFT_SECONDS * 1000);
     sfx('cast', 0.5);
@@ -306,7 +311,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
     if (!x) return;
     if (!run.auto) { finish(); return; }
     const before = [...x.skills.skill];
-    const got = E.catchUp(r, x, run.at, Date.now());
+    const got = E.catchUp(r, x, run.at, Date.now(), Math.random, run.left !== undefined ? run.left : Infinity);
     const made: Record<number, number> = {};
     let hq = 0, breaks = 0, spent = 0, gained = 0;
     got.steps.forEach((st0) => {
@@ -326,7 +331,8 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
     });
     soon();
     if (got.stopped) stop(`Crafting stopped: ${WHY[got.stopped.why] || 'it cannot be made'}.`);
-    else begin(r, true);
+    else if (run.left !== undefined && run.left - got.steps.length <= 0) stop('Auto-craft finished: that was the number you asked for.');
+    else begin(r, true, run.left !== undefined ? run.left - got.steps.length : undefined);
   };
   // once this character's save and card are both here; and whenever the app comes back to the front
   const ready = loadedFor === who && !!card?.craft;
@@ -559,11 +565,16 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
             {why ? <T style={[st.note, { color: C.feedBad }]}>Can't be made: {WHY[why]}{why === 'key' ? ` (${E.KEY_ITEMS[String(recipe.ki)] || 'key item'})` : ''}.</T> : null}
             <View style={st.tools}>
               {running
-                ? <Btn primary label={running.auto ? 'Stop auto-craft' : 'Stop'} onPress={() => stop('Stopped. Nothing was used.')} style={st.tool} />
+                ? <Btn primary label={running.auto ? (running.left !== undefined ? `Stop auto-craft (${running.left} to go)` : 'Stop auto-craft') : 'Stop'} onPress={() => stop('Stopped. Nothing was used.')} style={st.tool} />
                 : <>
                   <Btn primary label="Craft" disabled={!!why} onPress={() => begin(recipe, false)} style={st.tool} />
-                  <Btn label="Auto-craft" disabled={!!why} onPress={() => begin(recipe, true)} style={st.tool} />
+                  <Btn label={save.times ? `Auto-craft x${save.times}` : 'Auto-craft'} disabled={!!why} onPress={() => begin(recipe, true, save.times || undefined)} style={st.tool} />
                 </>}
+            </View>
+            {/* (2026-12-12, Minx, FalconX51) how many Auto-craft makes; empty = until the materials or the gil run out */}
+            <View style={st.tools}>
+              <Field value={save.times ? String(save.times) : ''} placeholder="Auto-craft how many? (empty: until you run out)" keyboardType="number-pad" maxLength={4}
+                onChangeText={(t) => update((d) => { const n = parseInt(t.replace(/[^0-9]/g, ''), 10); d.times = n > 0 ? Math.min(n, 9999) : 0; })} boxStyle={{ flex: 1 }} />
             </View>
             <View style={st.tools}>
               <Btn small active={save.rebuy} label={`Auto-rebuy: ${save.rebuy ? 'on' : 'off'}`} onPress={() => update((d) => { d.rebuy = !d.rebuy; })} style={st.tool} />

@@ -151,6 +151,11 @@ ok(run.steps.length === 480 && !run.stopped, 'catch-up: 4 hours at most, 480 cra
 ok(x.bench.n === 480 && x.bench.used[4096] === 480, 'every catch-up craft is counted');
 E.sendHome(x.bench);
 ok(Object.keys(x.bench.stock).length === 0 && x.bench.made[649] > 300, 'send home empties the shelf');
+// (2026-12-12, Minx, FalconX51) "craft 12, then stop": the number wins over the time away
+x = session({ bags: mats(1000), keep: true });
+const few = E.catchUp(bronze, x, 0, 10 * 3600 * 1000, seeded(32), 12);
+ok(few.steps.length === 12 && !few.stopped && x.bench.n === 12, 'catch-up with a number: 12 crafts, however long the app was away');
+ok(E.catchUp(bronze, session({ bags: mats(1000), keep: true }), 0, 60 * 1000, seeded(33), 12).steps.length === 2, 'catch-up with a number: no more than the time allows');
 x = session({ bags: mats(2, 5) });
 const short = E.catchUp(bronze, x, 0, 3600 * 1000, seeded(31));
 ok(short.steps.length >= 2 && short.steps.length <= 5 && short.stopped && short.stopped.why === 'materials', 'catch-up stops when the materials run out');
