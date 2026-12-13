@@ -432,14 +432,16 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
       <ScrollView contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled">
         {head}
         <Win title="Recipes" right={<Btn small label="‹ Workbench" onPress={() => setView('bench')} style={st.headBtn} />}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5, paddingBottom: 6 }}>
+          {/* (2026-12-12, Fishsticks) the eight crafts wrap onto a second row: on Windows a sideways list can't be dragged,
+              so the crafts past the window's edge could not be reached */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, paddingBottom: 6 }}>
             {E.CRAFTS.map((name, i) => (
               <Pressable key={name} onPress={() => update((d) => { d.tab = i; })} style={[st.tab, tab === i && st.chipOn]}>
                 <T style={[st.tabName, tab === i && { color: C.chipOnText }]}>{name}</T>
                 <T style={[st.tabSkill, tab === i && { color: C.chipOnText }]}>{E.fmtSkill(x.skills.skill[i])}</T>
               </Pressable>
             ))}
-          </ScrollView>
+          </View>
           <View style={st.findRow}>
             <Field value={find} onChangeText={setFind} placeholder="Find a recipe" autoCapitalize="none" autoCorrect={false} boxStyle={{ flex: 1 }} />
             <Btn small label={all ? 'Near my level' : 'All levels'} onPress={() => setAll(!all)} />
