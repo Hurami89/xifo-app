@@ -6,6 +6,7 @@ import { ART, Btn, C, F, Field, T, Win } from './ui';
 import { faceOf } from './faces';
 import { Card, cachedMe, claim, ERA_JOBS, JOBS, jobLine, me, MODES, NATIONS, Pending, RACES, siteUrl } from './armory';
 import { LINKS, setJSON } from './store';
+import RecruitMerits from './RecruitMerits';
 
 const SLOT_ORDER = [0, 1, 2, 3, 4, 9, 11, 12, 5, 6, 13, 14, 15, 10, 7, 8];
 const SLOT_NAME: Record<number, string> = { 0: 'Main', 1: 'Sub', 2: 'Range', 3: 'Ammo', 4: 'Head', 9: 'Neck', 11: 'Ear', 12: 'Ear',
@@ -214,9 +215,12 @@ export function SquadPage({ c }: { c: Card }) {
   useEffect(() => { siteUrl().then(setBase).catch(() => {}); }, []);
   if (!c.squad.length) {
     return (
-      <Win title={`${c.name}'s Squad`}>
-        <T style={st.p}>No squad mates at the last sync. Make one in the game (!squad) or on the launcher's Squad tab, then sync.</T>
-      </Win>
+      <>
+        <Win title={`${c.name}'s Squad`} style={{ marginBottom: 12 }}>
+          <T style={st.p}>No squad mates at the last sync. Make one in the game (!squad) or on the launcher's Squad tab, then sync.</T>
+        </Win>
+        <RecruitMerits char={c.name} />
+      </>
     );
   }
   return (
@@ -255,6 +259,8 @@ export function SquadPage({ c }: { c: Card }) {
           </Win>
         );
       })}
+      {/* (2026-12-10) this character's recruits (bot players that belong to it) and their merits */}
+      <RecruitMerits char={c.name} />
     </>
   );
 }
