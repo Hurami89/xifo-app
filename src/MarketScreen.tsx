@@ -7,7 +7,7 @@
 //            launcher takes them in at PLAY with the game's own rules (fees, no NoAuction items, never what is worn, no
 //            auction house for Iron, Steel or Silver) and the result shows here and in Since you were away.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Btn, C, F, Field, Icon, Seg, T, Win } from './ui';
 import { Card, ERA_JOBS, Market, MarketOrders, Pending, newId, sendReport, siteUrl } from './armory';
 import { itemName } from './crafting/engine';
@@ -58,6 +58,10 @@ export type AhRow = { id: number; stack: number; name: string; price: number; co
 
 /** (2026-12-11, Dragus: "menus like the in game ah") the game's own auction house menu: a group, then its categories
  *  (the numbers are the game's category ids, item_basic.aH). A group with one category has no second row. */
+// (2026-12-14, Minx: rows cut off in the browser) a mouse can't swipe a sideways row: on the web the chips wrap instead
+const WEB = Platform.OS === 'web';
+const WRAP = WEB ? { flexDirection: 'row' as const, flexWrap: 'wrap' as const } : {};
+
 export const AH_MENU: { label: string; cats: [number, string][] }[] = [
   { label: 'Weapons', cats: [[1, 'Hand-to-Hand'], [2, 'Daggers'], [3, 'Swords'], [4, 'Great Swords'], [5, 'Axes'], [6, 'Great Axes'],
     [7, 'Scythes'], [8, 'Polearms'], [9, 'Katana'], [10, 'Great Katana'], [11, 'Clubs'], [12, 'Staves'], [13, 'Ranged'],
@@ -308,7 +312,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
             <Field boxStyle={{ flex: 1 }} value={text} onChangeText={setText} placeholder="Find an item" autoCapitalize="none" />
           </View>
           {bags.length > 2 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 8 }}>
+            <ScrollView horizontal={!WEB} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 8 , ...WRAP }}>
               {bags.map((b) => (
                 <Pressable key={b} onPress={() => setBag(b)} accessibilityRole="button" accessibilityLabel={`Show ${b}`}
                   style={[st.chip, b === bag && st.chipOn]}>
@@ -368,7 +372,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
                 </View>
                 {market.info ? (
                   <>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingTop: 8, paddingBottom: 4 }}>
+                    <ScrollView horizontal={!WEB} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingTop: 8, paddingBottom: 4 , ...WRAP }}>
                       {[{ label: 'All' }, ...AH_MENU].map((g, i) => (
                         <Pressable key={g.label} onPress={() => { setGroup(i - 1); setCat(0); setOpen(''); }} accessibilityRole="button"
                           accessibilityLabel={`Show ${g.label}`} style={[st.chip, group === i - 1 && st.chipOn]}>
@@ -377,7 +381,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
                       ))}
                     </ScrollView>
                     {group >= 0 && AH_MENU[group].cats.length > 1 ? (
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
+                      <ScrollView horizontal={!WEB} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 , ...WRAP }}>
                         {[[0, 'All'] as [number, string], ...AH_MENU[group].cats].map(([id, label]) => (
                           <Pressable key={id} onPress={() => { setCat(id); setOpen(''); }} accessibilityRole="button"
                             accessibilityLabel={`Show ${label}`} style={[st.chip, cat === id && st.chipOn]}>

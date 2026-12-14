@@ -234,6 +234,7 @@ function Broadcast({ active, onPick, focus }: { active: boolean; onPick: (zone: 
 }
 
 // --------------------------------------------------------------------------- forecast and hunt
+const WEB = Platform.OS === 'web';
 const when = (ms: number) => {
   const m = Math.round((ms - Date.now()) / 60000);
   if (m <= 0) return 'now';
@@ -263,7 +264,9 @@ function Forecast({ zone, setZone }: { zone: number; setZone: (z: number) => voi
   const days = [0, 1, 2, 3, 4].map((d) => c.dayNo + d);
   return (
     <Win title={`5-day forecast: ${z.name}`}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chips}>
+      {/* (2026-12-14, Minx: "too narrow and cut off" in the browser) a mouse can't swipe a sideways row, so on the web
+          the areas and the days wrap onto more lines instead */}
+      <ScrollView horizontal={!WEB} showsHorizontalScrollIndicator={false} contentContainerStyle={[st.chips, WEB && { flexWrap: 'wrap' }]}>
         {AREAS.map((a) => (
           <Pressable key={a} onPress={() => setArea(a)} style={[st.chip, a === area && st.chipOn]} accessibilityRole="button" accessibilityLabel={a}>
             <Text style={[st.chipText, a === area && st.chipTextOn]}>{a}</Text>
@@ -286,7 +289,8 @@ function Forecast({ zone, setZone }: { zone: number; setZone: (z: number) => voi
           {!z.town && c.hour < 7 ? <T style={st.small}>Morning fog until 7:00 outside towns.</T> : null}
         </View>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingTop: 8 }}>
+      <ScrollView horizontal={!WEB} showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 6, paddingTop: 8, ...(WEB ? { flexDirection: 'row', flexWrap: 'wrap' } : {}) }}>
         {days.map((d, i) => {
           const o = oddsFor(z, d);
           const wd = ((d % 8) + 8) % 8;
