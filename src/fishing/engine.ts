@@ -175,7 +175,9 @@ export const AUTO_REACT = [0.25, 0.5];  // its reaction time, seconds (min, max)
 export const DAILY_CATCHES: number = 0;
 /** True when the character has landed the day's limit (never while DAILY_CATCHES is 0). */
 export const wornOut = (count: number) => DAILY_CATCHES > 0 && count >= DAILY_CATCHES;
-export const CATCHUP_HOURS = 4;         // after the app was closed, at most this long is fished out at once
+// (2026-12-14, Hurami: "when i press start fishing ... it doesnt stop till i press stop, even if i tab out of the app or
+// close it") the time away is fished out in full, up to a week (it used to stop counting after 4 hours)
+export const CATCHUP_HOURS = 168;       // after the app was closed, at most this long is fished out at once
 
 export const CAST_SECONDS = 3.5;        // the cast, from the swing to the bobber settling
 export const AFTER_SECONDS = 3;         // reeling in / showing the catch before the next cast

@@ -783,7 +783,7 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
             l.kind === 'bad' && { color: C.feedBad }, l.kind === 'skill' && { color: C.feedSkill, fontFamily: F.bold },
             l.kind === 'info' && { color: C.feedInfo }]}>{l.text}</T>
         ))}
-        {!lines.length && <T style={st.feedLine}>Pick a rod and bait, then Start fishing. It keeps fishing while the app is closed, too (up to {E.CATCHUP_HOURS} hours, while the bait lasts).</T>}
+        {!lines.length && <T style={st.feedLine}>Pick a rod and bait, then Start fishing. It keeps fishing until you press Stop, also while the app is closed (up to a week away, while the bait lasts).</T>}
       </Win>
       <View style={st.tools}>
         <Btn small label="Change spot" onPress={() => leave('where')} style={st.tool} />

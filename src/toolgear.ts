@@ -18,11 +18,15 @@ export const SLOTS: Record<'fish' | 'craft', GearSlot[]> = {
   fish: [
     // (2026-12-05, VirtualReality) the Forever Pole (main) and Forever Patch (head) carry fishing skill too
     { key: 'main', label: 'Main', mask: 1 }, { key: 'head', label: 'Head', mask: 16 },
+    // (2026-12-14, Pochy) the Fisher's Torque
+    { key: 'neck', label: 'Neck', mask: 512 },
     { key: 'body', label: 'Body', mask: 32 }, { key: 'hands', label: 'Hands', mask: 64 },
     { key: 'legs', label: 'Legs', mask: 128 }, { key: 'feet', label: 'Feet', mask: 256 },
   ],
   craft: [
-    { key: 'main', label: 'Main', mask: 1 }, { key: 'head', label: 'Head', mask: 16 }, { key: 'body', label: 'Body', mask: 32 },
+    // (2026-12-14, Pochy) Sub for the Kupo Shield, Neck for the crafting torques
+    { key: 'main', label: 'Main', mask: 1 }, { key: 'sub', label: 'Sub', mask: 2 }, { key: 'head', label: 'Head', mask: 16 },
+    { key: 'neck', label: 'Neck', mask: 512 }, { key: 'body', label: 'Body', mask: 32 },
     { key: 'hands', label: 'Hands', mask: 64 }, { key: 'ring1', label: 'Ring', mask: 8192 }, { key: 'ring2', label: 'Ring', mask: 16384 },
   ],
 };
