@@ -7,6 +7,7 @@ import { faceOf } from './faces';
 import { Card, cachedMe, claim, ERA_JOBS, JOBS, jobLine, me, MODES, NATIONS, Pending, RACES, siteUrl } from './armory';
 import { LINKS, setJSON } from './store';
 import RecruitMerits from './RecruitMerits';
+import { GearGrid, GearHint, gearMateOf, gearWhoOf, useGear } from './GearEdit';
 
 const SLOT_ORDER = [0, 1, 2, 3, 4, 9, 11, 12, 5, 6, 13, 14, 15, 10, 7, 8];
 const SLOT_NAME: Record<number, string> = { 0: 'Main', 1: 'Sub', 2: 'Range', 3: 'Ammo', 4: 'Head', 9: 'Neck', 11: 'Ear', 12: 'Ear',
@@ -128,6 +129,9 @@ export function Profile({ c, pending }: { c: Card; pending: Pending[] }) {
   const jobs = ERA_JOBS.filter((j) => c.jobs[j]);
   const crafts = CRAFTS.map((k) => ({ k, skill: (k === 'Fishing' ? c.fishing : c.crafts[k])?.skill || 0 })).filter((x) => x.skill > 0);
   const open = async () => Linking.openURL((await siteUrl()) + c._link).catch(() => {});
+  // (2026-12-15) gear changes: when the game has written down this character's gear, every slot can be tapped
+  const gear = useGear(c.name);
+  const self = gearWhoOf(gear.view, 0);
   return (
     <>
       <Win title="" style={{ marginBottom: 12 }}>
@@ -163,7 +167,13 @@ export function Profile({ c, pending }: { c: Card; pending: Pending[] }) {
         </View>
       </Win>
       <Win title="Equipment" style={{ marginBottom: 12 }} bodyStyle={{ padding: 6 }}>
-        {worn.length ? (
+        {gear.view && self ? (
+          <>
+            <T style={st.tapNote}>Tap a slot to change it. The game puts it on.</T>
+            <GearGrid char={c.name} who={self} view={gear.view} onView={gear.setView}
+              icon={(id, size) => <ItemIcon id={id} base={base} size={size} />} />
+          </>
+        ) : worn.length ? (
           <View style={st.equip}>
             {worn.map((s) => {
               const e = equip.get(s)!;
@@ -181,6 +191,7 @@ export function Profile({ c, pending }: { c: Card; pending: Pending[] }) {
             })}
           </View>
         ) : <T style={st.none}>Nothing equipped at the last sync.</T>}
+        {gear.view && !gear.view.char ? <GearHint char={c.name} /> : null}
       </Win>
       {jobs.length ? (
         <Win title="Jobs" style={{ marginBottom: 12 }}>
@@ -213,6 +224,7 @@ export function Profile({ c, pending }: { c: Card; pending: Pending[] }) {
 export function SquadPage({ c }: { c: Card }) {
   const [base, setBase] = useState(LINKS.website);
   useEffect(() => { siteUrl().then(setBase).catch(() => {}); }, []);
+  const gear = useGear(c.name);          // (2026-12-15) gear changes for the mates too
   if (!c.squad.length) {
     return (
       <>
@@ -226,8 +238,9 @@ export function SquadPage({ c }: { c: Card }) {
   return (
     <>
       {c.squad.map((m) => {
-        const gear = new Map(m.equip.map((e) => [e.slot, e]));
-        const worn = SLOT_ORDER.filter((s) => gear.get(s));
+        const have = new Map(m.equip.map((e) => [e.slot, e]));
+        const worn = SLOT_ORDER.filter((s) => have.get(s));
+        const mine = gearMateOf(gear.view, m.name);
         return (
           <Win key={m.name} title="" style={{ marginBottom: 12 }}>
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
@@ -238,10 +251,15 @@ export function SquadPage({ c }: { c: Card }) {
                 <T style={st.sub}>{(RACES[m.race] || ['Hume'])[0]}{m.role ? ` · ${m.role}` : ''}</T>
               </View>
             </View>
-            {worn.length ? (
+            {gear.view && mine ? (
+              <View style={{ marginTop: 8 }}>
+                <GearGrid char={c.name} who={mine} view={gear.view} onView={gear.setView} size={28}
+                  icon={(id, size) => <ItemIcon id={id} base={base} size={size} />} />
+              </View>
+            ) : worn.length ? (
               <View style={[st.equip, { marginTop: 8 }]}>
                 {worn.map((s) => {
-                  const e = gear.get(s)!;
+                  const e = have.get(s)!;
                   return (
                     <View key={s} style={st.slot}>
                       <View style={st.slotIn}>
@@ -300,6 +318,7 @@ const st = StyleSheet.create({
   slotName: { fontSize: 9.5, color: C.dim, letterSpacing: 0.5 },
   slotItem: { fontSize: 11.5, lineHeight: 14, minHeight: 28 },
   vis: { fontSize: 12, color: C.dim, alignSelf: 'center', flex: 1 },
+  tapNote: { fontSize: 12, color: C.dim, paddingHorizontal: 4, paddingBottom: 4 },
   jobs: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   jobBox: { width: '15%', minWidth: 48, alignItems: 'center', backgroundColor: C.boxBg, borderWidth: 1, borderColor: 'transparent', borderRadius: 6, paddingVertical: 4 },
   jobMax: { backgroundColor: C.maxBg, borderColor: C.maxEdge },

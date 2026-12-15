@@ -151,6 +151,27 @@ export async function recruitWish(bot: number, merit: number, delta: number): Pr
   return call('/recruits/wish', { bot, merit, delta });
 }
 
+// (2026-12-15) Gear changes from Me: what a character and its squad mates wear and could wear, as the GAME last wrote it
+// (the server's app_gear.lua, through the launcher), and the changes picked here that wait for the game. Nothing here
+// changes gear itself: a change goes to xiforever.com, the launcher passes it on while the game runs, and the game puts the
+// piece on with its own checks (within a minute when the character is logged in, else at its next login).
+// who 0 = the character itself, else the squad mate's slot; worn and opts are by equip slot (0 Main ... 15 Back).
+export type GearWho = { who: number; name: string; job: number; level: number; worn: Record<string, number>; opts: Record<string, number[]> };
+export type GearWish = { id: number; char: string; who: number; slot: number; item: number; at: number };
+export type GearResult = { id: number; char: string; who: number; slot: number; item: number; ok: boolean; text: string; at: number };
+export type GearView = { char?: { name: string; at: number; who: GearWho[] } | null; items?: Record<string, [number, string]>;
+  waiting?: GearWish[]; results?: GearResult[]; notes?: string[]; at?: number; now?: number;
+  ok?: boolean; error?: string; unpaired?: boolean; offline?: boolean };
+
+export async function gearGet(char: string): Promise<GearView> {
+  return call('/gear?char=' + encodeURIComponent(char), undefined, 12000);
+}
+
+/** item 0 = take off what is worn in that slot. The answer is the character's view as it stands now. */
+export async function gearWish(char: string, who: number, slot: number, item: number): Promise<GearView> {
+  return call('/gear/wish', { char, who, slot, item }, 12000);
+}
+
 // (2026-12-12) The Tackle Shop's bait and lures of one character, the same on every paired device (src/fishing/tackle.ts).
 // An older xiforever.com answers with an error: the tackle then stays on this device, as before.
 export type TackleBox = { ok?: boolean; exists?: boolean; bait?: Record<string, number>; rev?: number; error?: string;
