@@ -230,7 +230,7 @@ function SellPanel({ c, s, m, free, done }: { c: Card; s: Stack; m: Market; free
   const [err, setErr] = useState('');
   useEffect(() => { setPrice(String(usualOf(stack) || '')); setN(1); }, [stack]); // eslint-disable-line react-hooks/exhaustive-deps
   const name = s.name || nameIn(m, s.id);
-  if (s.bag === 'XITrove') return <T style={[st.small, st.panel]}>Items in XITrove can't be listed from here: take them out in the game first.</T>;
+  // (2026-12-14, Hurami) XITrove items can be listed too: the launcher takes them out of the trove at PLAY (since 2026-12-13)
   if (!ok) return <T style={[st.small, st.panel]}>{name} can't go on the auction house.</T>;
   const p = priceOf(price);
   const fee = p ? listingFee(p, stack, m.fees) : 0;
@@ -258,11 +258,34 @@ function SellPanel({ c, s, m, free, done }: { c: Card; s: Stack; m: Market; free
         {p ? `Listing fee ${gilText(fee)}${n > 1 ? ` each (${gilText(fee * n)})` : ''}. You have ${gilText(free)}.` : 'Type a price.'}
         {usualOf(stack) ? `  Usually ${gilText(usualOf(stack))}.` : ''}
       </T>
-      {stack ? <T style={st.small}>A stack must be a full stack in one slot, as in the game.</T> : null}
+      {stack && s.bag !== 'XITrove' ? <T style={st.small}>A stack must be a full stack in one slot, as in the game.</T> : null}
+      {s.bag === 'XITrove' ? <T style={st.small}>Taken out of your XITrove at your next PLAY.</T> : null}
       {err ? <T style={[st.small, { color: BAD }]}>{err}</T> : null}
       <View style={{ alignItems: 'flex-start', marginTop: 6 }}>
         <Btn small primary label={busy ? 'Sending…' : 'Sell'} disabled={busy || !p || !max || fee * n > free} onPress={sell} />
       </View>
+    </View>
+  );
+}
+
+/** (2026-12-14, Hurami: "XITrove in the app can sell to the auction house when browsing items") under an item on the
+ *  For sale list: the same item in your bags and XITrove, with the Sell panel, so you can list yours beside theirs. */
+function SellYours({ c, id, m, pending, free, done }: { c: Card; id: number; m: Market; pending: Pending[]; free: number; done: (msg: string) => void }) {
+  const mine = useMemo(() => stacksOf(c).filter((s) => s.id === id).map((s0) => {
+    const held = queuedOf(pending, c.name, s0.bag, s0.id, m);
+    return held ? { ...s0, count: Math.max(0, s0.count - held) } : s0;
+  }).filter((s) => s.count > 0), [c, id, m, pending]);
+  const [at, setAt] = useState(0);
+  if (!mine.length) return null;
+  const s = mine[Math.min(at, mine.length - 1)];
+  return (
+    <View style={{ marginTop: 6 }}>
+      <T style={st.small}>Sell yours: you have {mine.map((x) => `${x.count} in ${x.bag}`).join(', ')}.</T>
+      {mine.length > 1 ? (
+        <Seg items={mine.map((x, i) => ({ id: String(i), label: x.bag }))} value={String(Math.min(at, mine.length - 1))}
+          onChange={(v) => setAt(Number(v) || 0)} style={{ marginTop: 6 }} />
+      ) : null}
+      <SellPanel key={`${s.bag}-${s.id}`} c={c} s={s} m={m} free={free} done={done} />
     </View>
   );
 }
@@ -406,6 +429,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
                         <T style={st.price}>{gilText(r.price)}</T>
                       </Pressable>
                       {open === key ? <BuyPanel c={c} row={r} free={free} done={done} m={market} /> : null}
+                      {open === key && market && !hardcore ? <SellYours c={c} id={r.id} m={market} pending={pending} free={free} done={done} /> : null}
                     </View>
                   );
                 })}
