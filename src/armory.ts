@@ -63,7 +63,7 @@ export async function siteUrl(): Promise<string> {
   return ((await getJSON<string>('armory.url', '')) || LINKS.website).replace(/\/+$/, '');
 }
 
-async function phoneKey(): Promise<string> {
+export async function phoneKey(): Promise<string> {
   const have = await getJSON<string>('armory.phone', '');
   if (/^[0-9a-f]{32}$/.test(have)) return have;
   const key = Array.from(getRandomBytes(16), (b) => b.toString(16).padStart(2, '0')).join('');
