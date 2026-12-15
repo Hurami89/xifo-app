@@ -172,7 +172,7 @@ export default function Desktop() {
   }, [tab, game, lib]);
   // Android's back button closes Settings first
   useEffect(() => {
-    if (!settings) return;
+    if (Platform.OS !== 'android' || !settings) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { setSettings(false); return true; });
     return () => sub.remove();
   }, [settings]);
@@ -182,7 +182,7 @@ export default function Desktop() {
   const playing = (g: Game) => tab === 'play' && game === g;
   // Android's back button: from a game back to the tiles
   useEffect(() => {
-    if (!(tab === 'play' && game) || settings) return;
+    if (Platform.OS !== 'android' || !(tab === 'play' && game) || settings) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { setGame(null); return true; });
     return () => sub.remove();
   }, [tab, game, settings]);
@@ -192,7 +192,9 @@ export default function Desktop() {
 
   return (
     <ImageBackground source={ART.wallpaper} style={{ flex: 1, backgroundColor: '#0A1030' }} resizeMode="cover"
-      imageStyle={WIDE ? { width: '100%', height: '100%' } : undefined}>
+      imageStyle={[WIDE ? { width: '100%', height: '100%' } : undefined,
+        TH.name === 'dark' && Platform.OS === 'web' ? ({ imageRendering: 'pixelated' } as import('react-native').ImageStyle) : undefined]}>
+      {TH.name === 'dark' ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(4,8,28,0.48)' }]} /> : null}
       <StatusBar style={TH.statusBar} />
       <View style={[{ flex: 1 }, WIDE && st.column]}>
         <LinearGradient colors={TH.titleGrad as any} style={[st.top, { paddingTop: insets.top, paddingLeft: Math.max(insets.left, 12), paddingRight: Math.max(insets.right, 2) }]}>

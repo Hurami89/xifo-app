@@ -72,7 +72,9 @@ export function Win({ title, children, style, bodyStyle, onClose, right }: {
     <View style={[s.win, style]}>
       {title ? (
         <View style={s.title}>
-          <Text style={s.titleText} numberOfLines={1}>{title}</Text>
+          {cinzel || vana ? <LinearGradient colors={TH.titleGrad as any} pointerEvents="none" style={StyleSheet.absoluteFill} /> : null}
+          {cinzel || vana ? <View style={s.jewel} /> : null}
+          <Text style={s.titleText} numberOfLines={2}>{title}</Text>
           {right}
           {onClose ? <IconBtn name="close" label="Close" onPress={onClose} size={16} color={TH.dim} style={s.titleClose} /> : null}
         </View>
@@ -120,9 +122,9 @@ export function Seg<K extends string>({ items, value, onChange, style }: {
   );
 }
 
-export function Btn({ label, onPress, disabled, style, small, primary, active, textStyle }: {
+export function Btn({ label, onPress, disabled, style, small, primary, active, textStyle, wrap }: {
   label: string; onPress?: () => void; disabled?: boolean; style?: StyleProp<ViewStyle>; small?: boolean;
-  primary?: boolean; active?: boolean; textStyle?: StyleProp<TextStyle>;
+  primary?: boolean; active?: boolean; textStyle?: StyleProp<TextStyle>; wrap?: boolean;
 }) {
   // (2026-11-26) a chosen button (`active`) is filled with the look's "on" colour; a brighter edge alone was easy to miss
   const colors = disabled ? TH.disabledGrad : primary ? TH.primaryGrad : active ? [TH.chipOn, TH.chipOn] : TH.btnGrad;
@@ -131,10 +133,11 @@ export function Btn({ label, onPress, disabled, style, small, primary, active, t
       {({ pressed }) => (
         <LinearGradient
           colors={(pressed && !disabled ? colors.slice().reverse() : colors) as any}
-          style={[s.btn, small && s.btnSmall, primary && s.btnPrimary, active && !primary && { borderColor: TH.chipOnEdge }]}>
+          style={[s.btn, small && s.btnSmall, primary && s.btnPrimary, active && !primary && { borderColor: TH.chipOnEdge }, wrap && { flexGrow: 1 }]}>
           <View style={s.btnShine} />
           <Text style={[s.btnText, small && { fontSize: 13 }, primary && s.btnTextPrimary, disabled && { color: TH.disabledText },
-            active && !primary && !disabled && { color: TH.chipOnText }, textStyle]} numberOfLines={1}>{label}</Text>
+            active && !primary && !disabled && { color: TH.chipOnText }, wrap && { maxWidth: '100%', textAlign: 'center' }, textStyle]}
+            numberOfLines={wrap ? undefined : 1}>{label}</Text>
         </LinearGradient>
       )}
     </Pressable>
@@ -167,12 +170,13 @@ const vana = TH.name === 'vanadiel';
 const cinzel = TH.titleFont === 'Cinzel';
 const s = StyleSheet.create({
   win: {
-    borderRadius: vana ? 6 : 10, overflow: 'hidden', borderWidth: 1, borderColor: TH.paneEdge, backgroundColor: TH.winBg,
+    borderRadius: vana || cinzel ? 6 : 10, overflow: 'hidden', borderWidth: 1, borderColor: TH.paneEdge, backgroundColor: TH.winBg,
     // Android draws an elevation's shadow inside a see-through view too, so only the looks with solid sections get one
     shadowColor: '#000', shadowOpacity: TH.cardShade, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: TH.winBg.startsWith('#') ? 3 : 0,
   },
   title: { flexDirection: 'row', alignItems: 'center', minHeight: 36, paddingLeft: 12, paddingRight: 6, borderBottomWidth: 1, borderBottomColor: TH.rowLine },
   titleText: { flex: 1, color: TH.stripText, fontFamily: TH.titleFont, fontSize: cinzel ? 14 : 15, letterSpacing: cinzel ? 0.6 : 0.2, paddingVertical: 8 },
+  jewel: { width: 7, height: 7, marginRight: 9, backgroundColor: TH.stripText, borderColor: TH.titleText, borderWidth: 1, transform: [{ rotate: '45deg' }] },
   titleClose: { width: 32, height: 32 },
   // (2026-11-25) flexGrow, not flex: 1. On phones flex: 1 sizes a section that doesn't fill the screen from nothing, so
   // the Stinkshell sign-in showed only its title ("minimized"). Sections that fill the screen still do.

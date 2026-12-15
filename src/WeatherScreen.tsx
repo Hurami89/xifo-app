@@ -17,7 +17,7 @@ import { ICON, INSET, MAP_H, MAP_W, MOG_FRAMES, MOG_H, MOG_W, PICS, STATIONS } f
 const PIXEL = 'Pixel';
 const PIXEL_B = 'Pixel-Bold';
 const AREAS = [...new Set(ZONES.map((z) => z.area))];
-const MOG_AT = { x: 266, y: 162 }; // feet, on the map grid
+const MOG_AT = { x: 260, y: 161 }; // feet, on the map grid
 const MOG_SCALE = 0.78;
 const TYPE_MS = 55; // ms per letter as the Moogle talks (was 28)
 const READ_MS = 45; // extra ms per letter the finished line stays up to be read
@@ -182,9 +182,9 @@ function Broadcast({ active, onPick, focus }: { active: boolean; onPick: (zone: 
 
   return (
     <View style={st.tv}>
-      <View style={st.tvTop}>
+      <View style={[st.tvTop, box < 360 && { gap: 5, paddingHorizontal: 5 }]}>
         <View style={st.live}><View style={[st.liveDot, { opacity: beat % 2 ? 1 : 0.35 }]} /><Text style={st.liveText}>LIVE</Text></View>
-        <Text style={st.tvTitle} numberOfLines={1}>MOG WEATHER NETWORK</Text>
+        <Text style={[st.tvTitle, box < 360 && { fontSize: 12, letterSpacing: 0 }]}>MOG WEATHER NETWORK</Text>
         <Text style={[st.tvClock, { color: ELEMENT_COLORS[DAY_ELEMENT[clock.weekday]] }]}>
           {DAYS[clock.weekday]} {String(clock.hour).padStart(2, '0')}:{String(clock.minute).padStart(2, '0')}
         </Text>
@@ -194,7 +194,7 @@ function Broadcast({ active, onPick, focus }: { active: boolean; onPick: (zone: 
           <>
             <Image source={PICS.map} resizeMode="stretch" style={[{ position: 'absolute', left: 0, top: 0, width: box, height: box * MAP_H / MAP_W }, st.crisp as any]} />
             {night ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: night }]} /> : null}
-            <Text pointerEvents="none" style={[st.inset, { left: INSET.x0 * P, top: (INSET.y1 + 1) * P, width: (INSET.x1 - INSET.x0) * P, fontSize: 4.6 * P }]}>
+            <Text pointerEvents="none" style={[st.inset, { right: (MAP_W - INSET.x1) * P, top: (INSET.y1 + 2) * P, fontSize: Math.max(9, Math.min(13, 7.6 * P)) }]}>
               AHT URHGAN
             </Text>
             {STATIONS.map((s, i) => {
@@ -205,18 +205,20 @@ function Broadcast({ active, onPick, focus }: { active: boolean; onPick: (zone: 
               const k = on ? 19 : 15;
               return (
                 <Pressable key={s.key} onPress={() => tap(i)} accessibilityRole="button" accessibilityLabel={`${z.name}: ${WX_NAME[top.wx]}`}
+                  {...(WEB ? { 'aria-pressed': mine } : { accessibilityState: { selected: mine } })}
                   hitSlop={4} style={{ position: 'absolute', left: (s.x - k / 2) * P, top: (s.y - k / 2) * P, width: k * P, height: k * P }}>
-                  {on ? <View style={[st.ring, { borderWidth: Math.max(1, P * 0.75), borderRadius: k * P }]} /> : null}
+                  {on ? <View style={[st.ring, { borderWidth: Math.max(1.5, P * 1.2), borderRadius: k * P }]} /> : null}
                   {mine && !on ? <View style={[st.mine, { borderRadius: k * P }]} /> : null}
                   <WxIcon wx={top.wx} size={k * P} beat={beat + i} />
                 </Pressable>
               );
             })}
+            {/* Keep the name over open water between Altepa and Yuhtunga, clear of all stations. */}
             {hi ? (
-              <View pointerEvents="none" style={[st.tag, {
-                left: Math.min(Math.max(2, hi.x - 34), MAP_W - 100) * P, top: (hi.y > 40 ? hi.y - 24 : hi.y + 12) * P, paddingHorizontal: 2.5 * P,
-              }]}>
-                <Text style={[st.tagText, { fontSize: 5.6 * P }]} numberOfLines={1}>{zoneById(hi.zone).name.toUpperCase()}</Text>
+              <View pointerEvents="none" style={{ position: 'absolute', left: 62 * P, width: 136 * P, bottom: 4 * P, alignItems: 'center' }}>
+                <View style={st.tag}>
+                  <Text style={[st.tagText, { fontSize: Math.max(10, Math.min(15, 8.5 * P)) }]}>{zoneById(hi.zone).name.toUpperCase()}</Text>
+                </View>
               </View>
             ) : null}
             <Frame src={PICS.moogle} fw={MOG_W} fh={MOG_H} col={MOG_FRAMES.indexOf(frame as any)} row={0} cols={MOG_FRAMES.length} rows={1}
@@ -378,17 +380,17 @@ const st = StyleSheet.create({
   page: { padding: 10, gap: 10, paddingBottom: 24 },
   crisp: Platform.OS === 'web' ? ({ imageRendering: 'pixelated' } as any) : {},
   tv: { backgroundColor: '#14121E', borderRadius: 10, borderWidth: 3, borderColor: '#3A3550', overflow: 'hidden' },
-  tvTop: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, height: 28, backgroundColor: '#24203A', borderBottomWidth: 2, borderBottomColor: '#E8323A' },
+  tvTop: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, minHeight: 28, backgroundColor: '#24203A', borderBottomWidth: 2, borderBottomColor: '#E8323A' },
   live: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#B01822', paddingHorizontal: 5, borderRadius: 2, height: 16 },
   liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#FFFFFF' },
   liveText: { fontFamily: PIXEL_B, fontSize: 11, color: '#FFFFFF', lineHeight: 14 },
   tvTitle: { flex: 1, fontFamily: PIXEL_B, fontSize: 14, color: '#FFE36A', letterSpacing: 0.5 },
   tvClock: { fontFamily: PIXEL, fontSize: 12 },
-  inset: { position: 'absolute', fontFamily: PIXEL_B, color: '#F2E3A6', textAlign: 'center' },
-  ring: { position: 'absolute', left: -3, top: -3, right: -3, bottom: -3, borderColor: '#FFE36A' },
+  inset: { position: 'absolute', fontFamily: PIXEL_B, color: '#F2E3A6', backgroundColor: '#101832', borderRadius: 2, paddingHorizontal: 3, paddingVertical: 1 },
+  ring: { position: 'absolute', left: -3, top: -3, right: -3, bottom: -3, borderColor: '#FFE36A', backgroundColor: '#101832' },
   mine: { position: 'absolute', left: -2, top: -2, right: -2, bottom: -2, backgroundColor: 'rgba(255,255,255,0.28)' },
-  tag: { position: 'absolute', backgroundColor: '#14121E', borderWidth: 1, borderColor: '#FFE36A', borderRadius: 2 },
-  tagText: { fontFamily: PIXEL_B, color: '#FFFFFF' },
+  tag: { maxWidth: '100%', paddingHorizontal: 4, paddingVertical: 1, backgroundColor: '#101832', borderWidth: 1, borderColor: '#FFE36A', borderRadius: 2 },
+  tagText: { fontFamily: PIXEL_B, color: '#FFFFFF', textAlign: 'center' },
   caption: { flexDirection: 'row', gap: 6, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: '#1E3A8C', borderTopWidth: 2, borderTopColor: '#FFE36A' },
   capName: { fontFamily: PIXEL_B, fontSize: 14, color: '#FFE36A', lineHeight: 18 },
   capText: { flex: 1, fontFamily: PIXEL, fontSize: 14, color: '#FFFFFF', lineHeight: 18 },
@@ -413,7 +415,7 @@ const st = StyleSheet.create({
   dayOdd: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   dayPct: { fontFamily: PIXEL_B, fontSize: 12, color: TH.ink },
   day: { width: 104, padding: 8, borderRadius: 8, backgroundColor: TH.paneBg, borderWidth: 1, borderColor: TH.line },
-  dayName: { fontFamily: PIXEL_B, fontSize: 15 },
+  dayName: { fontFamily: PIXEL_B, fontSize: 13 },
   small: { fontSize: 12.5, color: TH.dim, lineHeight: 17 },
   huntRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, borderTopColor: TH.rowLine },
   huntZone: { fontFamily: F.semi, fontSize: 14.5 },

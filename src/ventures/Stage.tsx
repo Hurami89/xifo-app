@@ -3,7 +3,7 @@
 // flinches, damage numbers, its HP running down to the next kill), resting (sitting, "Zz"), home (victory pose).
 // Plain React Native views and images on a 240 x 126 grid, like the fishing scene, so it runs the same everywhere.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Image, LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import { Image, LayoutChangeEvent, Platform, StyleSheet, Text, View } from 'react-native';
 import { FRAME, GROUND, MOB_H, MOB_W, MOBS, MOBT, MOBT_H, MOBT_W, PARTY, PARTY_H, PARTY_W, SCENES, SCENE_H, SCENE_W } from './art';
 import { HAIR_TONES, MASK_ROW, MASK_ROWS, MATE_COLS, MATE_F, MATE_FROWS, MATE_MASK, MATE_POSE, MATE_SHEET, NECK, RACE_FIT, RACE_LOOK,
   SKIN_TONES } from './mate_art';
@@ -14,6 +14,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { timeOfDay, TimeOfDay, vanaNow } from '../fishing/vanatime';
 
 export const STAGE_RATIO = SCENE_W / SCENE_H;
+// CSS image-rendering is inherited by React Native Web's nested image layers.
+export const pixelArt = Platform.OS === 'web' ? ({ imageRendering: 'pixelated' } as any) : {};
 const JOBS = ['WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP'];
 const CASTERS = new Set(['WHM', 'BLM', 'RDM', 'SMN', 'BRD', 'SCH', 'GEO']);
 // feet positions (grid x centre, y), front of the party first
@@ -87,7 +89,7 @@ function Slice({ src, frame, row = 0, rows = 1, y0, y1, sx, sy, cx, bottom, P, t
   return (
     <View style={{ position: 'absolute', left: Math.round(cx * P - fw / 2), top: Math.round(bottom * P - h), width: Math.ceil(fw),
       height: Math.ceil(h), overflow: 'hidden' }}>
-      <Image source={src} resizeMode="stretch" style={{ position: 'absolute', left: -col * fw, top: -((row * MATE_FROWS + frow) * fh) - y0 * sy * P,
+      <Image source={src} resizeMode="stretch" style={{ ...pixelArt, position: 'absolute', left: -col * fw, top: -((row * MATE_FROWS + frow) * fh) - y0 * sy * P,
         width: fw * MATE_COLS, height: fh * MATE_FROWS * rows, ...(tint ? { tintColor: tint } : null) }} />
     </View>
   );
@@ -122,12 +124,12 @@ function GenMate({ m, frame, x, y, P }: { m: Extract<Member, { kind: 'mate' }>; 
   const [f, squash, back] = GEN_OF[frame] || GEN_OF[0];
   const sx = GEN_SCALE * look[2] * P;                     // screen pixels for one of the frame's pixels
   const sy = sx * squash;
-  const fw = GEN_FW * sx;
-  const fh = GEN_FH * sy;
+  const fw = Platform.OS === 'web' ? Math.round(GEN_FW * sx) : GEN_FW * sx;
+  const fh = Platform.OS === 'web' ? Math.round(GEN_FH * sy) : GEN_FH * sy;
   return (
     <View style={{ position: 'absolute', left: Math.round((x - back) * P - GEN_CX * sx), top: Math.round(y * P - GEN_FOOT * sy),
       width: Math.ceil(fw), height: Math.ceil(fh), overflow: 'hidden' }}>
-      <Image source={src} resizeMode="stretch" style={{ position: 'absolute', left: -(f % GEN_COLS) * fw, top: -Math.floor(f / GEN_COLS) * fh,
+      <Image source={src} resizeMode="stretch" style={{ ...pixelArt, position: 'absolute', left: -(f % GEN_COLS) * fw, top: -Math.floor(f / GEN_COLS) * fh,
         width: fw * GEN_COLS, height: fh * GEN_FROWS }} />
     </View>
   );
@@ -137,6 +139,12 @@ function GenMate({ m, frame, x, y, P }: { m: Extract<Member, { kind: 'mate' }>; 
  * (GenMate). Any other job: Kaza's hero (KazaMate). */
 function Mate(p: { m: Extract<Member, { kind: 'mate' }>; frame: number; x: number; y: number; P: number }) {
   return GEN_SHEET[p.m.job] ? <GenMate {...p} /> : <KazaMate {...p} />;
+}
+
+/** Show the same race and job as the selected mate in the camp preview. */
+export function MatePortrait({ mate }: { mate: VMate }) {
+  return <Mate m={{ kind: 'mate', race: mate.race, face: mate.face, job: JOBS[mate.job - 1] || 'WAR', weapon: mate.weapon || 0 }}
+    frame={0} x={17} y={36} P={1} />;
 }
 
 /** Kaza's hero in the job's outfit, with the character's own hair colour (by face) and race: skin, build (Taru short
@@ -238,25 +246,26 @@ function Sheet({ src, fw, fh, frames, frame, x, y, P, scale = 1, o = 1, flash = 
   return (
     <View style={{ position: 'absolute', left: Math.round((x - (fw * scale) / 2) * P), top: Math.round((y - fh * scale) * P), width: w, height: h,
       overflow: 'hidden', opacity: o }}>
-      <Image source={src} style={{ position: 'absolute', left: -frame * w, top: -row * h, width: w * frames, height: h * rows,
+      <Image source={src} style={{ ...pixelArt, position: 'absolute', left: -frame * w, top: -row * h, width: w * frames, height: h * rows,
         ...(tint ? { tintColor: tint } : null) }} />
       {flash ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,255,255,0.25)' }]} /> : null}
     </View>
   );
 }
 
-export default function Stage({ camps, events, sec, over, mates, party, still, label }: {
+export default function Stage({ camps, events, sec, over, mates, party, still, label, active = true }: {
   camps: Record<string, Camp>; events: Ev[]; sec: number; over: boolean; mates: VMate[]; party: PartyMember[];
-  still?: Phase; label?: string;
+  still?: Phase; label?: string; active?: boolean;
 }) {
   const [box, setBox] = useState(0);
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    if (still) return;
+    if (still || !active) return;
     const t = setInterval(() => setTick((n) => n + 1), 120);
     return () => clearInterval(t);
-  }, [still]);
+  }, [still, active]);
   const P = box / SCENE_W;
+  const plateSize = Math.max(12, 7 * P);
   const st = useMemo(() => stateAt(events, sec, over), [events, sec, over]);
   const phase: Phase = still || st.phase;
   const camp = camps[st.camp] || Object.values(camps)[0];
@@ -284,9 +293,9 @@ export default function Stage({ camps, events, sec, over, mates, party, still, l
   const crit = dmg > 140;
 
   return (
-    <View style={st_.wrap} onLayout={onLayout}>
+    <View style={[st_.wrap, pixelArt]} onLayout={onLayout}>
       {P > 0 && (
-        <View style={[st_.full, { transform: [{ translateX: shake * P }, { translateY: (hitNow ? 1 : 0) * P }] }]}>
+        <View style={[st_.full, { transform: [{ translateX: Math.round(shake * P) }, { translateY: hitNow ? Math.round(P) : 0 }] }]}>
           <Image source={scene.bg} style={st_.full} />
           {phase === 'fight' && mob ? (
             <>
@@ -384,9 +393,9 @@ export default function Stage({ camps, events, sec, over, mates, party, still, l
           {phase === 'rest' ? (
             <Text style={[st_.zz, { left: 72 * P, top: (70 - (tick % 6)) * P, fontSize: 9 * P }]}>{tick % 12 < 6 ? 'Z z' : 'z Z'}</Text>
           ) : null}
-          {phase === 'fight' && mob ? (
-            <View style={[st_.hud, { right: 4 * P, top: 4 * P, padding: 2 * P, borderRadius: 2 * P }]}>
-              <Text style={[st_.hudText, { fontSize: 7 * P }]} numberOfLines={1}>
+          {!still && phase === 'fight' && mob ? (
+            <View style={[st_.plate, st_.hud, { right: 5 * P, top: 5 * P, padding: Math.max(4, 2 * P) }]}>
+              <Text style={[st_.hudText, { fontSize: plateSize }]} numberOfLines={1}>
                 {mob.name}{st.fighting?.lv ? `  Lv.${st.fighting.lv}` : ''}
               </Text>
               <View style={[st_.hpBack, { height: 2.5 * P, marginTop: 1.5 * P }]}>
@@ -395,12 +404,18 @@ export default function Stage({ camps, events, sec, over, mates, party, still, l
             </View>
           ) : null}
           {label ? (
-            <View style={[st_.label, { left: 4 * P, top: 4 * P, padding: 2 * P, borderRadius: 2 * P }]}>
-              <Text style={[st_.hudText, { fontSize: 7 * P }]}>{label}</Text>
+            <View style={[st_.plate, { maxWidth: phase === 'fight' && mob ? '43%' : '90%', left: 5 * P, top: 5 * P, padding: Math.max(4, 2 * P) }]}>
+              <Text style={[st_.hudText, { fontSize: plateSize }]} numberOfLines={2}>{label}</Text>
             </View>
           ) : null}
         </View>
       )}
+      <View pointerEvents="none" style={st_.rim}>
+        <View style={[st_.corner, { top: 0, left: 0, borderTopWidth: 2, borderLeftWidth: 2 }]} />
+        <View style={[st_.corner, { top: 0, right: 0, borderTopWidth: 2, borderRightWidth: 2 }]} />
+        <View style={[st_.corner, { bottom: 0, left: 0, borderBottomWidth: 2, borderLeftWidth: 2 }]} />
+        <View style={[st_.corner, { bottom: 0, right: 0, borderBottomWidth: 2, borderRightWidth: 2 }]} />
+      </View>
     </View>
   );
 }
@@ -410,8 +425,10 @@ const st_ = StyleSheet.create({
   full: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' },
   dmg: { position: 'absolute', color: '#FFFFFF', fontFamily: F.bold, textShadowColor: '#000', textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 },
   zz: { position: 'absolute', color: '#FFFFFF', fontFamily: F.bold, textShadowColor: '#203060', textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 },
-  hud: { position: 'absolute', backgroundColor: 'rgba(10,16,48,0.82)', borderWidth: 1, borderColor: '#A3ACD6', minWidth: '34%', maxWidth: '50%' },
-  label: { position: 'absolute', backgroundColor: 'rgba(10,16,48,0.82)', borderWidth: 1, borderColor: '#A3ACD6', maxWidth: '58%' },
+  rim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 1, borderColor: '#A8B4CF' },
+  corner: { position: 'absolute', width: 9, height: 9, borderColor: '#E6C477' },
+  plate: { position: 'absolute', backgroundColor: 'rgba(9,19,49,0.92)', borderWidth: 1, borderColor: '#A8B4CF', borderRadius: 4 },
+  hud: { minWidth: '34%', maxWidth: '50%' },
   hudText: { color: '#F4E6B8', fontFamily: F.bold },
   hpBack: { backgroundColor: '#202838', borderRadius: 1, overflow: 'hidden' },
   hp: { height: '100%' },

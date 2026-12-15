@@ -12,7 +12,7 @@ import { AppState, Image, Pressable, ScrollView, StyleSheet, View } from 'react-
 import { Btn, C, F, Field, Pane, Strip, T, Win } from './ui';
 import { faceOf } from './faces';
 import { Card, cachedMe, CraftPart, me, newId, Pending, Report, sendReport, siteUrl, spentElsewhere } from './armory';
-import ToolGear from './ToolGear';
+import ToolGear from './ToolGearPanel';
 import { Bonus, NO_BONUS } from './toolgear';
 import { ItemIcon, PairBox } from './MeScreen';
 import { getJSON, LINKS, setJSON } from './store';
@@ -565,10 +565,10 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
             {why ? <T style={[st.note, { color: C.feedBad }]}>Can't be made: {WHY[why]}{why === 'key' ? ` (${E.KEY_ITEMS[String(recipe.ki)] || 'key item'})` : ''}.</T> : null}
             <View style={st.tools}>
               {running
-                ? <Btn primary label={running.auto ? (running.left !== undefined ? `Stop auto-craft (${running.left} to go)` : 'Stop auto-craft') : 'Stop'} onPress={() => stop('Stopped. Nothing was used.')} style={st.tool} />
+                ? <Btn primary label={running.auto ? (running.left !== undefined ? `Stop auto-craft (${running.left} to go)` : 'Stop auto-craft') : 'Stop'} onPress={() => stop('Stopped. Nothing was used.')} wrap style={st.tool} />
                 : <>
-                  <Btn primary label="Craft" disabled={!!why} onPress={() => begin(recipe, false)} style={st.tool} />
-                  <Btn label={save.times ? `Auto-craft x${save.times}` : 'Auto-craft'} disabled={!!why} onPress={() => begin(recipe, true, save.times || undefined)} style={st.tool} />
+                  <Btn primary label="Craft" disabled={!!why} onPress={() => begin(recipe, false)} wrap style={st.tool} />
+                  <Btn label={save.times ? `Auto-craft x${save.times}` : 'Auto-craft'} disabled={!!why} onPress={() => begin(recipe, true, save.times || undefined)} wrap style={st.tool} />
                 </>}
             </View>
             {/* (2026-12-12, Minx, FalconX51) how many Auto-craft makes; empty = until the materials or the gil run out */}
@@ -577,11 +577,11 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
                 onChangeText={(t) => update((d) => { const n = parseInt(t.replace(/[^0-9]/g, ''), 10); d.times = n > 0 ? Math.min(n, 9999) : 0; })} boxStyle={{ flex: 1 }} />
             </View>
             <View style={st.tools}>
-              <Btn small active={save.rebuy} label={`Auto-rebuy: ${save.rebuy ? 'on' : 'off'}`} onPress={() => update((d) => { d.rebuy = !d.rebuy; })} style={st.tool} />
-              <Btn small active={save.keep} label={`Results: ${save.keep ? 'keep here' : 'send home'}`} onPress={() => update((d) => { d.keep = !d.keep; })} style={st.tool} />
+              <Btn small active={save.rebuy} label={`Auto-rebuy: ${save.rebuy ? 'on' : 'off'}`} onPress={() => update((d) => { d.rebuy = !d.rebuy; })} wrap style={st.tool} />
+              <Btn small active={save.keep} label={`Results: ${save.keep ? 'keep here' : 'send home'}`} onPress={() => update((d) => { d.keep = !d.keep; })} wrap style={st.tool} />
               <Btn small active={!!save.sellTo} label={`Sell results: ${save.sellTo === 'npc' ? 'to an NPC' : save.sellTo === 'ah' ? 'auction house' : 'off'}`}
-                onPress={() => update((d) => { d.sellTo = !d.sellTo ? 'npc' : d.sellTo === 'npc' && x.world.ah ? 'ah' : null; })} style={st.tool} />
-              <Btn small active={!!save.stopCap} label={`Stop at skill cap: ${save.stopCap ? 'on' : 'off'}`} onPress={() => update((d) => { d.stopCap = !d.stopCap; })} style={st.tool} />
+                onPress={() => update((d) => { d.sellTo = !d.sellTo ? 'npc' : d.sellTo === 'npc' && x.world.ah ? 'ah' : null; })} wrap style={st.tool} />
+              <Btn small active={!!save.stopCap} label={`Stop at skill cap: ${save.stopCap ? 'on' : 'off'}`} onPress={() => update((d) => { d.stopCap = !d.stopCap; })} wrap style={st.tool} />
             </View>
             <Strip title="Materials" right={short && short.missing.length && short.cost !== Infinity
               ? <T style={st.rowSub}>missing: {short.cost.toLocaleString()} gil</T> : undefined} />
@@ -606,14 +606,14 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
               })}
             </Pane>
             <View style={st.tools}>
-              <Btn small label="Buy for 1 craft" onPress={() => buyFor(1)} style={st.tool} />
-              <Btn small label="Buy for 12 crafts" onPress={() => buyFor(12)} style={st.tool} />
+              <Btn small label="Buy for 1 craft" onPress={() => buyFor(1)} wrap style={st.tool} />
+              <Btn small label="Buy for 12 crafts" onPress={() => buyFor(12)} wrap style={st.tool} />
             </View>
           </>
         )}
         <View style={st.tools}>
-          <Btn small label={`Shelf${shelfCount ? ` (${shelfCount})` : ''}`} onPress={() => setView('shelf')} style={st.tool} />
-          <Btn small label={onWay ? `Send now (${onWay} on the way)` : 'Send now'} onPress={() => flush()} style={st.tool} />
+          <Btn small label={`Shelf${shelfCount ? ` (${shelfCount})` : ''}`} onPress={() => setView('shelf')} wrap style={st.tool} />
+          <Btn small label={onWay ? `Send now (${onWay} on the way)` : 'Send now'} onPress={() => flush()} wrap style={st.tool} />
         </View>
         {mode >= 1 && mode <= 3 ? <T style={st.note}>Hardcore: the shop sells only what guild and NPC shops sell (no auction house).</T> : null}
         <View style={st.feed}>

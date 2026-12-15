@@ -5,13 +5,15 @@
 // character, items to the delivery box: the launcher takes them in while you play (or at the next PLAY).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Image, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Btn, F, Icon, Pane, Strip, T, Win } from './ui';
 import { PairBox } from './MeScreen';
 import { siteUrl } from './armory';
 import { TH } from './theme';
 import { sfx, useMusic } from './sfx';
 import { Camp, cachedCamps, cachedState, fetchState, markSeen, newVentureId, recall, RosterChar, RosterMate, setJob, start, State, Venture } from './ventures/api';
-import Stage, { stateAt } from './ventures/Stage';
+import Stage, { MatePortrait, pixelArt, stateAt } from './ventures/Stage';
+import { SCENES } from './ventures/art';
 
 const JOBS = ['WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP'];
 const RACE = ['', 'Hume', 'Hume', 'Elvaan', 'Elvaan', 'Tarutaru', 'Tarutaru', 'Mithra', 'Galka'];
@@ -122,7 +124,7 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
   const intro = (
     <T style={st.p}>Send squad mates out to level at the real exp camps of the era while you do something else.
       They earn <T style={st.b}>{n(state?.expPerHour || 3000)} exp an hour</T>, plus whatever the camp drops. It all
-      arrives in your game: exp and gil when you're logged in, items in your delivery box.</T>
+      arrives in your game: exp and gil when you're logged in, items according to your storage settings.</T>
   );
   const home = (char?.mates || []).filter((m) => !away.has(m.slot));
   const gone = (char?.mates || []).filter((m) => away.has(m.slot));
@@ -151,7 +153,7 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
       {fresh.map((v) => (
         <Pressable key={v.id} onPress={() => open(v)} accessibilityRole="button" accessibilityLabel="Read the report">
           <Win title={`Back from ${camps[v.camp]?.title || 'their venture'}`} style={st.gap} bodyStyle={{ padding: 0 }}>
-            <Stage camps={camps} events={v.events} sec={v.end - v.start} over mates={v.mates} party={v.party}
+            <Stage active={active} camps={camps} events={v.events} sec={v.end - v.start} over mates={v.mates} party={v.party}
               label={camps[v.camp]?.title} />
             <View style={st.under}>
               <T style={st.who} numberOfLines={1}>{names(v.mates)}</T>
@@ -175,13 +177,13 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
         return (
           <Win key={v.id} title={c ? c.title : 'On the road'} style={st.gap} bodyStyle={{ padding: 0 }}
             right={<T style={st.left}>back in {clock(v.end - t)}</T>}>
-            <Stage camps={camps} events={v.events} sec={sec} over={false} mates={v.mates} party={v.party}
+            <Stage active={active} camps={camps} events={v.events} sec={sec} over={false} mates={v.mates} party={v.party}
               label={s.phase === 'road' ? 'On the road...' : s.phase === 'rest' ? 'Resting' : c?.spot} />
             <View style={st.barBack}><View style={[st.bar, { width: `${Math.min(100, (sec / (v.end - v.start)) * 100)}%` }]} /></View>
             <View style={st.under}>
               <View style={st.row}>
                 <T style={st.who} numberOfLines={1}>{names(v.mates)}</T>
-                <T style={st.small}>{kills} kills · +{n(exp)} exp</T>
+                  <T style={[st.small, { color: TH.accent, fontFamily: F.semi }]}>{kills} kills · +{n(exp)} exp</T>
               </View>
               <View style={[st.row, { alignItems: 'center', marginTop: 4 }]}>
                 <T style={[st.small, { flex: 1, color: TH.dim }]} numberOfLines={2}>{latest || ''}</T>
@@ -205,8 +207,13 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
                       accessibilityRole="checkbox" accessibilityLabel={m.name} aria-checked={on}
                       style={[st.mate, on && { backgroundColor: TH.rowPressed }]}>
                       <View style={[st.tick, on && st.tickOn]}>{on ? <Icon name="check" size={13} color={TH.chipOnText} /> : null}</View>
-                      <T style={[st.b, { flex: 1 }]} numberOfLines={1}>{m.name}</T>
-                      <T style={st.small}>{RACE[m.race]} · {JOBS[m.job - 1] || '?'}{m.level}{m.sjob ? `/${JOBS[m.sjob - 1] || '?'}` : ''}{m.pending ? ' *' : ''}</T>
+                      <LinearGradient colors={['#263E69', '#091331']} style={[st.badge, on && st.gilt]}>
+                        {on ? <MatePortrait mate={m} /> : <T style={st.job}>{JOBS[m.job - 1] || '?'}</T>}
+                      </LinearGradient>
+                      <View style={{ flex: 1 }}>
+                        <T style={[st.b, on && { color: TH.accent }]} numberOfLines={1}>{m.name}</T>
+                        <T style={[st.small, { color: TH.dim }]}>{RACE[m.race]} · {JOBS[m.job - 1] || '?'} Lv.{m.level}{m.sjob ? `/${JOBS[m.sjob - 1] || '?'}` : ''}{m.pending ? ' *' : ''}</T>
+                      </View>
                       <Btn small label="Jobs" onPress={() => { sfx('select', 0.5); setJobsOf(m); }} />
                     </Pressable>
                   );
@@ -226,8 +233,10 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
                   <Pressable key={c.id} onPress={() => { setCampId(c.id); sfx('select', 0.5); }} accessibilityRole="radio" accessibilityLabel={c.title}
                     aria-checked={campId === c.id} style={[st.camp, campId === c.id && { backgroundColor: TH.rowPressed }]}>
                     <View style={[st.tick, st.round, campId === c.id && st.tickOn]}>{campId === c.id ? <View style={st.pip} /> : null}</View>
+                    {SCENES[c.scene] ? <Image source={SCENES[c.scene].bg} style={[st.landscape, pixelArt, campId === c.id && st.gilt]} /> : null}
                     <View style={{ flex: 1 }}>
-                      <T style={st.b}>{c.title} <T style={st.small}>({c.spot}, Lv {c.lo}-{c.hi})</T></T>
+                      <T style={[st.b, campId === c.id && { color: TH.accent }]}>{c.title}</T>
+                      <T style={st.small}>{c.spot} · Lv {c.lo}-{c.hi}</T>
                       <T style={[st.small, { color: TH.dim }]} numberOfLines={2}>{c.mobs.map((m) => m.name).join(', ')}</T>
                     </View>
                   </Pressable>
@@ -235,8 +244,8 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
               </Pane>
               {campId && camps[campId] ? (
                 <View style={st.preview}>
-                  <Stage camps={camps} events={[{ t: 0, k: 'arrive', camp: campId }, { t: 999999, k: 'kill', c: campId, m: 0 }]} sec={10} over={false}
-                    mates={chosen.map((m) => ({ ...m }))} party={[]} label={`${camps[campId].title}: ${camps[campId].spot}`} />
+                  <Stage active={active} camps={camps} events={[{ t: 0, k: 'arrive', camp: campId }, { t: 999999, k: 'kill', c: campId, m: 0 }]} sec={10} over={false}
+                    mates={chosen.map((m) => ({ ...m }))} party={[]} label={camps[campId].title} />
                 </View>
               ) : null}
               <Strip title="How long" />
@@ -381,16 +390,18 @@ function Report({ v, camps, close }: { v: Venture; camps: Record<string, Camp>; 
   return (
     <ScrollView contentContainerStyle={st.wrap}>
       <Win title={`Report: ${names(v.mates)}`} onClose={close}>
+        <LinearGradient colors={['#22375F', '#091331']} style={st.summary}>
+          <T style={st.destination}>{camps[v.camp]?.title || v.camp}</T>
+          <T style={st.totals}>+{n(v.results.exp.reduce((sum, xp) => sum + xp, 0))} total exp  ·  {n(v.results.gil || 0)} gil  ·  {n(v.results.items.reduce((sum, item) => sum + item[1], 0))} items</T>
+        </LinearGradient>
         <View style={st.grid}>
           {cards.map((c, i) => (
             <View key={i} style={st.cell}>
-              <Stage camps={camps} events={v.events} sec={c.sec} over={c.still === 'home'} mates={v.mates} party={v.party} still={c.still} label={c.label} />
+              <Stage camps={camps} events={v.events} sec={c.sec} over={c.still === 'home'} mates={v.mates} party={v.party} still={c.still} />
+              <T style={st.caption}><T style={st.ordinal}>0{i + 1}   </T>{c.label}</T>
             </View>
           ))}
         </View>
-        <Pane style={{ padding: 8, marginTop: 8 }}>
-          {(v.story || []).map((line, i) => <T key={i} style={[st.p, { marginBottom: 4 }]}>{line}</T>)}
-        </Pane>
         <Strip title="What they brought home" />
         <Pane style={{ padding: 8 }}>
           {v.mates.map((m, i) => (
@@ -407,10 +418,18 @@ function Report({ v, camps, close }: { v: Venture; camps: Record<string, Camp>; 
             </View>
           ))}
           <T style={[st.small, { marginTop: 6, color: TH.dim }]}>
-            {v.applied ? 'Already in your game: exp and gil to the squad and you, items in your delivery box.'
-              : 'Arrives in your game the next time the launcher is running: exp and gil straight away, items in your delivery box.'}
+            {v.applied ? 'Already in your game (EXP and gil). Some items wait for the next PLAY, depending on your storage settings.'
+              : 'Arrives in your game through the launcher. Items may go to the Ephemeral Moogle, XITrove or the delivery box.'}
           </T>
         </Pane>
+        {v.story?.length ? (
+          <>
+            <Strip title="Field notes" />
+            <Pane style={{ padding: 8 }}>
+              {v.story.map((line, i) => <T key={i} style={[st.p, { marginBottom: 4 }]}>{line}</T>)}
+            </Pane>
+          </>
+        ) : null}
         <Btn label="Back" onPress={close} style={{ marginTop: 8, alignSelf: 'flex-start' }} />
       </Win>
     </ScrollView>
@@ -440,9 +459,18 @@ const st = StyleSheet.create({
   tickOn: { backgroundColor: TH.chipOn, borderColor: TH.chipOnEdge },
   round: { borderRadius: 10 },
   pip: { width: 8, height: 8, borderRadius: 4, backgroundColor: TH.chipOnText },
-  preview: { borderRadius: 8, overflow: 'hidden', marginBottom: 4 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  cell: { width: '49%' },
+  badge: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1, borderRadius: 5, borderColor: '#8798BB' },
+  job: { color: '#DEE7F8', fontFamily: F.bold, fontSize: 12 },
+  landscape: { width: 62, height: 36, borderRadius: 4, borderWidth: 1, borderColor: '#8798BB', backgroundColor: '#091331' },
+  gilt: { borderColor: '#E6C477' },
+  preview: { marginBottom: 4 },
+  summary: { borderWidth: 1, borderColor: '#A8B4CF', paddingVertical: 8, paddingHorizontal: 10, marginBottom: 8, borderRadius: 4 },
+  destination: { color: '#F4D795', fontFamily: F.bold, fontSize: 16 },
+  totals: { color: '#E9ECF7', fontFamily: F.semi, fontSize: 13, marginTop: 2 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  cell: { flexBasis: '46%', minWidth: 122, flexGrow: 1, backgroundColor: '#0D1D3D' },
+  caption: { color: '#E9ECF7', fontFamily: F.semi, fontSize: 13, paddingVertical: 5, paddingHorizontal: 7 },
+  ordinal: { color: '#E6C477', fontFamily: F.bold, fontSize: 12 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   icon: { width: 20, height: 20 },
 });

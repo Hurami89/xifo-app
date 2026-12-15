@@ -7,16 +7,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Image, Pressable, ScrollView, StyleSheet, Vibration, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Btn, C, F, Pane, Seg, Strip, T, Win } from './ui';
+import { Btn, C, F, Pane, Seg, T, Win } from './ui';
 import { faceOf } from './faces';
 import { Card, cachedMe, me, newId, Pending, Report, sendReport, siteUrl, spentElsewhere, tackleChange, tackleGet } from './armory';
-import ToolGear from './ToolGear';
+import ToolGear from './ToolGearPanel';
 import { Bonus, NO_BONUS } from './toolgear';
 import { ItemIcon, PairBox } from './MeScreen';
 import { getJSON, LINKS, setJSON } from './store';
 import * as E from './fishing/engine';
 import * as TK from './fishing/tackle';
-import Scene, { Phase, SCENE_RATIO } from './fishing/Scene';
+import Scene, { FISH_PIXELS, Phase, SCENE_RATIO } from './fishing/Scene';
+import { LAKES } from './fishing/lakes';
+import { FISH_PX, PX_BOBBER } from './fishing/sprites';
 import { TH } from './theme';
 import { sfx, useMusic } from './sfx';
 
@@ -615,23 +617,46 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
         <Win title={region || 'Where to fish?'}
           right={region ? <Btn small label="‹ Regions" onPress={() => setRegion(null)} style={st.headBtn} /> : null}>
           <Pane>
-            {!region ? regions.map((r) => (
-              <Pressable key={r} onPress={() => setRegion(r)} style={({ pressed }) => [st.row, pressed && st.rowOn]}>
-                <T style={st.rowText}>{r}</T>
-                <T style={st.rowSub}>{E.ZONES.filter((z) => z.region === r).length} places ›</T>
-              </Pressable>
-            )) : E.ZONES.filter((z) => z.region === region).map((z) => (
+            {!region ? regions.map((r) => {
+              const places = E.ZONES.filter((z) => z.region === r);
+              return (
+                <Pressable key={r} onPress={() => setRegion(r)} accessibilityRole="button"
+                  accessibilityLabel={`${r}, ${places.length} places`} style={({ pressed }) => [st.row, st.place, pressed && st.rowOn]}>
+                  <LakePreview id={places[0].id} />
+                  <View style={st.details}>
+                    <T style={st.placeName}>{r}</T>
+                    <T style={st.rowSub}>{places.length} places</T>
+                  </View>
+                  <T style={st.chevron}>›</T>
+                </Pressable>
+              );
+            }) : E.ZONES.filter((z) => z.region === region).map((z) => (
               <View key={z.id}>
-                <Strip title={z.name + (z.city ? ' (town)' : '')} />
+                {z.spots.length > 1 && (
+                  <View style={[st.row, st.place, st.zoneHead]}>
+                    <LakePreview id={z.id} />
+                    <View style={st.details}>
+                      <T accessibilityRole="header" style={st.placeName}>{z.name}</T>
+                      <T style={st.rowSub}>{z.city ? 'Town · ' : ''}{z.spots.length} spots</T>
+                    </View>
+                  </View>
+                )}
                 {z.spots.map((s) => {
                   const seen = s.pool.filter(([fid]) => save.log[String(fid)]).length;
                   const lo = Math.min(...s.pool.map(([fid]) => E.FISH[String(fid)]?.skill ?? 999));
                   const hi = Math.max(...s.pool.map(([fid]) => E.FISH[String(fid)]?.skill ?? 0));
+                  const single = z.spots.length === 1;
                   return (
                     <Pressable key={s.id} onPress={() => { update((d) => { d.zone = z.id; d.spot = s.id; }); setView('spot'); flush(); }}
-                      style={({ pressed }) => [st.row, pressed && st.rowOn]}>
-                      <T style={st.rowText}>{s.name}</T>
-                      <T style={st.rowSub}>{seen}/{s.pool.length} known · lv {lo}-{hi} ›</T>
+                      accessibilityRole="button" accessibilityState={{ selected: save.zone === z.id && save.spot === s.id }}
+                      accessibilityLabel={`${z.name}, ${s.name}, ${seen} of ${s.pool.length} known, levels ${lo} to ${hi}`}
+                      style={({ pressed }) => [st.row, st.place, !single && st.subPlace, pressed && st.rowOn]}>
+                      {single && <LakePreview id={z.id} />}
+                      <View style={st.details}>
+                        <T style={st.placeName}>{single ? z.name : s.name}</T>
+                        <T style={st.rowSub}>{single ? `${z.city ? 'Town · ' : ''}${s.name} · ` : ''}{seen}/{s.pool.length} known · Lv. {lo}–{hi}</T>
+                      </View>
+                      <T style={st.chevron}>›</T>
                     </Pressable>
                   );
                 })}
@@ -683,16 +708,27 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
 
   if (view === 'log') {
     const entries = Object.entries(save.log).map(([id, v]) => ({ f: E.FISH[id], ...v })).filter((e) => e.f).sort((a, b) => a.f.skill - b.f.skill);
+    const total = Object.keys(E.FISH).length;
     return (
       <ScrollView contentContainerStyle={st.wrap}>
         {head}
         <Win title={`${who}'s Fish Log`} right={<Btn small label="‹ Back" onPress={() => setView(save.zone ? 'spot' : 'where')} style={st.headBtn} />}>
-          <T style={st.p}>{entries.length} of {Object.keys(E.FISH).length} catches found.</T>
+          <T style={st.p}>{entries.length} of {total} catches found</T>
+          <View style={st.progress}>
+            <View style={{ backgroundColor: C.accent, width: `${100 * entries.length / total}%`, height: '100%' }} />
+          </View>
           <Pane>
             {entries.length ? entries.map((e) => (
-              <View key={e.f.id} style={st.row}>
-                <T style={st.rowText}>{e.f.name}</T>
-                <T style={st.rowSub}>x{e.count}{e.best ? ` · best ${e.best} ilms` : ''} · lv {e.f.skill}</T>
+              <View key={e.f.id} style={[st.row, st.place]} accessible>
+                <View style={st.portrait}>
+                  <Image accessible={false} source={FISH_PX[e.f.id]?.img ?? PX_BOBBER.img} resizeMode="contain"
+                    style={FISH_PX[e.f.id] ? st.fishArt : st.bobberArt} />
+                </View>
+                <View style={st.details}>
+                  <T style={st.catchName}>{e.f.name}</T>
+                  <T style={st.rowSub}>Lv. {e.f.skill}{e.best ? <T style={st.best}> · Best {e.best} ilms</T> : null}</T>
+                </View>
+                <T style={st.quantity}>×{e.count}</T>
               </View>
             )) : <T style={[st.p, { padding: 8 }]}>Nothing yet. Go catch something!</T>}
           </Pane>
@@ -710,15 +746,32 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
     <ScrollView contentContainerStyle={st.wrap}>
       {head}
       <Win title="" bodyStyle={{ padding: 0 }}>
-        <View>
-          <View style={{ width: '100%', aspectRatio: SCENE_RATIO, overflow: 'hidden', backgroundColor: '#0A1A2C' }} />
+        <View style={st.water}>
           <Scene phase={phase} arrow={show?.arrow || null} hitTick={hitTick} missTick={missTick} stamina={show?.stamina ?? 100}
             critical={critBite} large={show?.fish.large ?? landedFish?.large} zoneId={zone?.id} fishId={show?.fish.id ?? landedFish?.id}
             catchName={landedFish?.name} catchSize={landedFish?.size} isItem={landedFish?.item} />
-          <LinearGradient colors={['rgba(0,10,40,0.6)', 'rgba(0,10,40,0.0)']} style={st.sceneShade} pointerEvents="none">
-            <T style={st.sceneTitle}>{spot?.name}</T>
-            <T style={st.sceneSub}>{zone?.name}{zone?.city ? ' · town' : ''}</T>
-          </LinearGradient>
+        </View>
+        <LinearGradient colors={['#D2DBEB', '#7588A7', '#23324C']} style={st.trim} pointerEvents="none" />
+        <View style={st.station}>
+          <View style={st.actions}>
+            <View style={st.location}>
+              <T style={st.sceneTitle} accessibilityRole="header">{zone?.name}</T>
+              <T style={st.rowSub}>{spot?.name}{zone?.city ? ' · town' : ''}</T>
+            </View>
+            <Btn primary={!auto} label={auto ? 'Stop' : 'Start fishing'} onPress={() => (auto ? stopAuto(`${who} stops fishing.`) : startAuto())}
+              disabled={!auto && (!baitSel || E.wornOut(today))} style={{ minWidth: 130 }} />
+          </View>
+          <View style={st.readout}>
+            <T style={st.autoTitle}>{auto ? (status.text || 'Fishing...') : !baitSel ? 'Choose bait' : E.wornOut(today) ? 'Resting' : 'Ready to fish'}</T>
+            <T style={st.rowSub}>{auto ? `${session.casts} ${session.casts === 1 ? 'cast' : 'casts'} · ${session.caught} caught` : 'Automatic fishing'}
+              {E.DAILY_CATCHES > 0 ? `  ·  ${today}/${E.DAILY_CATCHES} catches${rest ? ` (resets in ${rest})` : ''}` : ''}</T>
+          </View>
+          {show ? (
+            <View style={st.meter} accessibilityRole="progressbar" accessibilityLabel="Catch stamina"
+              accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.min(100, Math.max(0, show.stamina))) }}>
+              <LinearGradient colors={TH.staminaGrad as any} style={[st.meterFill, { width: `${Math.min(100, Math.max(0, show.stamina))}%` }]} />
+            </View>
+          ) : null}
         </View>
         <View style={{ padding: 10 }}>
           <View>
@@ -755,20 +808,6 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
             ) : null}
             <ToolGear game="fish" card={card} base={base} crafts={[]} locked={auto} onBonus={setGear} />
           </View>
-          <View style={st.autoBox}>
-            <View style={{ flex: 1 }}>
-              <T style={st.autoTitle}>{auto ? (status.text || 'Fishing...') : 'Ready to fish'}</T>
-              <T style={st.rowSub}>{auto ? `This session: ${session.casts} casts · ${session.caught} caught` : 'It fishes by itself, at the game\'s pace.'}
-                {E.DAILY_CATCHES > 0 ? `  ·  ${today}/${E.DAILY_CATCHES} catches${rest ? ` (resets in ${rest})` : ''}` : ''}</T>
-              {show ? (
-                <View style={[st.meter, { marginTop: 5 }]}>
-                  <LinearGradient colors={TH.staminaGrad as any} style={[st.meterFill, { width: `${Math.max(0, show.stamina)}%` }]} />
-                </View>
-              ) : null}
-            </View>
-            <Btn primary={!auto} label={auto ? 'Stop' : 'Start fishing'} onPress={() => (auto ? stopAuto(`${who} stops fishing.`) : startAuto())}
-              disabled={!auto && (!baitSel || E.wornOut(today))} style={{ minWidth: 130 }} />
-          </View>
           <View style={{ marginTop: 8 }}>
             <T style={st.rowSub}>Junk (rusty buckets, subligars...){(save.junk || 'send') === 'repurpose'
               ? `  ·  ${save.junkCount || 0}/${E.JUNK_PER_TENTH} to +0.1 skill` : ''}</T>
@@ -792,6 +831,16 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
         <Btn small label="Send now" onPress={flush} style={st.tool} />
       </View>
     </ScrollView>
+  );
+}
+
+function LakePreview({ id }: { id: number }) {
+  const lake = LAKES[id];
+  if (!lake) return null;
+  return (
+    <View style={st.preview}>
+      <Image accessible={false} source={lake.img} style={st.panorama} resizeMode="cover" />
+    </View>
   );
 }
 
@@ -839,9 +888,29 @@ const st = StyleSheet.create({
   rowOn: { backgroundColor: C.rowPressed },
   rowText: { flex: 1, fontFamily: F.semi, fontSize: 14.5, color: C.link },
   rowSub: { fontSize: 12.5, color: C.dim },
-  sceneShade: { position: 'absolute', left: 0, right: 0, top: 0, padding: 10, paddingBottom: 26 },
-  sceneTitle: { color: '#FFF', fontFamily: F.bold, fontSize: 18, textShadowColor: '#062C5C', textShadowRadius: 3 },
-  sceneSub: { color: '#DDEEFF', fontSize: 12.5 },
+  place: { minHeight: 48, gap: 10, paddingVertical: 8 },
+  preview: { width: 78, height: 42, borderRadius: 4, overflow: 'hidden', borderWidth: 1, borderColor: C.heroEdge },
+  panorama: { ...FISH_PIXELS, width: '100%', height: '100%' },
+  details: { flex: 1, minWidth: 0, gap: 2 },
+  placeName: { fontFamily: F.semi, fontSize: 15, color: C.link },
+  chevron: { fontSize: 20, color: C.accent },
+  zoneHead: { backgroundColor: C.statBg, borderBottomColor: C.paneEdge },
+  subPlace: { marginLeft: 13, borderLeftWidth: 1, borderLeftColor: C.paneEdge },
+  progress: { height: 5, marginBottom: 10, backgroundColor: C.line, borderRadius: 3, overflow: 'hidden' },
+  portrait: { width: 60, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 4,
+    backgroundColor: '#10213A', borderColor: C.heroEdge, borderWidth: 1 },
+  fishArt: { ...FISH_PIXELS, width: 52, height: 26 },
+  bobberArt: { ...FISH_PIXELS, width: 15, height: 24 },
+  catchName: { fontFamily: F.semi, fontSize: 15, color: C.ink },
+  best: { color: C.accent, fontFamily: F.semi },
+  quantity: { color: C.ink, fontFamily: F.semi, fontSize: 14 },
+  water: { width: '100%', aspectRatio: SCENE_RATIO, overflow: 'hidden', backgroundColor: '#0A1A2C' },
+  trim: { height: 3 },
+  station: { backgroundColor: C.statBg, padding: 10, gap: 7, borderBottomWidth: 1, borderBottomColor: C.paneEdge },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+  location: { flexGrow: 1, flexBasis: 112, gap: 2 },
+  sceneTitle: { color: C.accent, fontFamily: TH.titleFont, fontSize: 16 },
+  readout: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 2 },
   label: { fontFamily: F.semi, fontSize: 13, color: C.dim, marginBottom: 4 },
   feed: { marginTop: 10 },
   feedLine: { fontSize: 14, lineHeight: 20 },
@@ -859,8 +928,7 @@ const st = StyleSheet.create({
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: C.rowLine },
   pickOn: { backgroundColor: C.rowPressed },
   pickName: { flex: 1, fontFamily: F.semi, fontSize: 13.5, color: C.link },
-  autoBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
-  autoTitle: { fontFamily: F.bold, fontSize: 15, color: C.accent },
-  meter: { flex: 1, height: 14, backgroundColor: C.meterBg, borderWidth: 1, borderColor: C.paneEdge, borderRadius: 7, overflow: 'hidden' },
+  autoTitle: { fontFamily: F.semi, fontSize: 14, color: C.ink },
+  meter: { height: 10, backgroundColor: C.meterBg, borderWidth: 1, borderColor: C.paneEdge, borderRadius: 5, overflow: 'hidden' },
   meterFill: { height: '100%' },
 });

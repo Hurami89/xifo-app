@@ -3,10 +3,11 @@
 // into glitter; then the result's icon pops up and Biscuit cheers (or the crystal fizzles and his ears droop).
 // Plain React Native views and images on a 160x120 pixel grid, stepping 30 times a second, like the fishing scene.
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, ImageSourcePropType, LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import { Image, ImageSourcePropType, LayoutChangeEvent, Platform, StyleSheet, Text, View } from 'react-native';
 import { ELEMENT_COLORS } from './engine';
 
 export const SCENE_RATIO = 160 / 120;
+const pixelArt: {imageRendering?: 'pixelated'} = Platform.OS === 'web' ? {imageRendering: 'pixelated'} : {};
 const GW = 160, GH = 120;
 const PICS = {
   workshop: require('../../assets/craft/workshop.png'),
@@ -31,7 +32,7 @@ function Frame({ src, fw, fh, col, row, cols, rows, x, y, P, opacity = 1, scale 
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: Math.round(x * P - (w - fw * P) / 2), top: Math.round(y * P - (h - fh * P) / 2),
       width: w, height: h, overflow: 'hidden', opacity }}>
-      <Image source={src} resizeMode="stretch" style={{ position: 'absolute', left: -col * w, top: -row * h, width: cols * w, height: rows * h }} />
+      <Image source={src} resizeMode="stretch" style={{ ...pixelArt, position: 'absolute', left: -col * w, top: -row * h, width: cols * w, height: rows * h }} />
     </View>
   );
 }
@@ -106,7 +107,7 @@ export default function Scene({ phase, element, start, seconds, burst, active = 
     <View onLayout={onLayout} style={[st.box, { aspectRatio: SCENE_RATIO }]}>
       {P > 0 ? (
         <>
-          <Image source={PICS.workshop} resizeMode="stretch" style={{ position: 'absolute', left: 0, top: 0, width: GW * P, height: GH * P }} />
+          <Image source={PICS.workshop} resizeMode="stretch" style={{ ...pixelArt, position: 'absolute', left: 0, top: 0, width: GW * P, height: GH * P }} />
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: phase === 'work' ? 0.05 + 0.1 * k : 0 }]} />
           {showCrystal ? <View pointerEvents="none" style={{ position: 'absolute', left: CX * P - glowSize / 2, top: (CY + bob) * P - glowSize / 2,
             width: glowSize, height: glowSize, borderRadius: glowSize / 2, backgroundColor: hot > 0.5 ? '#FFFFFF' : color, opacity: glow }} /> : null}

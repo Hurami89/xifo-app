@@ -4,12 +4,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import Constants from 'expo-constants';
+import { LinearGradient } from 'expo-linear-gradient';
 import { ART, Btn, C, F, Pic, T, Win } from './ui';
 import Markdown from './Markdown';
 import { announcements, health, Line } from './stink';
 import { appReleasesApi, getJSON, LINKS, setJSON } from './store';
 import { installUpdate } from './update';
 
+const VIEWS = ['XI: Forever Offline', 'Windurst Waters', 'La Theine Plateau', 'Bastok Markets', "Northern San d’Oria"];
 const APP_VERSION = Constants.expoConfig?.version || '1.0.0';
 
 type Release = { tag: string; date: string; url: string };
@@ -103,10 +105,19 @@ export default function NewsScreen({ goChat, goWiki, top }: { goChat: () => void
         </Pressable>
       )}
       <View style={st.hero}>
-        <Pic source={ART.banners[banner]} ratio={2.5} />
+        {C.name === 'dark' ? (
+          <View style={st.vista}>
+            <Image source={ART.banners[banner]} accessible={false} resizeMode="stretch"
+              style={[StyleSheet.absoluteFill, Platform.OS === 'web' ? ({ imageRendering: 'pixelated' } as import('react-native').ImageStyle) : undefined]} />
+            <LinearGradient pointerEvents="none" colors={['transparent', 'rgba(3,9,27,.92)']} style={st.legend}>
+              <T style={st.place}>{VIEWS[banner]}</T>
+            </LinearGradient>
+          </View>
+        ) : <Pic source={ART.banners[banner]} ratio={2.5} />}
         <View style={st.dots}>
           {ART.banners.map((_, i) => (
-            <Pressable key={i} onPress={() => setBanner(i)} hitSlop={8}>
+            <Pressable key={i} onPress={() => setBanner(i)} hitSlop={6} accessibilityRole="button"
+              accessibilityLabel={C.name === 'dark' ? VIEWS[i] : 'Banner ' + (i + 1)} accessibilityState={{ selected: i === banner }}>
               <View style={[st.dot, i === banner && st.dotOn]} />
             </Pressable>
           ))}
@@ -183,8 +194,11 @@ const st = StyleSheet.create({
   wrap: { padding: 10, paddingBottom: 24 },
   infoBar: { backgroundColor: C.noteBg, borderWidth: 1, borderColor: C.noteEdge, borderRadius: 3, padding: 8, marginBottom: 10 },
   infoText: { fontSize: 13.5, color: C.noteText },
+  vista: { width: '100%', aspectRatio: 2.15, justifyContent: 'flex-end' },
+  legend: { paddingTop: 26, paddingLeft: 12, paddingBottom: 8, paddingRight: 93 },
+  place: { color: '#FFF0C4', fontFamily: C.titleFont, fontSize: 16, textShadowColor: '#06112B', textShadowRadius: 2, textShadowOffset: { width: 0, height: 1 } },
   hero: { borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: C.heroEdge, marginBottom: 12, backgroundColor: C.winOuter },
-  dots: { position: 'absolute', bottom: 6, right: 8, flexDirection: 'row', gap: 6 },
+  dots: { position: 'absolute', bottom: 12, right: 10, flexDirection: 'row', gap: 6 },
   dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: 'rgba(255,255,255,0.55)', borderWidth: 1, borderColor: 'rgba(8,48,110,0.6)' },
   dotOn: { backgroundColor: '#FFF' },
   box: { marginBottom: 12 },
@@ -200,7 +214,7 @@ const st = StyleSheet.create({
   bigDot: { width: 14, height: 14, borderRadius: 7, borderWidth: 1, borderColor: 'rgba(0,0,0,0.25)' },
   hcRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: C.rowLine },
   hcText: { flex: 1, color: C.hardcore, fontSize: 13.5 },
-  links: { flexDirection: 'row', gap: 6, marginBottom: 12 },
-  link: { flex: 1 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
+  link: { flexGrow: 1, flexBasis: 84 },
   footer: { textAlign: 'center', fontSize: 11.5, lineHeight: 16, color: C.onWall, textShadowColor: C.onWallShadow, textShadowRadius: 3 },
 });

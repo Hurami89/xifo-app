@@ -4,8 +4,8 @@
 //   vanadiel  Final Fantasy XI's own menus: navy glass, silver edges, gold
 //   aero      the launcher's Aero theme: mid-2000s Frutiger Aero glass, sky and bubbles
 //   online    a dark 2003 online-service look, charcoal, beveled buttons, buddy-list yellow, over darkened art
-//   dark      the default (2026-11-25, the user: "i want the theme of the app to be dark fantasy"): black and dusk-violet
-//             stone, old-gold edges and Cinzel lettering, under a pale moon (Tetra Master's own colours)
+//   dark      the default (2026-11-25, the user: "i want the theme of the app to be dark fantasy"): midnight blue and dusk-violet
+//             glass, silver edges, old gold and Cinzel lettering, under a pale moon (Tetra Master's own colours)
 export type ThemeName = 'dark' | 'online' | 'vanadiel' | 'aero';
 
 const aero = {
@@ -119,34 +119,34 @@ const dark: Theme = {
   name: 'dark',
   label: 'Dark Fantasy',
   titleFont: 'Cinzel', btnFont: 'Cinzel',
-  wallpaper: require('../assets/art/d_wallpaper.jpg'),
+  wallpaper: require('../assets/art/vista_moon.png'),
   logo: require('../assets/art/v_logo_tile.png'),
-  banners: [require('../assets/art/d_banner_1.jpg'), require('../assets/art/d_banner_2.jpg'), require('../assets/art/d_banner_3.jpg'),
-    require('../assets/art/d_banner_4.jpg'), require('../assets/art/d_banner_5.jpg')],
-  ink: '#E9E2D0', dim: '#A89F8E', link: '#D9B66A', accent: '#E8C878', onWall: '#E8C878', onWallShadow: '#000000',
-  me: '#E8C878', other: '#B9A3E8', system: '#9A92A8', enter: '#9BC78A', hardcore: '#C99BFF', err: '#F08070',
-  winBg: 'rgba(14,9,24,0.94)', winOuter: '#0A0612',
-  titleGrad: ['#2A1A3E', '#1A0F28', '#0E0818'], titleText: '#E8C878', titleTextShadow: '#000000',
-  paneBg: 'rgba(5,3,10,0.6)', paneEdge: '#5A4626', rowLine: 'rgba(232,200,120,0.12)', rowPressed: 'rgba(138,106,46,0.28)',
-  stripText: '#E8C878',
-  btnGrad: ['#3A2350', '#2A1A3E', '#1A0F28'], btnBorder: '#8A6A2E', btnText: '#E8C878', btnShine: 0.05, btnRadius: 3,
-  primaryGrad: ['#E8C878', '#B8903E', '#7A5A1E'], primaryBorder: '#F3DFA0', primaryText: '#1A0F06', primaryShadow: '#F8E8B8', primaryRadius: 3,
-  disabledGrad: ['#241A2E', '#18101F'], disabledText: '#6E6478',
-  fieldBg: '#07050C', fieldEdge: '#5A4626', fieldText: '#E9E2D0', placeholder: '#6E6478',
-  taskGrad: ['#1A0F28', '#120A1C', '#0E0818', '#07050C'], taskEdge: '#5A4626',
-  barIcon: '#A89F8E', barOn: '#E8C878', barOnBg: 'rgba(232,200,120,0.13)', cardShade: 0.45,
-  segOn: '#B8903E', segOnText: '#1A0F06',
-  chipBg: 'rgba(14,9,24,0.9)', chipEdge: '#5A4626', chipOn: '#B8903E', chipOnEdge: '#F3DFA0', chipText: '#E9E2D0', chipOnText: '#1A0F06',
-  noteBg: 'rgba(80,58,14,0.45)', noteEdge: '#8A6A2E', noteText: '#F3DFA0', hcBg: 'rgba(80,40,110,0.35)', hcEdge: '#8A5AB0',
-  gilBg: 'rgba(110,80,16,0.45)', gilEdge: '#B8903E', gilText: '#F3DFA0', maxBg: 'rgba(184,144,62,0.3)', maxEdge: '#E8C878',
-  boxBg: 'rgba(0,0,0,0.4)', boxEdge: '#5A4626',
-  barBg: 'rgba(0,0,0,0.5)', barFill: '#B8903E', dotOn: '#E8C878', dotOff: '#5E5468', statBg: 'rgba(14,9,24,0.92)',
-  heroEdge: '#8A6A2E', menuBg: '#120C1C',
-  menuText: '#E9E2D0', menuSub: '#A89F8E',
-  fightShade: 'rgba(5,3,10,0.6)', meterBg: '#07050C', staminaGrad: ['#E8907A', '#A8301C'], timeGrad: ['#B9A3E8', '#5A3A9A'],
-  arrowBox: ['#2A1A3E', '#0E0818'], arrow: '#E9E2D0', arrowGold: '#E8C878', bigGrad: ['#3A2350', '#2A1A3E', '#1A0F28'], bigBorder: '#8A6A2E',
-  chatMode: 'ffxi', chatSay: '#9EF59E', feedGood: '#9BC78A', feedBad: '#F08070', feedSkill: '#B9A3E8', feedInfo: '#E8C878',
-  line: '#5A4626', red: '#D8584A', green: '#7FC86A', gold: '#E8C878', panel: 'rgba(14,9,24,0.94)', pane: 'rgba(5,3,10,0.6)',
+  banners: [require('../assets/art/vista_moon.png'), require('../assets/lakes/z238.png'), require('../assets/ventures/bg/latheine.png'),
+    require('../assets/lakes/z235.png'), require('../assets/lakes/z231.png')],
+  ink: '#F0EDE2', dim: '#B5BFD2', link: '#F0CC83', accent: '#F5D693', onWall: '#F5D693', onWallShadow: '#000000',
+  me: '#F5D693', other: '#B9A3E8', system: '#9A92A8', enter: '#9BC78A', hardcore: '#C99BFF', err: '#F08070',
+  winBg: 'rgba(12,20,45,0.96)', winOuter: '#070E21',
+  titleGrad: ['#273D73', '#182956', '#101B3A'], titleText: '#F5D693', titleTextShadow: '#000000',
+  paneBg: 'rgba(4,9,28,0.64)', paneEdge: '#7184AB', rowLine: 'rgba(175,195,231,0.18)', rowPressed: 'rgba(102,145,208,0.36)',
+  stripText: '#F5D693',
+  btnGrad: ['#41578E', '#273D73', '#182956'], btnBorder: '#A3B2D5', btnText: '#F5D693', btnShine: 0.05, btnRadius: 3,
+  primaryGrad: ['#F5D693', '#D6AE64', '#B38B48'], primaryBorder: '#F3DFA0', primaryText: '#1A0F06', primaryShadow: '#F8E8B8', primaryRadius: 3,
+  disabledGrad: ['#26314B', '#161F38'], disabledText: '#9BA6BA',
+  fieldBg: '#080E23', fieldEdge: '#7184AB', fieldText: '#F0EDE2', placeholder: '#9BA6BA',
+  taskGrad: ['#182956', '#172247', '#101B3A', '#080E23'], taskEdge: '#7184AB',
+  barIcon: '#B5BFD2', barOn: '#F5D693', barOnBg: 'rgba(232,200,120,0.13)', cardShade: 0.45,
+  segOn: '#D6AE64', segOnText: '#1A0F06',
+  chipBg: 'rgba(16,26,56,0.95)', chipEdge: '#7184AB', chipOn: '#D6AE64', chipOnEdge: '#F3DFA0', chipText: '#F0EDE2', chipOnText: '#1A0F06',
+  noteBg: 'rgba(80,58,14,0.45)', noteEdge: '#A3B2D5', noteText: '#F3DFA0', hcBg: 'rgba(80,40,110,0.35)', hcEdge: '#8A5AB0',
+  gilBg: 'rgba(110,80,16,0.45)', gilEdge: '#D6AE64', gilText: '#F3DFA0', maxBg: 'rgba(184,144,62,0.3)', maxEdge: '#F5D693',
+  boxBg: 'rgba(0,0,0,0.4)', boxEdge: '#7184AB',
+  barBg: 'rgba(0,0,0,0.5)', barFill: '#D6AE64', dotOn: '#F5D693', dotOff: '#5E5468', statBg: 'rgba(12,20,45,0.95)',
+  heroEdge: '#A3B2D5', menuBg: '#101A38',
+  menuText: '#F0EDE2', menuSub: '#B5BFD2',
+  fightShade: 'rgba(4,9,28,0.64)', meterBg: '#080E23', staminaGrad: ['#E8907A', '#A8301C'], timeGrad: ['#B9A3E8', '#5A3A9A'],
+  arrowBox: ['#273D73', '#101B3A'], arrow: '#F0EDE2', arrowGold: '#F5D693', bigGrad: ['#41578E', '#273D73', '#182956'], bigBorder: '#A3B2D5',
+  chatMode: 'ffxi', chatSay: '#9EF59E', feedGood: '#9BC78A', feedBad: '#F08070', feedSkill: '#B9A3E8', feedInfo: '#F5D693',
+  line: '#7184AB', red: '#D8584A', green: '#7FC86A', gold: '#F5D693', panel: 'rgba(12,20,45,0.96)', pane: 'rgba(4,9,28,0.64)',
 };
 
 export const THEMES: Record<ThemeName, Theme> = { dark, online, vanadiel, aero };

@@ -12,7 +12,7 @@
 //    screen leaves it out: the user prefers the first-person rod.
 // Plain React Native views and images (no canvas), so it works the same on phones, the website and the PC app.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import { Image, LayoutChangeEvent, Platform, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { LAKES, Lake } from './lakes';
 import { FISH_PX, PX_BIRD0, PX_BIRD1, PX_BOBBER, PX_REEL, PX_RIPPLE0, PX_RIPPLE1, PX_RIPPLE2, PX_RIPPLE3, PX_RIPPLE4, PX_RIPPLE5, PX_STAR } from './sprites';
@@ -22,6 +22,9 @@ import { FRAME } from '../ventures/art';
 
 export type Phase = 'idle' | 'cast' | 'wait' | 'bite' | 'fight' | 'caught' | 'lost';
 export const SCENE_RATIO = 240 / 126;
+// The web renderer scales these pixel sprites again to fit the available width.
+// Apply the CSS hint only on web, including the desktop app's embedded browser.
+export const FISH_PIXELS: { imageRendering?: 'pixelated' } = Platform.OS === 'web' ? { imageRendering: 'pixelated' } : {};
 const GW = 240;                      // the pixel grid
 const GH = 126;
 const RIPPLES = [PX_RIPPLE0, PX_RIPPLE1, PX_RIPPLE2, PX_RIPPLE3, PX_RIPPLE4, PX_RIPPLE5];
@@ -51,7 +54,7 @@ const Px = ({ x, y, s = 1, c, o = 1, P }: { x: number; y: number; s?: number; c:
 );
 /** A sprite drawn w x h grid pixels (times k), its top-left on the grid. */
 const Spr = ({ src, x, y, w, h, P, flip = false, o = 1, k = 1 }: { src: any; x: number; y: number; w: number; h: number; P: number; flip?: boolean; o?: number; k?: number }) => (
-  <Image source={src} style={{ position: 'absolute', left: Math.round(x) * P, top: Math.round(y) * P, width: Math.round(w * k) * P, height: Math.round(h * k) * P, opacity: o,
+  <Image source={src} style={{ ...FISH_PIXELS, position: 'absolute', left: Math.round(x) * P, top: Math.round(y) * P, width: Math.round(w * k) * P, height: Math.round(h * k) * P, opacity: o,
     transform: flip ? [{ scaleX: -1 }] : undefined }} />
 );
 
@@ -430,7 +433,7 @@ export default function Scene({ phase, arrow, hitTick, missTick = 0, stamina = 1
       const rows = phase === 'bite' ? 3 : floating ? 5 : 8;             // the rest is under the water
       out.push(
         <View key={key()} style={{ position: 'absolute', left: Math.round(end.x - 2) * P, top: Math.round(end.y - 5) * P, width: 5 * P, height: rows * P, overflow: 'hidden' }}>
-          <Image source={PX_BOBBER.img} style={{ width: 5 * P, height: 8 * P }} />
+          <Image source={PX_BOBBER.img} style={{ ...FISH_PIXELS, width: 5 * P, height: 8 * P }} />
         </View>,
       );
       if (floating) out.push(<View key={key()} style={{ position: 'absolute', left: Math.round(end.x - 3) * P, top: Math.round(end.y) * P, width: 7 * P, height: P, backgroundColor: '#FFFFFF', opacity: 0.45 }} />);
@@ -446,7 +449,7 @@ export default function Scene({ phase, arrow, hitTick, missTick = 0, stamina = 1
         const bh = Math.round(sprite.h * k);
         out.push(
           <View key={key()} style={{ position: 'absolute', left: Math.round(p.x - bh / 2) * P, top: Math.round(p.y - bh / 2) * P, width: bh * P, height: bw * P, alignItems: 'center', justifyContent: 'center' }}>
-            <Image source={sprite.img} style={{ width: bw * P, height: bh * P, transform: [{ rotate: Math.floor(t * 3) % 2 ? '90deg' : '80deg' }] }} />
+            <Image source={sprite.img} style={{ ...FISH_PIXELS, width: bw * P, height: bh * P, transform: [{ rotate: Math.floor(t * 3) % 2 ? '90deg' : '80deg' }] }} />
           </View>,
         );
       } else {
@@ -493,10 +496,10 @@ export default function Scene({ phase, arrow, hitTick, missTick = 0, stamina = 1
     <View style={[StyleSheet.absoluteFill, { overflow: 'hidden', backgroundColor: '#0A1020' }]} onLayout={onLayout} pointerEvents="none">
       {P > 0 && (
         <View style={[StyleSheet.absoluteFill, { transform: [{ translateX: sx }, { translateY: sy }] }]}>
-          <Image source={lake.img} style={{ position: 'absolute', left: 0, top: 0, width: GW * P, height: GH * P }} />
+          <Image source={lake.img} style={{ ...FISH_PIXELS, position: 'absolute', left: 0, top: 0, width: GW * P, height: GH * P }} />
           {tint && lake.kind !== 'night' && <LinearGradient pointerEvents="none" colors={tint} locations={[0, (hz / GH) * 0.98, 1]} style={StyleSheet.absoluteFill} />}
           {out}
-          <Image source={lake.fg} style={{ position: 'absolute', left: fgShift, top: 0, width: GW * P, height: GH * P, opacity: night ? 0.85 : 1 }} />
+          <Image source={lake.fg} style={{ ...FISH_PIXELS, position: 'absolute', left: fgShift, top: 0, width: GW * P, height: GH * P, opacity: night ? 0.85 : 1 }} />
           {fisher ? (
             <View style={[StyleSheet.absoluteFill, night ? { opacity: 0.82 } : null]}>
               <View style={{ position: 'absolute', left: (ANGLER.x - 13) * P, top: (ANGLER.feet - 2) * P, width: 26 * P, height: 4 * P,

@@ -1,0 +1,278 @@
+/**
+ * Biscuit, master artisan and weather presenter. Original 64 x 80 pixel art.
+ * node art/make_biscuit.cjs [--kit path/to/FFXISOLO]
+ * Requires sharp for PNG output (only at authoring time). Run after the legacy
+ * craft/weather generators and the scenery pass. No dependency in the clients.
+ */
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const sharp = require('sharp');
+const app = path.resolve(__dirname, '..');
+const kit = process.argv[2] === '--kit' && process.argv[3];
+const craft = ['hold0','hold1','work0','work1','wow','cheer','oops'];
+const weather = ['idle0','idle1','talk0','talk1','point0','point1','cheer'];
+const W = 64, H = 80;
+const palette = {
+  K:'231526', k:'493043', b:'713739', B:'a45835', a:'cc7944', f:'eea65d', h:'ffca81',
+  p:'ee8275', P:'ffad91', C:'fff3d5', c:'edc297', w:'ffffff', i:'251326', r:'7d203d',
+  R:'c22441', s:'f64a48', t:'ff7680', l:'ffb0a0', G:'ffcb54', g:'c47a27', Y:'fff2a2',
+  D:'34406a', d:'68649a', S:'a5afcf', V:'ebe9fb', n:'233464', N:'36549a', u:'5883cb',
+  v:'41256d', m:'6b379a', M:'a564cf', z:'092d49', Z:'006084', T:'00acbc', A:'55f0f0',
+};
+const colours = Object.fromEntries(Object.entries(palette).map(([key,hex])=>[key,parseInt(hex+'ff',16)]));
+function dog(pose,forecast) {
+  const img = Buffer.alloc(W*H*4);
+  const cheer=pose==='cheer',sad=pose==='oops',wow=pose==='wow',work=pose.startsWith('work');
+  const pointing=pose.startsWith('point'),speaking=forecast && (pose==='talk0'||pose==='point0');
+  const bounce=cheer?-3:sad?2:Number(pose.endsWith('1'));
+  const body=cheer?-2:0;
+  const wag=cheer||wow?2:pose==='talk0'?0:bounce?1:-1;
+  let shift=0;
+  // All drawing is on the logical grid. One named shade is one material step.
+  function dot(x,y,col){
+    y+=shift;
+    if(x<0||x>=W||y<0||y>=H)return;
+    assert(col in colours,col);
+    img.writeUInt32BE(colours[col],(W*y+x)*4);
+  }
+  function box(x,y,r,b,col){for(let j=y;j<=b;j++)for(let i=x;i<=r;i++)dot(i,j,col)}
+  function stroke(col,...pts){
+    for(let j=0;j<pts.length-2;j+=2){
+      const x=pts[j],y=pts[j+1],dx=pts[j+2]-x,dy=pts[j+3]-y,len=Math.max(Math.abs(dx),Math.abs(dy),1);
+      for(let i=0;i<=len;i++)dot(x+Math.round(i*dx/len),y+Math.round(i*dy/len),col);
+    }
+  }
+  function poly(col,...pts){
+    const ys=pts.filter((_,i)=>i%2);
+    for(let y=Math.min(...ys);y<=Math.max(...ys);y++){
+      const xs=[];
+      for(let i=0;i<pts.length;i+=2){
+        const j=(i+2)%pts.length,a=pts[i+1],b=pts[j+1];
+        if((a<=y&&y<b)||(b<=y&&y<a))xs.push(pts[i]+(y-a)*(pts[j]-pts[i])/(b-a));
+      }
+      xs.sort((a,b)=>a-b);
+      for(let i=0;i<xs.length;i+=2)box(Math.ceil(xs[i]),y,Math.floor(xs[i+1]),y,col);
+    }
+    stroke(col,...pts,pts[0],pts[1]);
+  }
+  function oval(cx,cy,rx,ry,col){
+    for(let y=Math.ceil(cy-ry);y<=cy+ry;y++)for(let x=Math.ceil(cx-rx);x<=cx+rx;x++)
+      if(((x-cx)/rx)**2+((y-cy)/ry)**2<=1)dot(x,y,col);
+  }
+  function stamp(x,y,rows){
+    rows.forEach((row,j)=>[...row].forEach((col,i)=>{if(col!=='.')dot(x+i,y+j,col)}));
+  }
+  function mirrored(s,fn,col,...pts){fn(col,...pts.map((v,i)=>i%2?v:(s===1?63-v:v)))}
+  function paw(x,y,raised=false){
+    oval(x,y,5.7,5.5,'K');oval(x,y,4.8,4.6,'B');oval(x,y-1,4.7,3.8,'f');
+    oval(x-1,y-2,2.7,1.7,'h');
+    if(raised){
+      for(const a of [-3,0,3])oval(x+a,y-2+(a?1:0),1,1.3,'b');
+      oval(x,y+1,2.3,1.7,'b');box(x-1,y,x,y,'p');
+    }else{stroke('a',x-2,y+2,x-2,y+3);stroke('a',x+1,y+2,x+1,y+3)}
+  }
+  // Tail and small cream toes stay behind the work clothes.
+  const tx=56+wag*2;
+  if(sad){
+    poly('K',44,65,54,67,59,72,59,76,55,77,50,72,45,71);
+    poly('a',45,66,53,68,58,73,58,75,56,76,50,71,45,70);
+  }else{
+    shift=body;
+    poly('K',44,65,51,62,tx-2,54,tx,52,tx+2,53,tx+3,57,tx+1,62,54,69,46,71);
+    poly('B',45,66,52,62,tx-1,54,tx+1,54,tx+2,57,tx,62,53,68,46,70);
+    poly('f',45,66,52,62,tx-1,54,tx+1,54,tx,59,53,66,48,68);
+    stroke('h',tx-1,55,tx-1,57);
+  }
+  shift=0;
+  for(const x of [22,42]){
+    oval(x,75.7,6.8,4,'K');oval(x,75.6,5.6,3.1,'B');oval(x,75,5,2.8,'f');
+    oval(x,76.5,3.8,2.05,'c');box(x-2,76,x+2,77,'C');dot(x-1,78,'a');dot(x+2,78,'a');
+  }
+  shift=body;
+  oval(31.5,63,17.8,14,'K');oval(31.5,63,16.6,13,forecast?'n':'v');
+  for(const s of [-1,1]){
+    mirrored(s,poly,'K',26,51,18,53,13,59,14,65,21,68,26,61);
+    mirrored(s,poly,forecast?'N':'S',24,52,18,54,14,59,15,64,20,66,25,60);
+    mirrored(s,poly,forecast?'u':'V',22,53,18,54,14,59,16,61,21,58);
+    mirrored(s,stroke,forecast?'N':'w',15,59,18,56,20,56);
+    mirrored(s,stroke,'D',14,63,20,61,22,62);
+  }
+  if(forecast){
+    poly('N',19,56,29,64,31,74,25,74,20,71);
+    poly('V',24,51,40,51,32,65);poly('w',26,52,32,56,38,52);
+    poly('r',29,53,34,53,33,57,34,63,32,66,29,63,30,57);
+    poly('R',29,53,33,53,32,57,33,63,32,64,30,63,31,57);
+    stroke('s',30,54,32,54);stroke('s',31,59,31,62);
+    for(const s of [-1,1]){
+      mirrored(s,poly,'D',24,50,20,56,23,57,21,59,31,68,30,63);
+      mirrored(s,poly,'u',24,51,21,55,25,57,23,59,30,65);
+      mirrored(s,stroke,'G',21,55,23,53,25,53);
+      mirrored(s,stroke,'u',21,71,26,73,29,73);
+    }
+    box(31,67,32,74,'D');for(const y of [67,71]){box(31,y,32,y+1,'g');dot(31,y,'Y')}
+    stroke('C',37,59,39,58,41,59);
+  }else{
+    poly('v',23,55,40,55,44,72,39,76,24,76,20,73);
+    poly('m',25,58,38,58,39,72,35,74,27,74,23,72);
+    stroke('M',25,61,25,66,24,69);
+    stroke('G',23,71,24,73,27,74,36,74,39,73,40,71);
+    stroke('G',25,60,38,60);
+    stamp(29,61,['..G..','.GYG.','GGmGG','.GGG.','..G..']);
+    for(const x of [22,38]){
+      box(x,52,x+3,63,'K');box(x+1,53,x+2,62,'B');
+      stamp(x-1,56,['KKKKKK','KYGGGK','KGbbgK','KGgggK','KKKKKK']);
+    }
+    box(18,67,46,70,'K');box(18,68,45,69,'b');box(21,68,41,68,'B');
+    stamp(28,66,['KKKKKKK','KYGGGGK','KGbbbgK','KGGGbgK','KgggggK','KKKKKKK']);
+    // Separate tool roll and brass-headed miniature mallet.
+    stamp(12,65,['..KKKKKKK.','.KBBBBBBbK','KaaaaaaBbK','KBbbbbbbKK','KbbGYgbbKK','KBbgGgbBbK','KaBBBBbBbK','KBBbbbbbKK','.KKKKKKKK.']);
+    stamp(42,66,['..KKKKKK.','.KbBBBBbK','KbbaaaaBK','KbBBBBbbK','KBbGGbbbK','KabbgBbbK','KBBbbbbKK','.KKKKKK..']);
+    stamp(44,60,['.KKKK....','KSGYGKK..','KDGGGGGKK','.KggggGSK','..KKBBgDK','...KaKKK.','..KBbK...','..KaK....','.KbBK....','.KKK.....']);
+    // The knotted, windswept scarf sits above the apron.
+    poly('K',36,52,48,49,52,51,48,54,51,58,46,57,42,55,32,59,19,53,23,49);
+    poly('r',20,52,23,50,42,50,46,51,32,58);
+    poly('R',21,52,24,51,41,51,32,56);
+    stroke('s',25,53,32,55,38,52);
+    poly('R',44,52,48,50,50,51,47,53,44,53,49,57,45,56,42,53);
+    oval(42,52,2.6,2.3,'r');oval(42,51,1.5,1.6,'s');
+  }
+  // Folded rose ears, fawn cheeks and an ivory blaze are shared by both jobs.
+  shift=bounce;
+  for(const s of [-1,1]){
+    const flop=sad?5:wow?-1:Math.max(0,bounce);
+    mirrored(s,poly,'K',21,23,14,16,6,20,3,27+flop,6,30+flop,16,28+flop);
+    mirrored(s,poly,'B',20,23,14,17,7,21,4,27+flop,6,29+flop,15,27+flop);
+    mirrored(s,poly,'f',18,23,14,18,7,21,5,25+flop,8,23,13,21);
+    mirrored(s,poly,'p',15,21,8,23,8,26+flop,12,25+flop,16,23);
+    mirrored(s,stroke,'P',10,23,13,22);
+  }
+  oval(31.5,34.5,25,18.4,'K');
+  oval(31.5,34.5,23.8,17.5,'B');
+  oval(31.5,34,23.3,16.5,'a');
+  oval(31.5,33,22.5,16.2,'f');
+  for(const s of [-1,1]){
+    const x=s===1?46:17;
+    oval(x,43,10.3,7.7,'K');oval(x,42,9.6,7.7,'B');
+    oval(x,41,9.6,7.8,'a');oval(x,40,9.2,7.6,'f');
+    oval(x,43,2.8,1.6,'p');box(x-1,42,x+1,42,'P');
+  }
+  oval(31.5,44.5,13,8.8,'b');oval(31.5,44,12.6,8.6,'c');
+  oval(31.5,43,12.3,8.6,'C');poly('C',29,22,34,22,34,29,35,36,39,41,24,41,28,35,29,31);
+  stroke('w',30,26,30,31);oval(21,30,4,1.5,'h');
+  if(forecast){
+    // A natural fawn crown, folded ears and a swept forelock on air.
+    // The jeweller's goggles and leather strap belong to the workshop.
+    poly('K',20,21,25,16,23,14,29,15,35,12,34,16,41,15,38,20);
+    poly('a',20,22,26,17,25,15,29,16,34,13,33,17,39,16,37,21);
+    poly('f',20,23,27,18,26,16,29,17,33,15,32,18,38,17,35,23);
+    poly('c',29,24,30,19,32,17,32,19,34,21,35,26);
+    poly('C',29,25,30,20,31,19,33,21,34,24);
+    poly('h',14,28,18,23,25,21,26,23,22,24,19,27);
+    stroke('h',36,21,41,22,45,25);
+    stroke('C',17,26,20,24,22,24);
+    for(const s of [-1,1]){
+      mirrored(s,stroke,'b',6,29,9,27,12,23,15,22);
+      mirrored(s,stroke,'a',8,29,10,27,12,25);
+      mirrored(s,stroke,'P',8,25,9,24,11,24);
+    }
+  }else{
+   for(const s of [-1,1]){
+    mirrored(s,poly,'K',7,31,11,25,20,20,21,26,14,30,8,35);
+    mirrored(s,stroke,'b',8,31,13,26,18,24);mirrored(s,stroke,'B',9,31,14,26,16,26);
+    mirrored(s,poly,'g',11,26,14,23,17,26,14,29);
+    mirrored(s,stroke,'Y',11,26,14,23,16,25);
+    mirrored(s,poly,'b',12,26,14,24,16,26,14,28);
+  }
+  // Turquoise lenses deliberately stay above the eyes in every crafting pose.
+  box(28,17,35,22,'K');box(28,18,35,20,'g');box(30,18,33,19,'G');box(31,18,32,18,'Y');
+  for(const x of [23,40]){
+    oval(x,19.5,8.5,8,'K');oval(x,19.5,7.3,7,'b');oval(x,19,7.1,6.6,'g');
+    oval(x,18.5,7,5.8,'G');oval(x,18.5,6.1,5,'Y');oval(x,18.5,5.8,4.7,'k');
+    oval(x,18.5,5,4,'z');oval(x,19,5,3.4,'Z');oval(x+1,19.5,3.6,2.9,'T');
+    stroke('A',x-1,22,x+4,18);stroke('A',x+1,22,x+4,20);
+    stroke('w',x-4,18,x-1,15);stroke('w',x-3,18,x-1,16);
+    box(x-2,13,x+1,13,'Y');dot(x+4,15,'w');
+    const edge=x===23?x-5:x+5;box(edge-1,22,edge+1,24,'b');box(edge,22,edge+1,23,'G');dot(edge,22,'Y');
+  }
+  }
+  for(const x of [22,41]){
+    const sign=x===22?1:-1;
+    if(cheer){
+      stroke('K',x-4,38,x-2,35,x+1,35,x+4,38);stroke('K',x-3,38,x-1,36,x+1,36,x+3,38);
+    }else if(work){
+      stroke('B',x-3*sign,32,x+3*sign,34);stroke('K',x-3*sign,36,x+1*sign,37,x+4*sign,37);box(x-2,37,x+2,38,'K');
+    }else if(sad){
+      stroke('b',x-3*sign,34,x+2*sign,32);stroke('K',x-4,36,x-2,38,x+2,38,x+4,36);box(x-2,39,x+2,39,'K');
+    }else{
+      const radius=wow?5:3.9;
+      oval(x,37,radius,radius+.3,'i');oval(x,38,radius-1,radius-1,'b');
+      oval(x,36,radius-.6,radius-1,'i');box(x-2,35,x-1,36,'w');dot(x-3,36,'w');
+      box(x+1,39,x+2,39,'h');if(wow){box(x+1,38,x+2,39,'w');dot(x-2,40,'w')}
+      stroke('B',x-2,32-(wow?2:0),x+1,31-(wow?2:0),x+2,31-(wow?2:0));
+    }
+  }
+  stamp(27,39,['..KKKKKK..','.KkSSkkkK.','KKkkkkiiiK','KiiiiiiiiK','.KiiiiiiK.','...KiKK...','....K.....']);
+  if(cheer||speaking){
+    stamp(25,45,['KK....K....KK','.KKKKKKKKKKK.','.KrrrrrrrrrK.','..KrtttttrK..','...KtltrtK...','....ttttt....','.....rrr.....']);
+  }else if(wow){
+    stamp(28,45,['..KKKK..','.KrrrrK.','.KrrrrK.','.KttttK.','..KttK..','...KK...']);
+  }else if(sad){
+    stroke('K',26,49,28,47,31,48,34,47,37,49);
+    stamp(51,28,['..Z..','.ZAZ.','.ZAAZ','ZAwAZ','ZAAAZ','.ZZZ.']);
+  }else{
+    stroke('K',25,45,27,47,30,47,31,46,33,47,36,47,38,45);
+    // Close his mouth between words. In the old broadcast idle1 and talk1 coincided.
+    if(pose!=='talk1')stamp(work?(pose==='work0'?35:36):32,47,['rtttr','rlttr','rtttr','.rtr.']);
+  }
+  shift=body;
+  if(cheer){
+    for(const s of [-1,1]){
+      mirrored(s,poly,'K',22,56,13,44,7,45,11,54,17,62);
+      mirrored(s,poly,forecast?'N':'V',20,56,12,45,8,46,12,53,17,60);
+      mirrored(s,stroke,'g',11,52,15,48);mirrored(s,stroke,'G',12,53,16,49);
+      paw(s===1?54:10,45,true);
+    }
+    for(const [x,y] of [[3,15],[52,9],[57,23]])stamp(x,y,['.rr.rr.','rptrttr','rtttttr','.rtttr.','..rtr..','...r...']);
+  }else if(pointing){
+    poly('K',18,56,7,51,4,56,17,64);poly('N',17,57,7,52,6,56,17,62);
+    stroke('G',11,59,13,55);stroke('K',4,34,6,56);stroke('g',5,34,7,56);
+    stamp(0,29,['....g....','...gYg...','...gYg...','.gGwwwGg.','..gGYYg..','...GYG...','..gGgGg..','..g...g..']);
+    paw(6,55);paw(46,66);
+  }else if(forecast){
+    paw(18,66);
+    box(43,53,47,66,'K');box(44,53,45,62,'d');box(42,58,48,60,'r');box(43,58,47,59,'R');
+    oval(45,54,4.8,4.7,'K');oval(45,54,3.9,3.9,'d');oval(44.5,53.5,3.2,3.2,'S');
+    for(const y of [52,54,56])box(43,y,47,y,'D');box(43,51,44,52,'w');paw(45,64);
+  }else{
+    const dx=sad?14:11, y=sad?68:67;
+    paw(32-dx,y);paw(32+dx,y);
+  }
+  return img;
+}
+
+async function sheet(order,forecast){
+  const row=Buffer.alloc(W*7*H*4);
+  order.forEach((pose,i)=>{
+    const pixels=dog(pose,forecast);
+    for(let y=0;y<H;y++)pixels.copy(row,(y*7+i)*W*4,y*W*4,(y+1)*W*4);
+  });
+  return sharp(row,{raw:{width:W*7,height:H,channels:4}}).resize(W*7*4,H*4,{kernel:'nearest'}).png().toBuffer();
+}
+
+async function publishAssets(){
+  if(process.argv.length>2&&!kit)throw Error('Expected --kit followed by the kit folder');
+  const puppy=await sheet(craft,false);
+  const workshop=path.join(app,'assets/craft/workshop.png');
+  if(kit){
+    for(const [name,pic,w,h] of [['craftzilla/assets/biscuit',puppy,2048,512],['craftzilla/assets/workshop',workshop,1024,512],['weather/assets/newsdog',await sheet(weather,true),2048,512]]){
+      const file=path.join(kit,'addons-src',name+'.png'),meta=await sharp(pic).metadata();
+      fs.mkdirSync(path.dirname(file),{recursive:true});
+      await sharp(pic).ensureAlpha().extend({right:w-meta.width,bottom:h-meta.height,left:0,top:0,background:'#00000000'}).png().toFile(file);
+    }
+  }
+  fs.writeFileSync(path.join(app,'assets/craft/biscuit.png'),puppy);
+}
+publishAssets().catch(error=>{console.error(error);process.exitCode=1});
+
