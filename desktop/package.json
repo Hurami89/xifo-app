@@ -31,7 +31,7 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "icon.png",
+      "icon": "XIFO.ico",
       "artifactName": "XIFO-Setup-${version}.${ext}"
     },
     "nsis": {
