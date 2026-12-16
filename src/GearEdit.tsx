@@ -70,16 +70,60 @@ export function GearGrid({ char, who, view, onView, icon, size = 32 }: {
   const [open, setOpen] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  // (2026-12-15, Dragus: "change all of it and then hit apply", like the in-game Squads menu) a pick only goes into
+  // `draft`; Save sends every drafted slot, one after the other. `sent` keeps showing a sent piece until the game's list
+  // shows it worn (or 5 minutes pass), so a change the launcher already took does not seem to vanish in between.
+  const [draft, setDraft] = useState<Record<number, number>>({});
+  const [sent, setSent] = useState<Record<number, { item: number; at: number }>>({});
+  useEffect(() => { setDraft({}); setSent({}); setMsg(''); }, [char, who.who]);
+  useEffect(() => {
+    setSent((old) => {
+      const keep: Record<number, { item: number; at: number }> = {};
+      for (const [k, v] of Object.entries(old)) {
+        const slot = Number(k);
+        if ((who.worn[k] || 0) !== v.item && Date.now() - v.at < 300000 && waitingFor(view, who.who, slot) === undefined) keep[slot] = v;
+      }
+      return keep;
+    });
+  }, [view, who]);
   const last = (view.results || []).filter((r) => r.who === who.who).slice(-1)[0];
+  const drafted = Object.keys(draft).map(Number);
 
-  const pick = async (slot: number, item: number) => {
+  const pick = (slot: number, item: number) => {
     if (busy) return;
-    setBusy(true);
-    const out = await gearWish(char, who.who, slot, item);
-    setBusy(false);
-    if (!out.error && out.char !== undefined) onView(out);
-    setMsg(out.error ? out.error : pickedText(char, who, slot, item ? gearItemName(view, item) : null));
+    const worn = who.worn[String(slot)] || 0;
+    const now = waitingFor(view, who.who, slot);
+    setDraft((d) => {
+      const n = { ...d };
+      if (item === (now !== undefined ? now : worn)) delete n[slot]; else n[slot] = item;
+      return n;
+    });
+    setMsg('');
     setOpen(null);
+  };
+
+  const save = async () => {
+    if (busy || !drafted.length) return;
+    setBusy(true);
+    const bad: string[] = [];
+    const ok: string[] = [];
+    let lastView: GearView | null = null;
+    for (const slot of GEAR_SLOT_ORDER.filter((s) => draft[s] !== undefined)) {
+      const item = draft[slot];
+      const out = await gearWish(char, who.who, slot, item);
+      if (out.error || out.char === undefined) { bad.push(`${GEAR_SLOT_NAME[slot]}: ${out.error || 'not sent'}`); continue; }
+      lastView = out;
+      ok.push(item ? `${gearItemName(view, item)} (${GEAR_SLOT_NAME[slot]})` : `${GEAR_SLOT_NAME[slot]} off`);
+      setSent((x) => ({ ...x, [slot]: { item, at: Date.now() } }));
+      setDraft((d) => { const n = { ...d }; delete n[slot]; return n; });
+    }
+    setBusy(false);
+    if (lastView) onView(lastView);
+    const whose = who.who === 0 ? char : who.name;
+    const tail = who.who === 0
+      ? `The game does it within a minute if ${char} is logged in, else at ${char}'s next login.`
+      : `The game does it within a minute if ${char} is logged in, else at ${char}'s next login; ${who.name} shows it after being called again.`;
+    setMsg([ok.length ? `${whose}: ${ok.join(', ')}. ${tail}` : '', bad.length ? `Not sent: ${bad.join('; ')}` : ''].filter(Boolean).join(' '));
   };
 
   const slotOpen = open !== null ? open : -1;
@@ -90,16 +134,18 @@ export function GearGrid({ char, who, view, onView, icon, size = 32 }: {
       <View style={st.grid}>
         {GEAR_SLOT_ORDER.map((s) => {
           const worn = who.worn[String(s)] || 0;
-          const next = waitingFor(view, who.who, s);
+          const w = waitingFor(view, who.who, s);
+          const d = draft[s];
+          const next = d !== undefined ? d : w !== undefined ? w : sent[s]?.item;
           const shown = next !== undefined ? next : worn;
           return (
             <View key={s} style={st.cell}>
               <Pressable onPress={() => setOpen(open === s ? null : s)} accessibilityRole="button"
                 accessibilityLabel={`${GEAR_SLOT_NAME[s]}: ${worn ? gearItemName(view, worn) : 'empty'}. Change`}
-                style={[st.slot, slotOpen === s && st.slotOn, next !== undefined && st.slotWait]}>
+                style={[st.slot, slotOpen === s && st.slotOn, next !== undefined && st.slotWait, d !== undefined && st.slotDraft]}>
                 {icon(shown || undefined, size)}
                 <View style={{ flex: 1 }}>
-                  <T style={st.slotName}>{GEAR_SLOT_NAME[s]}{next !== undefined ? ' · waiting' : ''}</T>
+                  <T style={st.slotName}>{GEAR_SLOT_NAME[s]}{d !== undefined ? ' · not saved' : next !== undefined ? ' · waiting' : ''}</T>
                   <T style={[st.slotItem, !shown && st.empty]} numberOfLines={2}>
                     {shown ? gearItemName(view, shown) : next === 0 ? 'Taken off' : '—'}
                   </T>
@@ -127,11 +173,18 @@ export function GearGrid({ char, who, view, onView, icon, size = 32 }: {
               : `None of the gear ${who.name} may wear fits here (give it to the squad in the game first).`}</T>
           )}
           <View style={st.pickBtns}>
-            {wornOpen ? <Btn small label={busy ? 'Sending...' : 'Take off'} onPress={() => pick(open, 0)} disabled={busy} /> : null}
+            {wornOpen ? <Btn small label="Take off" onPress={() => pick(open, 0)} disabled={busy} /> : null}
             <Btn small label="Close" onPress={() => setOpen(null)} />
           </View>
         </Pane>
       )}
+      {drafted.length ? (
+        <View style={st.saveRow}>
+          <T style={st.saveText}>{drafted.length} change{drafted.length === 1 ? '' : 's'} not saved yet.</T>
+          <Btn small label="Undo" onPress={() => setDraft({})} disabled={busy} />
+          <Btn small label={busy ? 'Sending...' : 'Save'} onPress={save} disabled={busy} />
+        </View>
+      ) : null}
       {msg ? <T style={st.msg}>{msg}</T> : null}
       {!msg && last ? <T style={[st.msg, !last.ok && st.msgBad]}>Last change: {last.text}</T> : null}
     </View>
@@ -150,6 +203,9 @@ const st = StyleSheet.create({
     borderWidth: 1, borderColor: 'transparent' },
   slotOn: { borderColor: C.accent },
   slotWait: { borderColor: C.noteEdge, backgroundColor: C.noteBg },
+  slotDraft: { borderColor: C.accent, borderStyle: 'dashed' },
+  saveRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+  saveText: { flex: 1, fontSize: 12.5, color: C.dim },
   slotName: { fontSize: 9.5, color: C.dim, letterSpacing: 0.5 },
   slotItem: { fontSize: 11.5, lineHeight: 14, minHeight: 28 },
   empty: { color: C.dim },

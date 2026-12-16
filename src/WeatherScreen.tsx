@@ -10,7 +10,7 @@ import { TH } from './theme';
 import { getJSON, setJSON } from './store';
 import {
   Chance, DAY_ELEMENT, DAY_MS, DAYS, ELEMENT_COLORS, ELEMENTS, WX_NAME, WxZone, ZONES, dayStartMs, elementOf, hunt, isDouble, oddsAt, oddsFor,
-  vanaClock, zoneById,
+  moonOf, vanaClock, zoneById,
 } from './weather/engine';
 import { ICON, INSET, MAP_H, MAP_W, MOG_FRAMES, MOG_H, MOG_W, PICS, STATIONS } from './weather/art';
 
@@ -62,6 +62,7 @@ function tickerText(dayNo: number, hour: number): string {
   bits.push(`TODAY IS ${DAYS[dayNo % 8].toUpperCase()}`);
   const next = (dayNo + 1) % 8;
   bits.push(`TOMORROW: ${DAYS[next].toUpperCase()}`);
+  { const m = moonOf(dayNo); bits.push(`MOON: ${m.name.toUpperCase()} ${m.pct}%`); }
   for (let el = 0; el < 8; el++) {
     const h = hunt(el, dayNo, 1).sort((a, b) => b.pct - a.pct)[0];
     if (h) bits.push(`${WX_NAME[h.wx].toUpperCase()} ${h.pct}% IN ${h.zone.name.toUpperCase()}`);
@@ -289,6 +290,7 @@ function Forecast({ zone, setZone }: { zone: number; setZone: (z: number) => voi
           <T style={st.nowHead}>Right now ({String(c.hour).padStart(2, '0')}:00)</T>
           <Odds list={oddsAt(z, c.dayNo, c.hour)} beat={beat} />
           {!z.town && c.hour < 7 ? <T style={st.small}>Morning fog until 7:00 outside towns.</T> : null}
+          {(() => { const m = moonOf(c.dayNo); return <T style={st.small}>Moon: {m.name} ({m.pct}%{m.name === 'New Moon' || m.name === 'Full Moon' ? '' : m.waxing ? ', waxing' : ', waning'}). New and Full Moon bite faster when fishing.</T>; })()}
         </View>
       </View>
       <ScrollView horizontal={!WEB} showsHorizontalScrollIndicator={false}

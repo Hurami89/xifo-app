@@ -94,3 +94,23 @@ export function hunt(el: number, fromDay: number, days = 3, double = false) {
   }
   return res.sort((a, b) => a.day - b.day || b.pct - a.pct || (isDouble(b.wx) ? 1 : 0) - (isDouble(a.wx) ? 1 : 0));
 }
+
+/** (2026-12-15, Hurami: "is moon phase in the weather app, if not it should be") The moon, the way the server works it
+ *  out (vana_time.h moon::get_phase / get_direction and fishingutils GetMoonPhase): an 84-day cycle, percent 0-100. */
+export const MOON_NAMES = ['New Moon', 'Waxing Crescent', 'First Quarter', 'Waxing Gibbous', 'Full Moon', 'Waning Gibbous', 'Last Quarter', 'Waning Crescent'];
+export function moonOf(dayNo: number): { pct: number; waxing: boolean; name: string } {
+  const m = (((dayNo + 886 * 360 + 26) % 84) + 84) % 84;
+  const pct = Math.round(m >= 42 ? (100 * (m - 42)) / 42 : 100 * (1 - m / 42));
+  const dir = m === 0 || m === 42 ? 0 : m < 42 ? 1 : 2; // 1 waning, 2 waxing
+  let i = 0;
+  if (pct <= 5 || (pct <= 10 && dir === 1)) i = 0;
+  else if (pct >= 7 && pct <= 38 && dir === 2) i = 1;
+  else if (pct >= 40 && pct <= 55 && dir === 2) i = 2;
+  else if (pct >= 57 && pct <= 88 && dir === 2) i = 3;
+  else if (pct >= 95 || (pct >= 90 && dir === 2)) i = 4;
+  else if (pct >= 62 && pct <= 93 && dir === 1) i = 5;
+  else if (pct >= 45 && pct <= 60 && dir === 1) i = 6;
+  else if (pct >= 12 && pct < 43 && dir === 1) i = 7;
+  else i = dir === 2 ? (pct < 50 ? 1 : 3) : (pct < 50 ? 7 : 5);
+  return { pct, waxing: dir === 2, name: MOON_NAMES[i] };
+}
