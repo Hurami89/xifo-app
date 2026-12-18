@@ -5,13 +5,17 @@ import { Image, ImageStyle, Platform, Pressable, ScrollView, StyleSheet, View, u
 import { LinearGradient } from 'expo-linear-gradient';
 import { C, F, T } from './ui';
 
-export type Game = 'fish' | 'craft' | 'vent' | 'tm' | 'cb' | 'wx';
+export type Game = 'fish' | 'craft' | 'vent' | 'tm' | 'cb' | 'gb' | 'wx';
+// (2026-12-18) Gambits: its card is being painted. Until assets/art/tile_gb.png is there (900 x 780, like the others) the
+// tile shows its name only; then this line becomes  const TILE_GB = require('../assets/art/tile_gb.png');
+const TILE_GB: any = null;
 export const GAMES: { id: Game; label: string; sub: string; art: any }[] = [
   { id: 'fish', label: 'Fishing', sub: 'Bring your catch home', art: require('../assets/art/tile_fish.png') },
   { id: 'craft', label: 'Craftzilla', sub: 'Craft with Biscuit', art: require('../assets/art/tile_craft.png') },
   { id: 'vent', label: 'Ventures', sub: 'Send your squad to camp', art: require('../assets/art/tile_vent.png') },
   { id: 'tm', label: 'Cards', sub: 'Play Tetra Master', art: require('../assets/art/tile_tm.png') },
   { id: 'cb', label: 'Crystal Boy', sub: 'Play handheld games', art: require('../assets/art/tile_cb.png') },
+  { id: 'gb', label: 'Gambits', sub: "Test: edit your squad's Rule Sets", art: TILE_GB },
   { id: 'wx', label: 'Weather', sub: "Check the forecast", art: require('../assets/art/tile_wx.png') },
 ];
 
@@ -30,7 +34,7 @@ export default function PlayHub({ open, running }: { open: (g: Game) => void; ru
             accessibilityLabel={g.label + '. ' + g.sub + (running[g.id] ? '. Opened' : '')}
             style={({ pressed }) => [st.tile, { width: two ? '48.5%' : '100%' }, pressed && st.pressed]}>
             <View style={st.art}>
-              <Image source={g.art} accessible={false} style={[st.painting, pixels]} resizeMode="stretch" />
+              {g.art ? <Image source={g.art} accessible={false} style={[st.painting, pixels]} resizeMode="stretch" /> : null}
               {g.id === 'craft' ? (
                 <View pointerEvents="none" style={st.artisan}>
                   <Image source={require('../assets/craft/biscuit.png')} accessible={false} resizeMode="stretch"

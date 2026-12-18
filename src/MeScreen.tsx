@@ -7,6 +7,7 @@ import { faceOf } from './faces';
 import { Card, cachedMe, claim, ERA_JOBS, JOBS, jobLine, me, MODES, NATIONS, Pending, RACES, siteUrl } from './armory';
 import { LINKS, setJSON } from './store';
 import RecruitMerits from './RecruitMerits';
+import GambitsButton from './GambitsScreen';
 import { GearGrid, GearHint, gearMateOf, gearWhoOf, useGear } from './GearEdit';
 
 const SLOT_ORDER = [0, 1, 2, 3, 4, 9, 11, 12, 5, 6, 13, 14, 15, 10, 7, 8];
@@ -228,6 +229,7 @@ export function SquadPage({ c }: { c: Card }) {
   if (!c.squad.length) {
     return (
       <>
+        <GambitsButton char={c.name} />
         <Win title={`${c.name}'s Squad`} style={{ marginBottom: 12 }}>
           <T style={st.p}>No squad mates at the last sync. Make one in the game (!squad) or on the launcher's Squad tab, then sync.</T>
         </Win>
@@ -237,6 +239,7 @@ export function SquadPage({ c }: { c: Card }) {
   }
   return (
     <>
+      <GambitsButton char={c.name} />
       {c.squad.map((m) => {
         const have = new Map(m.equip.map((e) => [e.slot, e]));
         const worn = SLOT_ORDER.filter((s) => have.get(s));

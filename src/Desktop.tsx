@@ -25,6 +25,7 @@ import PlayHub, { Game, GAMES } from './PlayHub';
 import MarketScreen, { Side, SIDES } from './MarketScreen';
 import SinceAway from './SinceAway';
 import CrystalBoyScreen from './CrystalBoyScreen';
+import { GambitsPage } from './GambitsScreen';
 import { Card, Market, Pending, cachedMe, me } from './armory';
 import { ART, Btn, F, Field, Icon, IconBtn, IconName, Seg, T } from './ui';
 import { TH, THEMES, ThemeName } from './theme';
@@ -223,6 +224,7 @@ export default function Desktop() {
           {seen.hub && <View style={hide(tab === 'play' && !game)}><PlayHub open={pick} running={seen} /></View>}
           {seen.market && <View style={hide(tab === 'market')}><MarketScreen side={side} cards={cards} market={market} pending={pending} paired={paired} reload={loadCards} /></View>}
           {seen.cb && <View style={hide(playing('cb'))}><CrystalBoyScreen active={playing('cb')} /></View>}
+          {seen.gb && <View style={hide(playing('gb'))}><GambitsPage /></View>}
           {seen.fish && <View style={hide(playing('fish'))}><FishScreen cardsHint={cards} goMe={() => go('me')} active={playing('fish')} /></View>}
           {seen.craft && <View style={hide(playing('craft'))}><CraftScreen cardsHint={cards} goMe={() => go('me')} active={playing('craft')} /></View>}
           {seen.vent && <View style={hide(playing('vent'))}><VenturesScreen active={playing('vent')} /></View>}
