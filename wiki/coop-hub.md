@@ -8,7 +8,8 @@ The official world of XI: Forever Offline, always online, with era rates and bot
 ## Friends' worlds
 - **Host**: on the CO-OP page, HOST MY WORLD. Friends get an invite code (like KUPOMG-482-TRX).
 - **Visit**: type the code under VISIT A FRIEND and press PLAY. Next time their world has its own card: one click.
-- Works on the same network, over Tailscale or over the internet.
+- Works on the same network, over Tailscale or over the internet. Over Tailscale, the host's share link travels inside the invite code.
+- Hosts choose which kinds of characters may visit: regular, the hardcore modes, Era.
 
 ## Open worlds
 Hosts can open their world to anyone. Open worlds are listed on the CO-OP page with their banner, description and how many people are there. Some have a password, and some take hardcore characters only.
