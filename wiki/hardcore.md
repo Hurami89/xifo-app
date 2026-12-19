@@ -22,7 +22,11 @@ No auction house, no bazaars, no trades or deliveries with other characters. Squ
 You pick the name; race, looks, nation and your starting job are rolled. More jobs are rolled as you level, loot is randomized (but still fits), and you start with a random level 1 gear set and 10,000 gil. Not hardcore: trading and the auction house are allowed, and it parties with anyone. With permadeath, a fifth job comes once all four have reached 75.
 
 ## Era
-New in v0.5.0. Level cap 75 and every rate at 1x, in every world, in the 75 era's own world: no mounts, Home Point warps, full bags or modern stacks. No Trusts: your squad mates come as characters, and bot players fill the party. Parties only with other Era characters and bot players. No auction house, bazaars, trades or delivery box. Knock-outs are normal. Era has its own hourglass shield and the title Keeper of the Bygone Age.
+New in v0.5.0. Level cap 75 and every rate at 1x, in every world, in the 75 era's own world: no mounts, Home Point warps, full bags or modern stacks. No Trusts: your squad mates come as characters, and bot players fill the party. Parties only with other Era and Era+ characters and bot players. Since v0.5.1 the auction house is open, and Era and Era+ characters trade with each other and with nobody else; bazaars and the delivery box stay closed. Knock-outs are normal. Era has its own hourglass shield and the title Keeper of the Bygone Age.
+
+**Era+** (new in v0.5.1) is an Era character at 2x experience, page experience, gil, skills, crafting and fishing; drops, HQ chance and fame stay 1x. Everything else is Era's, with a shield of its own. In Create a Character pick Era, then Era+.
+
+Since v0.5.1 a right-click on a hardcore card steps it down: Steel or Silver to Iron, Iron to a regular character.
 
 ## Milestones
 Every 10 levels on a job, random cosmetics arrive in your delivery box: 1 for Iron, 2 for Steel, 3 for Silver. Milestones, Steel falls and Silver deaths are announced in your world, on The Hub and in Stinkshell (switch it off in the Hardcore menu). Each mode's shield shows beside your name.

@@ -27,8 +27,10 @@ Results go to your character's delivery box at your next PLAY, from "Craftzilla"
 
 Switch **Results** to "keep here" to keep results on the shelf for more crafting, for example ingots you want to turn into sheets. **Send home** on the shelf sends them on their way.
 
+**Sell results** sells each result right away, to an NPC or on the auction house. It never sells a +1: a high quality result that is a different item from the normal one is kept or sent home as usual. An HQ that only makes more of the same item is sold.
+
 ## In the game
 
-Turn on **craftzilla** in the launcher (OPTIONS > Addons), then type **/craftzilla** for the same workshop in a window. There it works on your bags right away: the materials come out of what you carry (inventory, Mog Satchel, Mog Sack, Mog Case), the result lands in your inventory and your skill goes up on the spot. Auto-craft and auto-rebuy work the same way, and keep going while you play, even with the window shut.
+Turn on **craftzilla** in the launcher (OPTIONS > Addons), then type **/craftzilla** for the same workshop in a window. There it works on your bags right away: the materials come out of what you carry (inventory, Mog Satchel, Mog Sack, Mog Case), the result lands in your inventory and your skill goes up on the spot. Since v0.5.1 it counts what is in XITrove too (the trove and its craft storage): your bags are used first, the rest comes out of XITrove, and auto-rebuy buys only what neither holds. Auto-craft and auto-rebuy work the same way, and keep going while you play, even with the window shut.
 
 **/craftzilla find bronze** looks for a recipe by name, and **/craftzilla stop** ends auto-crafting.
