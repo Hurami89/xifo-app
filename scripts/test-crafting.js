@@ -170,5 +170,37 @@ ok(gil0 - x.gil === x.bench.gil && x.gil >= 0, 'gil spent is gil counted');
 ok((x.bench.made[649] || 0) + (x.bench.made[650] || 0) === results && crafts === x.bench.n, 'results and crafts add up');
 ok(boughtOre >= 0, 'shelf never negative');
 
+// ---- (2026-12-18, Leith Valkyrian; Hurami) "Sell results" keeps a +1: an HQ that is another item is never sold
+{
+  const plus = fake([[1, 1]], { results: [649, 650, 650, 650] });        // HQ gives another item (650)
+  const more = fake([[1, 1]], { results: [649, 649, 649, 649], qty: [1, 2, 3, 4] });   // HQ gives more of the same
+  const hq = (r, sellTo, keep) => {
+    for (let seed = 1; seed < 400; seed += 1) {
+      const s = session({ skills: skills(1000, 10), bags: { 640: 2, 4096: 1 }, sellTo, keep });
+      const step = E.craftOnce(r, s, seeded(seed));
+      if (step.ok && step.outcome !== 'nq' && step.outcome !== 'fail') return { step, s };
+    }
+    return null;
+  };
+  const nq = (r, sellTo) => {
+    for (let seed = 1; seed < 400; seed += 1) {
+      const s = session({ skills: skills(1000, 10), bags: { 640: 2, 4096: 1 }, sellTo });
+      const step = E.craftOnce(r, s, seeded(seed));
+      if (step.ok && step.outcome === 'nq') return { step, s };
+    }
+    return null;
+  };
+  const a = hq(plus, 'npc', false);
+  ok(a && a.step.sold === 0 && a.s.gil === 0 && a.s.bench.made[650] === 1 && !a.s.bench.sold, 'Sell results: a +1 is kept and sent home, not sold');
+  const b = hq(plus, 'npc', true);
+  ok(b && b.step.sold === 0 && b.s.bench.stock[650] === 1, 'Sell results with "keep here": the +1 stays on the shelf');
+  const c = nq(plus, 'npc');
+  ok(c && c.step.sold > 0 && c.s.gil === c.step.sold && !c.s.bench.made[649], 'Sell results: the normal result is still sold');
+  const d = hq(more, 'npc', false);
+  ok(d && d.step.sold > 0 && !d.s.bench.made[649], 'Sell results: an HQ that only makes more of the same item is sold');
+  const e = hq(plus, null, false);
+  ok(e && e.s.bench.made[650] === 1, 'switch off: as before');
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(process.exitCode ? 'craft rules: FAILED' : `craft rules: ${checks} checks passed`);

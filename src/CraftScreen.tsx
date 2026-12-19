@@ -579,7 +579,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
             <View style={st.tools}>
               <Btn small active={save.rebuy} label={`Auto-rebuy: ${save.rebuy ? 'on' : 'off'}`} onPress={() => update((d) => { d.rebuy = !d.rebuy; })} wrap style={st.tool} />
               <Btn small active={save.keep} label={`Results: ${save.keep ? 'keep here' : 'send home'}`} onPress={() => update((d) => { d.keep = !d.keep; })} wrap style={st.tool} />
-              <Btn small active={!!save.sellTo} label={`Sell results: ${save.sellTo === 'npc' ? 'to an NPC' : save.sellTo === 'ah' ? 'auction house' : 'off'}`}
+              <Btn small active={!!save.sellTo} label={`Sell results: ${save.sellTo === 'npc' ? 'to an NPC, +1 kept' : save.sellTo === 'ah' ? 'auction house, +1 kept' : 'off'}`}
                 onPress={() => update((d) => { d.sellTo = !d.sellTo ? 'npc' : d.sellTo === 'npc' && x.world.ah ? 'ah' : null; })} wrap style={st.tool} />
               <Btn small active={!!save.stopCap} label={`Stop at skill cap: ${save.stopCap ? 'on' : 'off'}`} onPress={() => update((d) => { d.stopCap = !d.stopCap; })} wrap style={st.tool} />
             </View>

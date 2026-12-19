@@ -389,7 +389,11 @@ export function craftOnce(r: Recipe, x: Session, rng: Rng = Math.random): Step {
   } else {
     r.ingredients.forEach((id) => take(x, id, 1));
     [item, qty] = resultOf(r, outcome);
-    if (x.sellTo && sellPriceOf(item, x.world, x.sellTo) > 0) {
+    // (2026-12-18, Leith Valkyrian: "sells NQ results but keeps HQ"; Hurami: "we should make this the default it wont
+    // sell +1") A high quality result that is another item than the normal one (the +1 piece) is never sold by "Sell
+    // results": it is kept as results are with the switch off. An HQ that only makes more of the same item is sold.
+    const prized = outcome !== 'nq' && item !== r.results[0];
+    if (x.sellTo && !prized && sellPriceOf(item, x.world, x.sellTo) > 0) {
       add(x.bench.stock, item, qty);
       sold = sell(x.bench, item, qty, x.world, x.sellTo);
       x.gil += sold;
