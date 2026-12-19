@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { ART, Btn, C, F, Field, T, Win } from './ui';
 import { faceOf } from './faces';
-import { Card, cachedMe, claim, ERA_JOBS, JOBS, jobLine, me, MODES, NATIONS, Pending, RACES, siteUrl } from './armory';
+import { Card, cachedMe, claim, ERA_JOBS, JOBS, jobLine, me, modeName, NATIONS, Pending, RACES, siteUrl } from './armory';
 import { LINKS, setJSON } from './store';
 import RecruitMerits from './RecruitMerits';
 import GambitsButton from './GambitsScreen';
@@ -13,7 +13,7 @@ import { GearGrid, GearHint, gearMateOf, gearWhoOf, useGear } from './GearEdit';
 const SLOT_ORDER = [0, 1, 2, 3, 4, 9, 11, 12, 5, 6, 13, 14, 15, 10, 7, 8];
 const SLOT_NAME: Record<number, string> = { 0: 'Main', 1: 'Sub', 2: 'Range', 3: 'Ammo', 4: 'Head', 9: 'Neck', 11: 'Ear', 12: 'Ear',
   5: 'Body', 6: 'Hands', 13: 'Ring', 14: 'Ring', 15: 'Back', 10: 'Waist', 7: 'Legs', 8: 'Feet' };
-const MODE_ICON: Record<number, any> = { 1: ART.hc.iron, 2: ART.hc.steel, 3: ART.hc.silver, 4: ART.hc.random };
+const MODE_ICON: Record<number, any> = { 1: ART.hc.iron, 2: ART.hc.steel, 3: ART.hc.silver, 4: ART.hc.random, 6: ART.hc.era };
 const CRAFTS = ['Fishing', 'Woodworking', 'Smithing', 'Goldsmithing', 'Clothcraft', 'Leathercraft', 'Bonecraft', 'Alchemy', 'Cooking'];
 
 export const ago = (t: number) => {
@@ -139,14 +139,14 @@ export function Profile({ c, pending }: { c: Card; pending: Pending[] }) {
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={st.portrait}>
             <Image source={faceOf(c.race, c.face)} style={st.face} />
-            {c.hardcore ? <Image source={MODE_ICON[c.hardcore.mode]} style={st.mode} /> : null}
+            {c.hardcore && MODE_ICON[c.hardcore.mode] ? <Image source={c.hardcore.mode === 6 && c.hardcore.plus ? ART.hc.eraPlus : MODE_ICON[c.hardcore.mode]} style={st.mode} /> : null}
           </View>
           <View style={{ flex: 1 }}>
             <T style={st.name}>{c.name}</T>
             <T style={st.sub}>{race} {sex} · {NATIONS[c.nation]}{c.rank ? ` · Rank ${c.rank}` : ''}</T>
             <T style={st.job}>{jobLine(c)}</T>
             <View style={st.chips}>
-              {c.hardcore ? <T style={[st.tag, st.tagHc]}>{MODES[c.hardcore.mode]}{c.hardcore.dead ? ' · fallen' : ''}</T> : null}
+              {c.hardcore && modeName(c.hardcore) ? <T style={[st.tag, st.tagHc]}>{modeName(c.hardcore)}{c.hardcore.dead ? ' · fallen' : ''}</T> : null}
               <T style={[st.tag, st.tagGil]}>{c.gil.toLocaleString()} gil</T>
               <T style={st.tag}>{hours(c.playtime)} played</T>
             </View>

@@ -9,7 +9,7 @@ export type Card = {
   name: string; race: number; face: number; size: number; nation: number; mjob: number; sjob: number; mlvl: number; slvl: number;
   hp: number; mp: number; jobs: Record<string, number>; equip: Equip[]; crafts: Record<string, { skill: number; rank: number }>;
   rank: number; fame: Record<string, number>; quests: number; titles: number; keyitems: number; playtime: number; gil: number;
-  hardcore: { mode: number; dead: boolean; deaths: number } | null; squad: Mate[]; world: string;
+  hardcore: { mode: number; dead: boolean; deaths: number; plus?: boolean } | null; squad: Mate[]; world: string;
   fishing: { skill: number; rank: number; cap: number; rate?: number; rods: { id: number; name: string }[];
     bait: { id: number; name: string; qty: number }[]; catches?: number };
   _vis: 'public' | 'link' | 'hidden'; _synced: number; _link: string;
@@ -54,7 +54,11 @@ export const ERA_JOBS = JOBS.slice(0, 18);
 export const RACES: Record<number, [string, string]> = { 1: ['Hume', 'Male'], 2: ['Hume', 'Female'], 3: ['Elvaan', 'Male'],
   4: ['Elvaan', 'Female'], 5: ['Tarutaru', 'Male'], 6: ['Tarutaru', 'Female'], 7: ['Mithra', 'Female'], 8: ['Galka', 'Male'] };
 export const NATIONS = ["San d'Oria", 'Bastok', 'Windurst'];
-export const MODES: Record<number, string> = { 1: 'Iron', 2: 'Steel', 3: 'Silver', 4: 'Randomized' };
+export const MODES: Record<number, string> = { 1: 'Iron', 2: 'Steel', 3: 'Silver', 4: 'Randomized', 6: 'Era' };
+/** (2026-12-19) Era+ is an Era character (mode 6) with plus, which the launcher sends since v0.5.2. */
+export function modeName(hc: { mode: number; plus?: boolean }): string {
+  return hc.mode === 6 && hc.plus ? 'Era+' : MODES[hc.mode] || '';
+}
 
 export const jobLine = (c: { mjob: number; mlvl: number; sjob: number; slvl: number }) =>
   `${JOBS[c.mjob - 1]}${c.mlvl}` + (c.sjob ? `/${JOBS[c.sjob - 1]}${c.slvl}` : '');

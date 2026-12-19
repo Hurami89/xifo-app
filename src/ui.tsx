@@ -26,6 +26,8 @@ export const ART = {
     steel: require('../assets/art/hc_steel.png'),
     silver: require('../assets/art/hc_silver.png'),
     random: require('../assets/art/hc_random.png'),
+    era: require('../assets/art/hc_era.png'),
+    eraPlus: require('../assets/art/hc_era_plus.png'),
   },
   hcCard: {
     iron: require('../assets/art/hc_card_iron.png'),
