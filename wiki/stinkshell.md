@@ -4,8 +4,10 @@ Stinkshell is one online chat room for every XI: Forever Offline player, whateve
 
 ## In the game
 1. Switch **stinkshell** on at OPTIONS > Addons. It needs the internet and the launcher open.
-2. **/stink** opens or closes the window.
-3. **/sl text** says something without opening it.
+2. At login you get a free green **Stinkshell** linkpearl. Wear it in Linkshell 1 (**/l**) or Linkshell 2 (**/l2**) to chat; your other linkshell stays private. Take it off to leave.
+3. **/stink** opens or closes the window.
+4. **/sl text** says something without opening it.
+5. Full bag or lost pearl? Free a slot and use **/stink pearl**.
 
 Your screen name is your character's name. The first player to use a name keeps it, and anyone else gets a number after it.
 

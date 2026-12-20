@@ -24,7 +24,7 @@ You pick the name; race, looks, nation and your starting job are rolled. More jo
 ## Era
 New in v0.5.0. Level cap 75 and every rate at 1x, in every world, in the 75 era's own world: no mounts, Home Point warps, full bags or modern stacks. No Trusts: your squad mates come as characters, and bot players fill the party. Parties only with other Era and Era+ characters and bot players. Since v0.5.1 the auction house is open, and Era and Era+ characters trade with each other and with nobody else; bazaars and the delivery box stay closed. Knock-outs are normal. Era has its own hourglass shield and the title Keeper of the Bygone Age.
 
-**Era+** (new in v0.5.1) is an Era character at 2x experience, page experience, gil, skills, crafting and fishing; drops, HQ chance and fame stay 1x. Everything else is Era's, with a shield of its own. In Create a Character pick Era, then Era+.
+**Era+** (new in v0.5.1) is an Era character at 2x experience, page experience, gil, skills, crafting and fishing; drops, HQ chance and fame stay 1x. It also has Home Point and Survival Guide teleports, which Era does not. Everything else is Era's, with a shield of its own. In Create a Character pick Era, then Era+.
 
 Since v0.5.1 a right-click on a hardcore card steps it down: Steel or Silver to Iron, Iron to a regular character.
 
