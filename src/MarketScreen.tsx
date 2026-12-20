@@ -6,8 +6,8 @@
 //            listings and sales, and what your orders did. Buying and selling go home like a catch or a craft: the
 //            launcher takes them in at PLAY with the game's own rules (fees, no NoAuction items, never what is worn, no
 //            auction house for Iron, Steel or Silver) and the result shows here and in Since you were away.
-import React, { useEffect, useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 import { Btn, C, F, Field, Icon, Seg, T, Win } from './ui';
 import { Card, ERA_JOBS, Market, MarketOrders, Pending, newId, sendReport, siteUrl } from './armory';
 import { itemName } from './crafting/engine';
@@ -95,20 +95,32 @@ export function gearLine(level: number, jobs: number): string {
   return `Lv.${level}${who ? ` ${who}` : ''}`;
 }
 
+// The launcher sends names such as "Ochiudos Kote" without the catalog apostrophe.
+const marketName = (name: string) => name.toLowerCase().replace(/['’]/g, '');
+
 /** What is for sale, with the usual price beside it, searched by name and (with a newer launcher) narrowed to the
  *  game's categories: gear by level, the rest by name. Exported for the tests. */
 export function ahRows(m: Market | null | undefined, text: string, cats: number[] | null = null): AhRow[] {
   if (!m) return [];
   const usual = new Map(m.sold.map(([i, s, p]) => [`${i}:${s}`, p]));
-  const q = text.trim().toLowerCase();
+  const q = marketName(text.trim());
+  const kote = /^o\.?\s*kote$/.test(q);
   const info = m.info || {};
   const want = cats && m.info ? new Set(cats) : null;
   return m.on
     .filter(([id]) => !want || want.has((info[String(id)] || [0])[0]))
     .map(([id, stack, price, count]) => ({ id, stack, price, count, usual: usual.get(`${id}:${stack}`) || 0, name: nameIn(m, id),
       level: (info[String(id)] || [0, 0, 0])[1] || 0, jobs: (info[String(id)] || [0, 0, 0])[2] || 0 }))
-    .filter((r) => !q || r.name.toLowerCase().includes(q))
+    .filter((r) => !q || marketName(r.name).includes(q) || (kote && r.id === 13952))
     .sort((a, b) => (want ? a.level - b.level : 0) || a.name.localeCompare(b.name) || a.stack - b.stack);
+}
+
+/** Keep at most 200 item rows mounted, but let the player browse the full filtered snapshot. */
+export function ahPage(matches: AhRow[], index: number) {
+  const size = 200;
+  const pages = Math.max(1, Math.ceil(matches.length / size));
+  const page = Math.max(0, Math.min(index, pages - 1));
+  return { page, pages, rows: matches.slice(page * size, (page + 1) * size) };
 }
 
 /** The last sales of one line, newest first: [price, when]. */
@@ -298,6 +310,8 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
   const [bag, setBag] = useState('All');
   const [view, setView] = useState<AhView>('browse');
   const [ahText, setAhText] = useState('');
+  const [pageIndex, setPageIndex] = useState(0);
+  const scroll = useRef<ScrollViewInstance>(null);
   const [group, setGroup] = useState(-1);      // (2026-12-11, Dragus) the game's auction house menu: -1 = everything
   const [cat, setCat] = useState(0);           // 0 = the whole group
   const [open, setOpen] = useState('');
@@ -309,7 +323,21 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
   const stacks = useMemo(() => (c ? stacksOf(c) : []), [c]);
   const bags = useMemo(() => ['All', ...Array.from(new Set(stacks.map((s) => s.bag)))], [stacks]);
   const shown = useMemo(() => filterStacks(stacks, text, bags.includes(bag) ? bag : 'All'), [stacks, text, bag, bags]);
-  const rows = useMemo(() => ahRows(market, ahText, menuCats(group, cat)).slice(0, 200), [market, ahText, group, cat]);
+  const matches = useMemo(() => ahRows(market, ahText, menuCats(group, cat)), [market, ahText, group, cat]);
+  const { page, pages, rows } = ahPage(matches, pageIndex);
+  useEffect(() => { setPageIndex(0); setOpen(''); }, [ahText, group, cat]);
+  const turnPage = (next: number) => {
+    setPageIndex(next);
+    setOpen('');
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  };
+  const pager = pages > 1 ? (
+    <View style={st.pager}>
+      <Btn small label="Previous" disabled={page === 0} onPress={() => turnPage(page - 1)} />
+      <T style={st.count}>Page {page + 1} of {pages}</T>
+      <Btn small label="Next" disabled={page + 1 === pages} onPress={() => turnPage(page + 1)} />
+    </View>
+  ) : null;
   const hardcore = !!c?.hardcore && [1, 2, 3].includes(c.hardcore.mode);
   const free = c ? gilFree(c, pending, market?.fees) : 0;
   const waiting = pending.filter((p) => c && p.char === c.name && p.market);
@@ -322,7 +350,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
     </Pressable>
   ) : null;
   return (
-    <ScrollView contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled">
+    <ScrollView ref={scroll} contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled">
       {cards && cards.length > 1 ? (
         <Seg items={cards.map((k, i) => ({ id: String(i), label: k.name }))} value={String(pick)}
           onChange={(v) => setPick(Number(v))} style={{ marginBottom: 10 }} />
@@ -415,6 +443,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
                     ) : null}
                   </>
                 ) : <T style={st.small}>Update the launcher to browse by category, as on the game's auction house.</T>}
+                {pager}
                 {rows.map((r) => {
                   const key = `${r.id}:${r.stack}`;
                   return (
@@ -433,6 +462,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
                     </View>
                   );
                 })}
+                {pager}
                 {!rows.length ? <T style={st.none}>{market.on.length ? 'Nothing matches.' : 'Nothing is for sale right now.'}</T> : null}
               </>
             ) : view === 'selling' ? (
@@ -478,6 +508,7 @@ const st = StyleSheet.create({
   wrap: { padding: 10, paddingBottom: 24 },
   warn: { color: C.onWall, textShadowColor: C.onWallShadow, textShadowRadius: 3, textAlign: 'center', marginTop: 20 },
   count: { fontSize: 12, color: C.dim },
+  pager: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingVertical: 8 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
   chip: { backgroundColor: C.chipBg, borderRadius: 14, borderWidth: 1, borderColor: C.chipEdge, paddingHorizontal: 12, minHeight: 32, justifyContent: 'center' },
   chipOn: { backgroundColor: C.chipOn, borderColor: C.chipOnEdge },
