@@ -1,26 +1,26 @@
-// The Ventures pixel stage: a camp's backdrop, the party on the left, the monster on the right, played back from the
-// venture's timeline (src/ventures/api.ts). Phases: on the road (walking in), fighting (attacks in turn, the monster
-// flinches, damage numbers, its HP running down to the next kill), resting (sitting, "Zz"), home (victory pose).
-// Plain React Native views and images on a 240 x 126 grid, like the fishing scene, so it runs the same everywhere.
-import React, { useEffect, useMemo, useState } from 'react';
+// Ventures plays the hub plan on the existing 240 × 126 stage. Fishing shares the portrait helpers below.
+import React, { useMemo, useState } from 'react';
 import { Image, LayoutChangeEvent, Platform, StyleSheet, Text, View } from 'react-native';
-import { FRAME, GROUND, MOB_H, MOB_W, MOBS, MOBT, MOBT_H, MOBT_W, PARTY, PARTY_H, PARTY_W, SCENES, SCENE_H, SCENE_W } from './art';
+import { FRAME, MOB_H, MOB_W, MOBS, MOBT, MOBT_H, MOBT_W, PARTY, PARTY_H, PARTY_W, SCENES, SCENE_H, SCENE_W } from './art';
 import { HAIR_TONES, MASK_ROW, MASK_ROWS, MATE_COLS, MATE_F, MATE_FROWS, MATE_MASK, MATE_POSE, MATE_SHEET, NECK, RACE_FIT, RACE_LOOK,
   SKIN_TONES } from './mate_art';
 import { GEN_COLS, GEN_CX, GEN_FH, GEN_FOOT, GEN_FROWS, GEN_FW, GEN_POSE, GEN_SHEET, GEN_TALL } from './gen_art';
-import type { Camp, Ev, PartyMember, VMate } from './api';
+import type { Camp, CampMob, Ev, PartyMember, VMate } from './api';
 import { F } from '../ui';
 import { LinearGradient } from 'expo-linear-gradient';
 import { timeOfDay, TimeOfDay, vanaNow } from '../fishing/vanatime';
 
+import { stateAt, type Phase } from './timeline';
+import { actionFor, beats, clamp, ENEMY, formation, isCast, isShot, isSupport, position, smooth, stride } from './motion';
+import { Air, attackColor, Chain, Charge, Fire, Halo, Shimmer, Strike } from './Effects';
+import { CampHud, Toast } from './CampHud';
+import { usePlayback } from './playback';
+export { stateAt, type Phase } from './timeline';
 export const STAGE_RATIO = SCENE_W / SCENE_H;
 // CSS image-rendering is inherited by React Native Web's nested image layers.
 export const pixelArt = Platform.OS === 'web' ? ({ imageRendering: 'pixelated' } as any) : {};
 const JOBS = ['WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP'];
 const CASTERS = new Set(['WHM', 'BLM', 'RDM', 'SMN', 'BRD', 'SCH', 'GEO']);
-// feet positions (grid x centre, y), front of the party first
-const SPOTS: [number, number][] = [[104, 108], [84, 118], [70, 100], [52, 113], [36, 103], [20, 119]];
-const MOB_AT: [number, number] = [182, 112];
 // (2026-11-25) the light of the Vana'diel hour outdoors; caves, towers and halls keep their own light
 const INDOOR = new Set(['korroloka', 'gusgen', 'oztroja', 'ssg', 'crawlers', 'garlaige', 'gustav', 'onzozo', 'kuftal', 'krt', 'boyahda',
   'ifrits', 'den', 'aydeewa']);
@@ -28,13 +28,12 @@ const TINT: Record<TimeOfDay, [string, string] | null> = {
   dawn: ['rgba(120,70,160,0.22)', 'rgba(255,150,90,0.18)'], day: null,
   dusk: ['rgba(110,40,120,0.28)', 'rgba(255,110,60,0.22)'], night: ['rgba(6,10,40,0.38)', 'rgba(10,20,64,0.26)'],
 };
-const CAMPFIRE: [number, number] = [64, 116];
 const MOB_SCALE = 1.35;
 const MOBT_SCALE = 1.1;
 
 /** Kaza's pixelled monster for this camp monster by name, else the drawn look. */
-function mobArt(mob: { name: string; look: string }) {
-  const own = MOBT[mob.name.replace(/[^A-Za-z0-9]/g, '_')];
+function mobArt(mob: CampMob, scene: string) {
+  const own = MOBT[scene === 'ssg' && mob.name === 'Robber Crab' ? 'Robber_Crab_SSG' : mob.name.replace(/[^A-Za-z0-9]/g, '_')];
   return own
     ? { src: own, fw: MOBT_W, fh: MOBT_H, scale: MOBT_SCALE }
     : { src: MOBS[mob.look] || MOBS.slime, fw: MOB_W, fh: MOB_H, scale: MOB_SCALE };
@@ -124,10 +123,10 @@ function GenMate({ m, frame, x, y, P }: { m: Extract<Member, { kind: 'mate' }>; 
   const [f, squash, back] = GEN_OF[frame] || GEN_OF[0];
   const sx = GEN_SCALE * look[2] * P;                     // screen pixels for one of the frame's pixels
   const sy = sx * squash;
-  const fw = Platform.OS === 'web' ? Math.round(GEN_FW * sx) : GEN_FW * sx;
-  const fh = Platform.OS === 'web' ? Math.round(GEN_FH * sy) : GEN_FH * sy;
+  const fw = Math.round(GEN_FW * sx);
+  const fh = Math.round(GEN_FH * sy);
   return (
-    <View style={{ position: 'absolute', left: Math.round((x - back) * P - GEN_CX * sx), top: Math.round(y * P - GEN_FOOT * sy),
+    <View style={{ position: 'absolute', left: Math.round((x - back) * P - GEN_CX * fw / GEN_FW), top: Math.round(y * P - GEN_FOOT * fh / GEN_FH),
       width: Math.ceil(fw), height: Math.ceil(fh), overflow: 'hidden' }}>
       <Image source={src} resizeMode="stretch" style={{ ...pixelArt, position: 'absolute', left: -(f % GEN_COLS) * fw, top: -Math.floor(f / GEN_COLS) * fh,
         width: fw * GEN_COLS, height: fh * GEN_FROWS }} />
@@ -194,7 +193,6 @@ export function MateFigure({ race, face, job, frame, x, y, P }: { race: number; 
     x={x} y={y} P={P} />;
 }
 
-export type Phase = 'road' | 'fight' | 'rest' | 'home';
 export type Member = { kind: 'mate'; race: number; job: string; face: number; weapon: number } | { kind: 'party'; idx: number; job: string };
 
 export function membersOf(mates: VMate[], party: PartyMember[]): Member[] {
@@ -215,224 +213,204 @@ export function membersOf(mates: VMate[], party: PartyMember[]): Member[] {
   return out.slice(0, 6);
 }
 
-/** Where a venture stands at `sec` seconds in: the phase, the camp, the monster being fought and its HP. */
-export function stateAt(events: Ev[], sec: number, over: boolean) {
-  let camp = events.find((e) => e.k === 'arrive')?.camp || '';
-  let arrive = events.find((e) => e.k === 'arrive')?.t ?? 0;
-  let last: Ev | null = null;
-  let next: Ev | null = null;
-  let rest: Ev | null = null;
-  for (const e of events) {
-    if ((e.k === 'arrive' || e.k === 'move') && e.t <= sec && e.camp) camp = e.camp;
-    if (e.k === 'rest' && e.t <= sec && sec < e.t + (e.d || 0)) rest = e;
-    if (e.k === 'kill') {
-      if (e.t <= sec) last = e;
-      else if (!next) next = e;
-    }
-  }
-  const phase: Phase = over ? 'home' : sec < arrive ? 'road' : rest ? 'rest' : 'fight';
-  const from = last ? last.t : arrive;
-  const to = next ? next.t : from + 120;
-  const hp = next ? Math.max(0.03, 1 - (sec - from) / Math.max(1, to - from)) : 1;
-  return { phase, camp, fighting: next || last, last, hp, roadT: arrive ? Math.min(1, sec / arrive) : 1 };
-}
-
-function Sheet({ src, fw, fh, frames, frame, x, y, P, scale = 1, o = 1, flash = false, row = 0, rows = 1, tint }: {
-  src: any; fw: number; fh: number; frames: number; frame: number; x: number; y: number; P: number; scale?: number; o?: number; flash?: boolean;
-  row?: number; rows?: number; tint?: string;
+function Sheet({ src, fw, fh, frames, frame, x, y, P, scale = 1, o = 1 }: {
+  src: any; fw: number; fh: number; frames: number; frame: number; x: number; y: number; P: number; scale?: number; o?: number;
 }) {
-  const w = fw * scale * P;
-  const h = fh * scale * P;
+  const w = Math.round(fw * scale * P);
+  const h = Math.round(fh * scale * P);
   return (
     <View style={{ position: 'absolute', left: Math.round((x - (fw * scale) / 2) * P), top: Math.round((y - fh * scale) * P), width: w, height: h,
       overflow: 'hidden', opacity: o }}>
-      <Image source={src} style={{ ...pixelArt, position: 'absolute', left: -frame * w, top: -row * h, width: w * frames, height: h * rows,
-        ...(tint ? { tintColor: tint } : null) }} />
-      {flash ? <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,255,255,0.25)' }]} /> : null}
+      <Image source={src} resizeMode="stretch" style={{ ...pixelArt, position: 'absolute', left: -frame * w, top: 0, width: w * frames, height: h }} />
     </View>
   );
 }
 
-export default function Stage({ camps, events, sec, over, mates, party, still, label, active = true }: {
+type ActorProps = { member: Member; x: number; y: number; P: number; frame: number; pose: number };
+const Actor = React.memo(function Actor({ member, x, y, P, frame, pose }: ActorProps) {
+  return member.kind === 'mate'
+    ? <Mate m={member} frame={pose} x={x} y={y} P={P} />
+    : <Sheet src={PARTY[member.idx] || PARTY[0]} fw={PARTY_W} fh={PARTY_H} frames={10}
+        frame={frame} x={x} y={y} P={P} />;
+});
+
+const flying = new Set(['bee', 'bird', 'fly', 'pugil', 'bat', 'bomb', 'puk', 'ghost', 'weapon', 'eye', 'manta']);
+function targetOf(event: Ev | null, camps: Record<string, Camp>, camp?: Camp) {
+  return event ? (event.c ? camps[event.c] : camp)?.mobs[event.m ?? 0] : undefined;
+}
+
+type StageProps = {
   camps: Record<string, Camp>; events: Ev[]; sec: number; over: boolean; mates: VMate[]; party: PartyMember[];
-  still?: Phase; label?: string; active?: boolean;
-}) {
+  still?: Phase; label?: string; active?: boolean; preview?: boolean; snapshot?: ReturnType<typeof stateAt>;
+};
+
+export default function Stage({ camps, events, sec, over, mates, party, still, label, active = true, preview, snapshot }: StageProps) {
   const [box, setBox] = useState(0);
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    if (still || !active) return;
-    const t = setInterval(() => setTick((n) => n + 1), 120);
-    return () => clearInterval(t);
-  }, [still, active]);
   const P = box / SCENE_W;
-  const plateSize = Math.max(12, 7 * P);
-  const st = useMemo(() => stateAt(events, sec, over), [events, sec, over]);
-  const phase: Phase = still || st.phase;
+  const st = useMemo(() => snapshot ?? stateAt(events, sec, over), [snapshot, events, sec, over]);
+  const phase = still || st.phase;
+  const { time, running, reduced } = usePlayback(!!box && active && !still);
+  const team = useMemo(() => formation(membersOf(mates, st.joined ? party : [])), [mates, party, st.joined]);
   const camp = camps[st.camp] || Object.values(camps)[0];
-  const scene = (camp && SCENES[camp.scene]) || SCENES.ronfaure;
-  const fe = st.fighting && st.fighting.c ? camps[st.fighting.c] : camp;
-  const mob = fe && st.fighting && st.fighting.m != null ? fe.mobs[st.fighting.m] : camp?.mobs[0];
-  const members = membersOf(mates, party);
-  const c = tick % 18;
-  // (2026-11-26) a mate with a sheet of its own makes its other move on every fourth turn: a fighter its job's
-  // ability (a battle cry, an aura, a roll of the dice: nothing lands on the monster then), a mage a blow with its
-  // weapon in place of a spell
-  const other = (m: Member, i: number) => m.kind === 'mate' && !!GEN_SHEET[m.job] && (Math.floor((tick - i * 3) / 18) + i) % 4 === 3;
-  const special = (m: Member, i: number) => other(m, i) && !CASTERS.has(m.job);
-  const hitNow = phase === 'fight' && members.some((m, i) => c === (i * 3 + 1) % 18 && !special(m, i));
-  const hitAfter = phase === 'fight' && members.some((m, i) => c === (i * 3 + 2) % 18 && !special(m, i));     // the frame after a hit
-  const onLayout = (e: LayoutChangeEvent) => setBox(e.nativeEvent.layout.width);
-  const tod = (camp && INDOOR.has(camp.scene)) ? 'day' : timeOfDay(vanaNow().hour);
+  const sceneId = camp?.scene || 'ronfaure';
+  const scene = SCENES[sceneId] || SCENES.ronfaure;
+  const indoors = INDOOR.has(sceneId);
+  const now = Math.floor(Date.now() / 1000) * 1000;
+  const tod = indoors ? 'day' : timeOfDay(vanaNow(now).hour);
   const tint = TINT[tod];
-  // a kill a moment ago: the fallen monster fades out (and the next one fades in) with the exp it gave
-  const since = st.last ? sec - st.last.t : 99;
-  const fallen = phase === 'fight' && st.last && since >= 0 && since < 2.5 && st.last !== st.fighting
-    ? ((st.last.c ? camps[st.last.c] : camp)?.mobs[st.last.m ?? 0] || null) : null;
-  const shake = hitNow ? ((tick * 7) % 3) - 1 : 0;
-  const dmg = 20 + ((tick * 37) % 140);
-  const crit = dmg > 140;
+  // Each parent update supplies a fresh server timestamp. Interpolate only the short visual tail
+  // of a recorded event, never future rewards or the membership list.
+  const sync = useMemo(() => ({ sec, ms: Date.now() }), [sec, events]);
+  const age = st.last ? sync.sec - st.last.t + (running ? clamp((Date.now() - sync.ms) / 1000) : 0) : Infinity;
+  const ending = phase !== 'home' && phase !== 'road' && age >= 0 && age < 1.85;
+  const recent = phase !== 'home' && phase !== 'road' && age >= 0 && age < 4.8 ? st.last : null;
+  const mob = phase === 'fight' ? targetOf(st.fighting, camps, camp) : undefined;
+  const fallen = ending ? targetOf(st.last, camps, camp) : undefined;
+  const fight = !!mob && !ending;
+  const seconds = still ? (sec % 2 > 1 ? 0.11 : 0) : reduced ? 0 : time;
+  const { at, counter } = beats(team.length, seconds);
+  const striking = fight && (!reduced || !!still);
+  const teamPhase = phase === 'fight' && !mob && !ending ? 'rest' : phase;
+  const front = position(0, team.length, teamPhase, st.roadT);
+  const actors = team.map(({ m, i }, slot) => {
+    const place = position(slot, team.length, teamPhase, st.roadT);
+    const { dt: beat, turn } = at(slot);
+    const dt = striking ? beat : Infinity;
+    const action = actionFor(m, turn, team.length === 1);
+    const cast = isCast(action);
+    const shot = isShot(action);
+    const color = attackColor(action, m.job, turn);
+    const point = stride(action, dt, place);
+    const step = Math.floor(seconds * 8) + i * 3;
+    let frame: number = Math.floor(step / 3) % 2 ? FRAME.idle1 : FRAME.idle0;
+    let pose: number | undefined;
+    if (teamPhase === 'road') {
+      frame = step % 4 < 2 ? FRAME.walk0 : FRAME.walk1;
+    } else if (teamPhase === 'rest') {
+      frame = FRAME.sit;
+    } else if (teamPhase === 'home') {
+      frame = ((step + i) % 21) < 13 ? FRAME.win : FRAME.idle0;
+    } else if (slot === 0 && striking && counter >= 0 && counter < 0.39) {
+      const dodge = m.job === 'NIN';
+      point.x -= Math.sin(Math.PI * counter / 0.39) * (dodge ? 3 : 4);
+      frame = FRAME.hurt;
+      pose = dodge ? MATE_POSE.evade[0] : MATE_POSE.hurt[0];
+    } else if (cast && dt >= -0.96 && dt < 0.21) {
+      frame = FRAME.cast;
+      pose = MATE_POSE.cast[dt < -0.43 ? 0 : 1];
+    } else if (!cast && dt >= -0.55 && dt < 0.48) {
+      const attack = shot ? MATE_POSE.shoot : action === 'jump' || action === 'pierce' || action === 'double'
+        ? MATE_POSE.thrust : MATE_POSE.swing;
+      const release = shot ? (action === 'shot' ? -0.21 : -0.36) : -0.07;
+      frame = dt < release ? FRAME.atk0 : FRAME.atk1;
+      const walking = !shot && (dt < -0.27 || dt > 0.32) && slot > 0 && action !== 'jump';
+      if (walking) frame = step % 4 < 2 ? FRAME.walk0 : FRAME.walk1;
+      else pose = attack[dt < release ? 0 : dt < 0.11 || (action === 'double' && dt < 0.26) ? 1 : 2];
+    }
+    const raising = action === 'jump' && dt > -0.6 && dt < 0.1;
+    const advancing = !cast && !shot && dt > -0.56 && dt < 0.66;
+    return { m, i, slot, frame, pose: pose ?? mateFrame(frame, m.job, step), ...point, action, color, dt,
+      ground: raising ? place.y : point.y, depth: advancing ? 130 : point.y };
+  });
+  const hit = actors.some(({ dt, action }) => !isSupport(action) && (dt >= 0 && dt < 0.15 || action === 'double' && dt >= 0.2 && dt < 0.33));
+  const rush = striking ? smooth((counter + 0.4) / 0.38) * (1 - smooth((counter - 0.06) / 0.42)) : 0;
+  const fly = mob && flying.has(mob.look) ? 6 + Math.sin(seconds * 3.1) * 2 : 0;
+  const enemy = { x: ENEMY.x - 26 * rush + (hit ? 2 : 0), y: ENEMY.y - fly - 3 * Math.sin(rush * Math.PI) };
+  const center = { x: ENEMY.x - 10, y: enemy.y - 3 };
+  const levels = recent?.up || [];
+  const gain = levels[0];
+  const raised = gain ? actors.find(a => a.i === gain[0]) : undefined;
+  const event = recent && (recent.sc && age < 2 ? 'Skillchain · ' + recent.sc
+    : levels.length > 1 ? levels.length + ' squad mates leveled up!'
+    : gain ? (mates[gain[0]]?.name || 'Level up') + '  Lv.' + gain[1] + ' ↑'
+    : recent.close && age < 2 ? 'Close call!' : recent.link && age < 2 ? 'Link defeated!' : '');
+  const changing = st.latest?.k === 'party' || st.latest?.k === 'move' || st.latest?.k === 'arrive';
+  const notice = event || (changing && st.latest && sec - st.latest.t < 3 && !preview && phase !== 'home'
+    ? st.latest.k === 'party' ? 'Joined a party' : camp?.title : '');
+  const showLead = actors.find(a => a.dt > -0.53 && a.dt < 0.4);
+  const activeName = showLead && (mates[showLead.i]?.name || party[showLead.i - mates.length]?.name);
+  const showFire = teamPhase === 'rest';
+  const onLayout = (e: LayoutChangeEvent) => setBox(e.nativeEvent.layout.width);
 
   return (
-    <View style={[st_.wrap, pixelArt]} onLayout={onLayout}>
-      {P > 0 && (
-        <View style={[st_.full, { transform: [{ translateX: Math.round(shake * P) }, { translateY: hitNow ? Math.round(P) : 0 }] }]}>
-          <Image source={scene.bg} style={st_.full} />
-          {phase === 'fight' && mob ? (
-            <>
-              <View style={[st_.shadow, { left: (MOB_AT[0] - 16) * P, top: (MOB_AT[1] - 3) * P, width: 32 * P, height: 6 * P, borderRadius: 16 * P }]} />
-              {fallen ? (
-                <Sheet {...mobArt(fallen)} frames={4} P={P} frame={3} x={MOB_AT[0] + 4 + since * 3} y={MOB_AT[1]} o={Math.max(0, 1 - since / 1.2)} />
-              ) : null}
-              <Sheet {...mobArt(mob)} frames={4} P={P} o={fallen ? Math.min(1, Math.max(0, (since - 0.8) / 1.2)) : 1}
-                frame={hitNow ? 3 : c % 9 === 4 ? 2 : tick % 4 < 2 ? 0 : 1} x={MOB_AT[0] + (hitNow ? 2 : 0)} y={MOB_AT[1]} />
-              {hitNow ? [0, 1, 2, 3, 4, 5].map((k) => {                       // sparks where the blow lands
-                const a = (k / 6) * Math.PI * 2 + tick;
-                return <View key={'s' + k} style={[st_.px, { left: (MOB_AT[0] - 8 + Math.cos(a) * 12) * P, top: (MOB_AT[1] - 24 + Math.sin(a) * 9) * P,
-                  width: 3 * P, height: 3 * P, backgroundColor: k % 2 ? '#FFE680' : '#FFFFFF', borderColor: '#5A3000', borderWidth: P * 0.5 }]} />;
-              }) : null}
-              {hitNow || hitAfter ? (
-                <Text style={[st_.dmg, { left: (MOB_AT[0] - 8) * P, top: (MOB_AT[1] - 44 - (hitAfter ? 6 : 0)) * P, fontSize: (crit ? 11 : 9) * P,
-                  color: crit ? '#FFE060' : '#FFFFFF', opacity: hitAfter ? 0.55 : 1 }]}>
-                  {String(dmg)}
-                </Text>
-              ) : null}
-              {fallen ? (
-                <Text style={[st_.dmg, { left: (MOB_AT[0] - 18) * P, top: (MOB_AT[1] - 50 - since * 8) * P, fontSize: 8 * P, color: '#9EF0FF',
-                  opacity: Math.max(0, 1 - since / 2.5) }]}>
-                  {st.last?.x ? `+${st.last.x} EXP` : 'Defeated!'}
-                </Text>
-              ) : null}
-            </>
-          ) : null}
-          {members
-            .map((m, i) => ({ m, i, spot: SPOTS[i] }))
-            .sort((a, b) => a.spot[1] - b.spot[1])
-            .map(({ m, i, spot }) => {
-              let frame: number = tick % 6 < 3 ? FRAME.idle0 : FRAME.idle1;
-              let mf: number | null = null;                  // a squad mate's own frame (22 of them), when it differs
-              let x = spot[0];
-              if (phase === 'road') {
-                frame = (tick + i) % 4 < 2 ? FRAME.walk0 : FRAME.walk1;
-                x = spot[0] - 70 * (1 - st.roadT) + ((tick % 2) ? 0.5 : 0);
-              } else if (phase === 'rest') {
-                frame = FRAME.sit;
-              } else if (phase === 'home') {
-                frame = tick % 8 < 5 ? FRAME.win : FRAME.idle0;
-              } else {
-                const k = (c - i * 3 + 18) % 18;
-                const own = special(m, i);                             // a fighter's ability this turn, not its attack
-                const casts = CASTERS.has(m.job) && !other(m, i);      // a mage's spell (on its other turn: its weapon)
-                if (k === 0) frame = casts ? FRAME.cast : FRAME.atk0;
-                else if (k === 1) frame = casts ? FRAME.cast : FRAME.atk1;
-                if (k === 1 && !own && !casts && !SHOOT.has(m.job)) x += 6;
-                if (m.kind === 'mate') {
-                  // the whole move: wind-up, strike, follow-through (a cast or an ability: raise, then release)
-                  const atk = casts || own ? MATE_POSE.cast : THRUST.has(m.job) ? MATE_POSE.thrust
-                    : SHOOT.has(m.job) ? MATE_POSE.shoot : MATE_POSE.swing;
-                  if (k <= 2) mf = atk[Math.min(atk.length - 1, k)];
-                  else if (i === 0 && c % 9 === 4) mf = (Math.floor(c / 9) + i) % 2 ? MATE_POSE.evade[0] : MATE_POSE.hurt[0];
-                }
-              }
-              const casting = frame === FRAME.cast;
-              const fx: React.ReactNode[] = [
-                <View key={'sh' + i} style={[st_.shadow, { left: (x - 9) * P, top: (spot[1] - 2) * P, width: 18 * P, height: 4 * P, borderRadius: 9 * P }]} />,
-              ];
-              if (casting) {                                           // a glow at the caster's feet, motes rising
-                fx.push(<View key={'g' + i} style={[st_.glow, { left: (x - 12) * P, top: (spot[1] - 4) * P, width: 24 * P, height: 7 * P, borderRadius: 12 * P }]} />);
-                [0, 1, 2].forEach((k) => fx.push(<View key={'m' + i + k} style={[st_.px, { left: (x - 6 + k * 6) * P,
-                  top: (spot[1] - 10 - ((tick * 3 + k * 5) % 22)) * P, width: P * 1.5, height: P * 1.5, backgroundColor: k === 1 ? '#C8F4FF' : '#FFFFFF' }]} />));
-              }
-              if (phase === 'road') {                                  // dust behind the feet
-                [0, 1].forEach((k) => fx.push(<View key={'d' + i + k} style={[st_.px, { left: (x - 8 - k * 4 - ((tick + i) % 3)) * P,
-                  top: (spot[1] - 2 - k) * P, width: (2 + k) * P, height: (2 + k) * P, backgroundColor: 'rgba(214,196,160,0.55)' }]} />));
-              }
-              const body = m.kind === 'mate' ? <Mate key={i} m={m} frame={mf ?? mateFrame(frame, m.job, tick + i)} x={x} y={spot[1]} P={P} />
-                : <Sheet key={i} src={PARTY[m.idx] || PARTY[0]} fw={PARTY_W} fh={PARTY_H} frames={10} frame={frame} x={x} y={spot[1]} P={P} />;
-              return <React.Fragment key={'f' + i}>{fx}{body}</React.Fragment>;
-            })}
-          <Image source={scene.fg} style={st_.full} />
-          {phase === 'rest' ? (                                         // the campfire
-            <>
-              <View style={[st_.glow, { left: (CAMPFIRE[0] - 22) * P, top: (CAMPFIRE[1] - 10) * P, width: 44 * P, height: 16 * P, borderRadius: 22 * P,
-                backgroundColor: 'rgba(255,150,60,0.22)' }]} />
-              <View style={[st_.px, { left: (CAMPFIRE[0] - 6) * P, top: (CAMPFIRE[1] - 2) * P, width: 12 * P, height: 2 * P, backgroundColor: '#6A3A1C' }]} />
-              {[[-3, '#FF7020', 7], [0, '#FFB030', 9 + (tick % 3)], [3, '#FF7020', 6 + ((tick + 1) % 2)], [0, '#FFF0A0', 4 + (tick % 2)]].map(([dx, col, hgt], k) => (
-                <View key={'fl' + k} style={[st_.px, { left: (CAMPFIRE[0] - 1.5 + (dx as number)) * P, top: (CAMPFIRE[1] - 2 - (hgt as number)) * P,
-                  width: 3 * P, height: (hgt as number) * P, backgroundColor: col as string }]} />
-              ))}
-              <View style={[st_.px, { left: (CAMPFIRE[0] - 1 + ((tick % 4) - 2)) * P, top: (CAMPFIRE[1] - 16 - (tick % 8)) * P, width: P, height: P, backgroundColor: '#FFD080' }]} />
-            </>
-          ) : null}
-          {phase === 'home' ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {        // the homecoming: sparkles over the party
-            const x = 20 + ((k * 53 + tick * 3) % 120);
-            const y = 30 + ((k * 29 + tick * 5) % 60);
-            return (tick + k) % 3 ? <View key={'h' + k} style={[st_.px, { left: x * P, top: y * P, width: 2 * P, height: 2 * P,
-              backgroundColor: k % 2 ? '#FFE680' : '#FFFFFF' }]} /> : null;
-          }) : null}
-          {tint ? <LinearGradient pointerEvents="none" colors={tint} style={st_.full} /> : null}
-          {phase === 'rest' ? (
-            <Text style={[st_.zz, { left: 72 * P, top: (70 - (tick % 6)) * P, fontSize: 9 * P }]}>{tick % 12 < 6 ? 'Z z' : 'z Z'}</Text>
-          ) : null}
-          {!still && phase === 'fight' && mob ? (
-            <View style={[st_.plate, st_.hud, { right: 5 * P, top: 5 * P, padding: Math.max(4, 2 * P) }]}>
-              <Text style={[st_.hudText, { fontSize: plateSize }]} numberOfLines={1}>
-                {mob.name}{st.fighting?.lv ? `  Lv.${st.fighting.lv}` : ''}
-              </Text>
-              <View style={[st_.hpBack, { height: 2.5 * P, marginTop: 1.5 * P }]}>
-                <View style={[st_.hp, { width: `${Math.round(st.hp * 100)}%`, backgroundColor: st.hp < 0.25 ? '#E05040' : st.hp < 0.5 ? '#E0B040' : '#58C050' }]} />
-              </View>
-            </View>
-          ) : null}
-          {label ? (
-            <View style={[st_.plate, { maxWidth: phase === 'fight' && mob ? '43%' : '90%', left: 5 * P, top: 5 * P, padding: Math.max(4, 2 * P) }]}>
-              <Text style={[st_.hudText, { fontSize: plateSize }]} numberOfLines={2}>{label}</Text>
-            </View>
-          ) : null}
-        </View>
-      )}
-      <View pointerEvents="none" style={st_.rim}>
-        <View style={[st_.corner, { top: 0, left: 0, borderTopWidth: 2, borderLeftWidth: 2 }]} />
-        <View style={[st_.corner, { top: 0, right: 0, borderTopWidth: 2, borderRightWidth: 2 }]} />
-        <View style={[st_.corner, { bottom: 0, left: 0, borderBottomWidth: 2, borderLeftWidth: 2 }]} />
-        <View style={[st_.corner, { bottom: 0, right: 0, borderBottomWidth: 2, borderRightWidth: 2 }]} />
-      </View>
+    <View style={[styles.wrap, pixelArt]} onLayout={onLayout} accessible
+      accessibilityLabel={[label, mob?.name, event].filter(Boolean).join(', ') || 'Venture camp'}>
+      {P > 0 && <>
+        <Image source={scene.bg} resizeMode="stretch" fadeDuration={0} style={[StyleSheet.absoluteFill, pixelArt, styles.land]} />
+        {tint ? <LinearGradient pointerEvents="none" colors={tint} style={StyleSheet.absoluteFill} /> : null}
+        <LinearGradient colors={['rgba(2,9,34,0.19)', 'transparent', 'transparent', 'rgba(5,10,35,0.14)']}
+          locations={[0, 0.32, 0.72, 1]} style={StyleSheet.absoluteFill} />
+        <Air scene={sceneId} time={seconds} P={P} inside={indoors} night={tod === 'night'} />
+        {fallen ? <>
+          <Sheet {...mobArt(fallen, sceneId)} P={P} frames={4} frame={age < 0.25 ? 3 : 0}
+            x={ENEMY.x + 4 * smooth(age)} y={ENEMY.y + 7 * smooth(age)} o={1 - smooth(age / 1.05)} />
+          {recent?.link && <Sheet {...mobArt(fallen, sceneId)} P={P} frames={4} frame={3}
+            x={218} y={99} o={0.75 * (1 - smooth(age / 1.05))} />}
+        </> : null}
+        {mob && !ending ? <>
+          <Halo {...enemy} P={P} y={ENEMY.y} w={34} h={6} color="#120c22" solid opacity={0.31} />
+          <Halo {...enemy} P={P} y={ENEMY.y} w={42} h={9} color="#ffe3ae" opacity={0.74} />
+          <Sheet {...mobArt(mob, sceneId)} frames={4} P={P} o={smooth((age - 1.85) / 0.38)}
+            frame={hit ? 3 : rush > 0.52 ? 2 : Math.floor(seconds * 2.6) % 2} {...enemy} />
+          {!still && <View style={[styles.marker, { left: (enemy.x - 4) * P, top: (enemy.y - 52 + Math.sin(seconds * 4)) * P,
+            borderLeftWidth: 4 * P, borderRightWidth: 4 * P, borderTopWidth: 5 * P }]} />}
+        </> : null}
+        {actors.sort((a, b) => a.depth - b.depth).map(a => {
+          const { m, i, slot, frame, pose, x, y, ground, action, color, dt } = a;
+          const flipped = showFire && slot % 2 === 1;
+          const width = m.kind === 'mate' && m.race >= 5 && m.race <= 6 ? 14 : 19;
+          return <React.Fragment key={i}>
+            <Halo P={P} x={x} y={ground} w={width} h={3.9} color="#110c1e" solid opacity={0.29} />
+            {isCast(action) && dt >= -0.95 && dt <= -0.22 ?
+              <Charge P={P} color={color} x={x} y={y} t={clamp((dt + 0.95) / 0.73)} /> : null}
+            {phase === 'road' ? <Halo P={P} x={x - 8 - (seconds * 12 + i) % 6} y={y - 2}
+              w={4} h={2} color="#ffe9be" solid opacity={0.36} /> : null}
+            {flipped ? <View style={styles.facingLeft}>
+              <Actor member={m} x={SCENE_W - x} y={y} P={P} frame={frame} pose={pose} />
+            </View> : <Actor member={m} x={x} y={y} P={P} frame={frame} pose={pose} />}
+          </React.Fragment>;
+        })}
+        {showFire && <Fire P={P} time={seconds} />}
+        {actors.map(({ i, dt, action, color, x, y }) => dt >= -0.5 && dt < 0.8
+          ? <Strike key={i} P={P} x={x} y={y} dt={dt} color={color} action={action}
+              target={isSupport(action) ? front : center} /> : null)}
+        {striking && counter >= 0 && counter < 0.42 ?
+          <Halo P={P} x={front.x + 10} y={front.y - 15} w={6 + 13 * counter} h={18 + 24 * counter}
+            color="#ecfaff" opacity={1 - counter / 0.42} /> : null}
+        {recent && recent.sc && age < 1.5 && (!reduced || still) ?
+          <Chain P={P} x={ENEMY.x} y={ENEMY.y - 24} name={recent.sc} age={age} /> : null}
+        {recent?.close && age < 1 && !reduced ?
+          <Strike P={P} {...front} dt={age * 0.8} action="heal" color="#9effc9" target={front} /> : null}
+        {phase === 'home' || raised ? Array.from({ length: 8 }, (_, i) => {
+          const f = ((raised ? age : seconds) * 0.42 + i / 8) % 1;
+          const recipient = raised && levels.length > 1 ? actors.find(a => a.i === levels[i % levels.length][0]) : raised;
+          const x = recipient ? recipient.x + (i * 13 % 32) - 16 : 20 + i * 28;
+          return <Shimmer P={P} key={i} x={x} y={(recipient ? recipient.y : 93) - f * 42}
+            size={6 + i % 3 * 2} color="#ffe38a" alpha={Math.sin(f * Math.PI)} />;
+        }) : null}
+        {!still && activeName && showLead && !recent && showLead.y > 85 ?
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[styles.float, {
+            left: (Math.max(24, showLead.x) - 23) * P, width: 46 * P, fontSize: Math.max(10, P * 6.6),
+            top: (showLead.y - 46) * P, color: '#c5fbff' }]}>{activeName}</Text> : null}
+        {!still && recent?.x && age < 2.8 ? <Text style={[styles.float, { right: 6 * P, top: (64 - age * 3) * P,
+          width: 88 * P, fontSize: Math.max(13, 9 * P), color: '#ffefac', opacity: 1 - smooth((age - 2.2) / 0.6) }]}
+          maxFontSizeMultiplier={1.1}>+{recent.x} EXP</Text> : null}
+        {!still && <CampHud P={P} now={now} label={label}
+          enemy={ending ? undefined : mob?.name} level={st.fighting?.lv} hp={st.hp} preview={preview} />}
+        {!still && !!notice && <Toast text={notice} P={P} color={recent?.sc ? '#c3f5ff' : '#ffe8a4'} />}
+      </>}
+      <View pointerEvents="none" style={styles.rim} />
     </View>
   );
 }
 
-const st_ = StyleSheet.create({
+const styles = StyleSheet.create({
   wrap: { width: '100%', aspectRatio: STAGE_RATIO, overflow: 'hidden', backgroundColor: '#101828' },
-  full: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' },
-  dmg: { position: 'absolute', color: '#FFFFFF', fontFamily: F.bold, textShadowColor: '#000', textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 },
-  zz: { position: 'absolute', color: '#FFFFFF', fontFamily: F.bold, textShadowColor: '#203060', textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 0 },
-  rim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 1, borderColor: '#A8B4CF' },
-  corner: { position: 'absolute', width: 9, height: 9, borderColor: '#E6C477' },
-  plate: { position: 'absolute', backgroundColor: 'rgba(9,19,49,0.92)', borderWidth: 1, borderColor: '#A8B4CF', borderRadius: 4 },
-  hud: { minWidth: '34%', maxWidth: '50%' },
-  hudText: { color: '#F4E6B8', fontFamily: F.bold },
-  hpBack: { backgroundColor: '#202838', borderRadius: 1, overflow: 'hidden' },
-  hp: { height: '100%' },
-  px: { position: 'absolute' },
-  shadow: { position: 'absolute', backgroundColor: 'rgba(0,0,0,0.25)' },
-  glow: { position: 'absolute', backgroundColor: 'rgba(170,230,255,0.35)' },
+  land: { width: '100%', height: '100%' },
+  facingLeft: { ...StyleSheet.absoluteFill, transform: [{ scaleX: -1 }] },
+  rim: { ...StyleSheet.absoluteFill, borderColor: '#aec3e8', borderWidth: 1 },
+  marker: { position: 'absolute', width: 0, height: 0, borderLeftColor: 'transparent', borderRightColor: 'transparent',
+    borderTopColor: '#ffe76c' },
+  float: { position: 'absolute', textAlign: 'center', fontFamily: F.bold, textShadowColor: '#08142b',
+    textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 2.5 },
 });
