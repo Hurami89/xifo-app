@@ -13,6 +13,7 @@ import { TH } from './theme';
 import { sfx, useMusic } from './sfx';
 import { Camp, cachedCamps, cachedState, fetchState, markSeen, newVentureId, recall, RosterChar, RosterMate, setJob, start, State, Venture } from './ventures/api';
 import Stage, { MatePortrait, pixelArt, stateAt } from './ventures/Stage';
+import { useVentureFocus } from './ventures/playback';
 import { SCENES } from './ventures/art';
 
 const JOBS = ['WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP'];
@@ -31,7 +32,8 @@ const confirm = (title: string, text: string, yes: () => void) => {
 };
 
 export default function VenturesScreen({ active = true }: { active?: boolean }) {
-  useMusic('ventures', active);   // (2026-11-25) the Ventures music while this tab shows
+  const focused = useVentureFocus(active);
+  useMusic('ventures', focused);   // (2026-11-25) the Ventures music while this tab shows
   const [state, setState] = useState<State | null>(null);
   const [camps, setCamps] = useState<Record<string, Camp>>({});
   const [unpaired, setUnpaired] = useState(false);
@@ -47,6 +49,7 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
   const [allPast, setAllPast] = useState(false);
   const [jobsOf, setJobsOf] = useState<RosterMate | null>(null);   // (2026-11-28) the mate whose jobs are being changed
   const [, setNow] = useState(0);
+  const visible = focused && !report && !jobsOf;
   const offset = useRef(0);                       // hub clock minus this device's clock
 
   const now = () => Date.now() / 1000 + offset.current;
@@ -74,14 +77,29 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
       load();
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const t = setInterval(() => setNow((x) => x + 1), 1000); return () => clearInterval(t); }, []);
-  useEffect(() => { const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
+  // The hub continues to advance Ventures while the player is on a different screen.
+  const wasFocused = useRef(focused);
+  useEffect(() => {
+    if (focused && !wasFocused.current) void load();
+    wasFocused.current = focused;
+  }, [focused, load]);
+  useEffect(() => {
+    if (!focused) return;
+    const t = setInterval(load, 30000);
+    return () => clearInterval(t);
+  }, [focused, load]);
 
   const roster = state?.roster || [];
   const char: RosterChar | undefined = roster.find((r) => r.name === who) || roster[0];
   const mine = (state?.ventures || []).filter((v) => char && v.char === char.name);
   const t = now();
   const out = mine.filter((v) => t < v.end);
+  const ticking = visible && out.length > 0;
+  useEffect(() => {
+    if (!ticking) return;
+    const timer = setInterval(() => setNow(x => x + 1), 1000);
+    return () => clearInterval(timer);
+  }, [ticking]);
   const back = mine.filter((v) => t >= v.end).sort((a, b) => b.end - a.end);
   const fresh = back.filter((v) => !v.seen);
   const away = new Set(out.flatMap((v) => v.slots));
@@ -118,7 +136,7 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
   };
 
   if (unpaired) return <ScrollView contentContainerStyle={st.wrap}><PairBox onPaired={load} /></ScrollView>;
-  if (report) return <Report v={report} camps={camps} close={() => setReport(null)} />;
+  if (report) return <Report v={report} camps={camps} active={focused} close={() => setReport(null)} />;
   if (jobsOf && char) return <Jobs char={char} m={jobsOf} close={(changed) => { setJobsOf(null); if (changed) load(); }} />;
 
   const intro = (
@@ -153,7 +171,7 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
       {fresh.map((v) => (
         <Pressable key={v.id} onPress={() => open(v)} accessibilityRole="button" accessibilityLabel="Read the report">
           <Win title={`Back from ${camps[v.camp]?.title || 'their venture'}`} style={st.gap} bodyStyle={{ padding: 0 }}>
-            <Stage active={active} camps={camps} events={v.events} sec={v.end - v.start} over mates={v.mates} party={v.party}
+            <Stage active={visible} camps={camps} events={v.events} sec={v.end - v.start} over mates={v.mates} party={v.party}
               label={camps[v.camp]?.title} />
             <View style={st.under}>
               <T style={st.who} numberOfLines={1}>{names(v.mates)}</T>
@@ -169,24 +187,22 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
       {out.map((v) => {
         const sec = t - v.start;
         const s = stateAt(v.events, sec, false);
-        const so = v.events.filter((e) => e.t <= sec);
-        const exp = so.reduce((a, e) => a + (e.k === 'kill' ? e.x || 0 : 0), 0);
-        const kills = so.filter((e) => e.k === 'kill').length;
-        const latest = so.slice(-4).reverse().map((e) => lineOf(e, camps)).filter(Boolean)[0];
+        const { exp, kills } = s;
+        const latest = s.latest && lineOf(s.latest, camps);
         const c = camps[s.camp];
         return (
           <Win key={v.id} title={c ? c.title : 'On the road'} style={st.gap} bodyStyle={{ padding: 0 }}
             right={<T style={st.left}>back in {clock(v.end - t)}</T>}>
-            <Stage active={active} camps={camps} events={v.events} sec={sec} over={false} mates={v.mates} party={v.party}
-              label={s.phase === 'road' ? 'On the road...' : s.phase === 'rest' ? 'Resting' : c?.spot} />
-            <View style={st.barBack}><View style={[st.bar, { width: `${Math.min(100, (sec / (v.end - v.start)) * 100)}%` }]} /></View>
+            <Stage active={visible} camps={camps} events={v.events} snapshot={s} sec={sec} over={false} mates={v.mates} party={v.party}
+              label={s.phase === 'road' ? 'On the road...' : s.phase === 'rest' ? 'Resting' : s.fighting ? c?.spot : 'Regrouping'} />
+            <View style={st.barBack}><View style={[st.bar, { width: `${Math.max(0, Math.min(100, (sec / Math.max(1, v.end - v.start)) * 100))}%` }]} /></View>
             <View style={st.under}>
-              <View style={st.row}>
+              <View style={[st.row, { alignItems: 'center' }]}>
                 <T style={st.who} numberOfLines={1}>{names(v.mates)}</T>
-                  <T style={[st.small, { color: TH.accent, fontFamily: F.semi }]}>{kills} kills · +{n(exp)} exp</T>
+                <T style={[st.small, { color: TH.accent, fontFamily: F.semi }]}>{kills} {kills === 1 ? 'kill' : 'kills'} · +{n(exp)} EXP</T>
               </View>
               <View style={[st.row, { alignItems: 'center', marginTop: 4 }]}>
-                <T style={[st.small, { flex: 1, color: TH.dim }]} numberOfLines={2}>{latest || ''}</T>
+                <T style={[st.small, { flex: 1, color: TH.dim }]} numberOfLines={2}>{latest || 'Traveling to camp.'}</T>
                 <Btn small label="Call home" onPress={() => bringHome(v)} />
               </View>
             </View>
@@ -244,8 +260,8 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
               </Pane>
               {campId && camps[campId] ? (
                 <View style={st.preview}>
-                  <Stage active={active} camps={camps} events={[{ t: 0, k: 'arrive', camp: campId }, { t: 999999, k: 'kill', c: campId, m: 0 }]} sec={10} over={false}
-                    mates={chosen.map((m) => ({ ...m }))} party={[]} label={camps[campId].title} />
+                  <Stage active={visible} preview camps={camps} events={[{ t: 0, k: 'arrive', camp: campId }, { t: 90, k: 'kill', c: campId, m: 0 }]} sec={10} over={false}
+                    mates={chosen} party={[]} label={camps[campId].title} />
                 </View>
               ) : null}
               <Strip title="How long" />
@@ -300,11 +316,11 @@ function lineOf(e: State['ventures'][number]['events'][number], camps: Record<st
   const mob = e.c && e.m != null ? camps[e.c]?.mobs[e.m]?.name : '';
   if (e.k === 'arrive') return `Arrived at ${camps[e.camp || '']?.title || 'camp'}.`;
   if (e.k === 'move') return `Moved on to ${camps[e.camp || '']?.title || 'a new camp'}.`;
-  if (e.k === 'rest') return 'Resting up.';
+  if (e.k === 'rest') return 'The party is resting by the fire.';
   if (e.k === 'party') return 'Joined a party.';
   if (e.k === 'kill') {
     if (e.up?.length) return `Defeated a ${mob} and levelled up to ${e.up[e.up.length - 1][1]}!`;
-    if (e.sc) return `Skillchain: ${e.sc}! Defeated a ${mob}.`;
+    if (e.sc) return `${e.sc} skillchain! Defeated ${mob}.`;
     if (e.close) return `Close call! Defeated a ${mob}.`;
     if (e.link) return `A ${mob} linked. Defeated both.`;
     return `Defeated a ${mob} (+${e.x} exp).`;
@@ -375,16 +391,43 @@ function Jobs({ char, m, close }: { char: RosterChar; m: RosterMate; close: (cha
   );
 }
 
-function Report({ v, camps, close }: { v: Venture; camps: Record<string, Camp>; close: () => void }) {
+// Replay a short excerpt locally. The completed report and its rewards are never mutated.
+function Highlight({ v, camps, event, active }: { v: Venture; camps: Record<string, Camp>; event: Venture['events'][number]; active: boolean }) {
+  const [elapsed, setElapsed] = useState<number | null>(null);
+  const playing = elapsed != null;
+  const lead = Math.min(5, event.t);
+  useEffect(() => {
+    if (!playing || !active) return;
+    let previous = Date.now();
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const delta = Math.min(0.5, Math.max(0, (now - previous) / 1000));
+      previous = now;
+      setElapsed(t => t == null || t + delta >= lead + 4.8 ? null : t + delta);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [active, playing, lead]);
+  const scene = camps[event.c || v.camp];
+  const title = event.sc ? event.sc + ' skillchain' : event.up?.length ? 'level-up' :
+    event.close ? 'close call' : event.link ? 'linked fight' : 'encounter';
+  return <View style={st.replay}>
+    {playing ? <Stage active={active} camps={camps} events={v.events} sec={event.t - lead + elapsed}
+      over={false} mates={v.mates} party={v.party} label={scene?.title} /> : null}
+    <Btn small label={playing ? 'End replay' : 'Replay ' + title} onPress={() => setElapsed(playing ? null : 0)} />
+  </View>;
+}
+
+function Report({ v, camps, close, active }: { v: Venture; camps: Record<string, Camp>; close: () => void; active: boolean }) {
   const [icon, setIcon] = useState('');
   useEffect(() => { siteUrl().then((u) => setIcon(u + '/armory/i/')); }, []);
   const total = v.end - v.start;
-  const firstKill = v.events.find((e) => e.k === 'kill');
-  const best = v.events.find((e) => e.k === 'kill' && (e.up || e.sc)) || firstKill;
+  const kills = v.events.filter(e => e.k === 'kill' && e.t <= total);
+  const firstKill = kills[0];
+  const best = kills.find(e => e.sc) || kills.find(e => e.up?.length) || kills.find(e => e.close || e.link) || firstKill;
   const cards: { label: string; sec: number; still: 'road' | 'fight' | 'rest' | 'home' }[] = [
     { label: 'Setting off', sec: Math.max(1, (v.events.find((e) => e.k === 'arrive')?.t || 60) / 2), still: 'road' },
-    { label: 'At camp', sec: firstKill ? firstKill.t - 5 : total / 3, still: 'fight' },
-    { label: best?.up ? 'Level up!' : best?.sc ? best.sc : 'The hunt', sec: best ? best.t - 2 : total / 2, still: 'fight' },
+    { label: 'At camp', sec: firstKill ? Math.max(0, firstKill.t - 5) : total / 3, still: 'fight' },
+    { label: best?.sc || (best?.up?.length ? 'Level up!' : 'The hunt'), sec: best ? best.t + 0.47 : total / 2, still: 'fight' },
     { label: 'Home again', sec: total, still: 'home' },
   ];
   return (
@@ -394,6 +437,7 @@ function Report({ v, camps, close }: { v: Venture; camps: Record<string, Camp>; 
           <T style={st.destination}>{camps[v.camp]?.title || v.camp}</T>
           <T style={st.totals}>+{n(v.results.exp.reduce((sum, xp) => sum + xp, 0))} total exp  ·  {n(v.results.gil || 0)} gil  ·  {n(v.results.items.reduce((sum, item) => sum + item[1], 0))} items</T>
         </LinearGradient>
+        {best ? <Highlight v={v} camps={camps} active={active} event={best} /> : null}
         <View style={st.grid}>
           {cards.map((c, i) => (
             <View key={i} style={st.cell}>
@@ -464,6 +508,7 @@ const st = StyleSheet.create({
   landscape: { width: 62, height: 36, borderRadius: 4, borderWidth: 1, borderColor: '#8798BB', backgroundColor: '#091331' },
   gilt: { borderColor: '#E6C477' },
   preview: { marginBottom: 4 },
+  replay: { gap: 6, marginBottom: 10 },
   summary: { borderWidth: 1, borderColor: '#A8B4CF', paddingVertical: 8, paddingHorizontal: 10, marginBottom: 8, borderRadius: 4 },
   destination: { color: '#F4D795', fontFamily: F.bold, fontSize: 16 },
   totals: { color: '#E9ECF7', fontFamily: F.semi, fontSize: 13, marginTop: 2 },
