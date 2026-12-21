@@ -41,7 +41,7 @@ const TITLE: Record<Tab, string> = { home: 'XI: Forever Offline', chat: 'Stinksh
 const WIDE = Platform.OS === 'web';
 
 /** Settings, up from the bottom: sound, the look, the app's version and (for testing) the chat room's address. */
-function Settings({ close, update, setUpdate }: { close: () => void; update: Update | null; setUpdate: (u: Update | null) => void }) {
+function Settings({ close, update, setUpdate, gallery, onGallery }: { gallery:boolean; onGallery:(v:boolean)=>void; close: () => void; update: Update | null; setUpdate: (u: Update | null) => void }) {
   const sound = useSound();
   const insets = useSafeAreaInsets();
   const [relay, setRelay] = useState('');
@@ -93,7 +93,10 @@ function Settings({ close, update, setUpdate }: { close: () => void; update: Upd
           </View>
           {note ? <T style={[st.setText, { color: TH.accent, marginTop: 6 }]}>{note}</T> : null}
 
+          {row('Game screenshots', gallery, onGallery)}
+          <T style={st.setText}>Use scenes from Vana’diel on Home and Play. Turn this off for your theme’s original artwork.</T>
           <T style={st.setHead}>About</T>
+          <T style={st.setText}>Game screenshots from WE ARE VANA’DIEL © SQUARE ENIX.</T>
           <T style={st.setText}>XIFO app {APP_VERSION}. Free and open source (GPL-3.0). An unofficial fan project, not affiliated with Square Enix.</T>
           {Platform.OS !== 'web' ? (
             <View style={{ marginTop: 8, alignItems: 'flex-start' }}>
@@ -125,7 +128,7 @@ function Settings({ close, update, setUpdate }: { close: () => void; update: Upd
   );
 }
 
-export default function Desktop() {
+export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}) {
   const [radio, setRadio] = useState(false);
   const returnTo = React.useRef<HTMLElement | null>(null);
   const showRadio = () => {
@@ -148,6 +151,11 @@ export default function Desktop() {
   const [listening, setListening] = useState(false);
   const revision = React.useRef(0);
   const [settings, setSettings] = useState(false);
+  const [gallery, setGallery] = useState(initialGallery ?? (TH.name === 'dark'));
+  const onGallery = (v:boolean) => {
+    setGallery(v);
+    void setJSON('app.scenery', v);
+  };
   const [count, setCount] = useState<number | null>(null);
   const [cards, setCards] = useState<Card[] | null>(null);
   const [market, setMarket] = useState<Market | null>(null);     // (2.0) the auction house and orders waiting for PLAY
@@ -255,17 +263,17 @@ export default function Desktop() {
           {seen.wiki && <View style={hide(tab === 'home' && lib === 'wiki')}><WikiScreen /></View>}
           {seen.world && <View style={hide(tab === 'home' && lib === 'world')}><WorldScreen active={tab === 'home' && lib === 'world' && !settings && !radio} /></View>}
           <View style={hide(tab === 'home' && lib === 'home')}>
-            <NewsScreen active={tab === 'home' && lib === 'home' && !settings && !radio}
+            <NewsScreen gallery={gallery} active={tab === 'home' && lib === 'home' && !settings && !radio}
               goChat={() => go('chat')} goWiki={() => { setTab('home'); setLib('wiki'); }}
               top={<SinceAway cards={cards} market={market} pending={pending} paired={paired} selectedName={selectedName}
                 onMarket={() => { setSide('ah'); go('market'); }} onMe={() => { setMeView('char'); go('me'); }} />} />
           </View>
-          {seen.hub && <View style={hide(tab === 'play' && !game)}><PlayHub open={pick} listening={listening} openRadio={showRadio} /></View>}
+          {seen.hub && <View style={hide(tab === 'play' && !game)}><PlayHub gallery={gallery} active={tab === 'play' && !game && !settings && !radio} open={pick} listening={listening} openRadio={showRadio} /></View>}
           {seen.market && <View style={hide(tab === 'market')}><MarketScreen side={side} cards={cards} market={market} pending={pending} paired={paired} reload={reload} selectedName={selectedName} select={select} /></View>}
           {seen.cb && <View style={hide(playing('cb'))}><CrystalBoyScreen active={playing('cb')} /></View>}
           {seen.gb && <View style={hide(playing('gb'))}><GambitsPage /></View>}
           {seen.fish && <View style={hide(playing('fish'))}><FishScreen cardsHint={cards} goMe={() => go('me')} active={playing('fish')} /></View>}
-          {seen.craft && <View style={hide(playing('craft'))}><CraftScreen cardsHint={cards} goMe={() => go('me')} active={playing('craft')} /></View>}
+          {seen.craft && <View style={hide(playing('craft'))}><CraftScreen cardsHint={cards} goMe={() => go('me')} active={!settings && playing('craft')} /></View>}
           {seen.vent && <View style={hide(playing('vent'))}><VenturesScreen active={playing('vent')} /></View>}
           {seen.tm && <View style={hide(playing('tm'))}><TetraScreen active={playing('tm')} goMe={() => go('me')} /></View>}
           {seen.wx && <View style={hide(playing('wx'))}><WeatherScreen active={playing('wx')} /></View>}
@@ -290,7 +298,7 @@ export default function Desktop() {
             );
           })}
         </LinearGradient>
-        {settings && <Settings close={() => setSettings(false)} update={update} setUpdate={setUpdate} />}
+        {settings && <Settings gallery={gallery} onGallery={onGallery} close={() => setSettings(false)} update={update} setUpdate={setUpdate} />}
       </View>
     </ImageBackground>
   );

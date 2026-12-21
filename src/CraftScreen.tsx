@@ -273,7 +273,8 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
     const [item] = step.outcome === 'fail' ? [0] : [step.item];
     setBurst({ at: Date.now(), kind: step.outcome === 'fail' ? 'fail' : step.outcome === 'nq' ? 'nq' : 'hq',
       icon: item ? `${base}/armory/i/${item}.png` : undefined,
-      label: step.outcome === 'fail' ? undefined : `${step.outcome === 'nq' ? '' : 'HQ! '}${E.itemName(step.item)}${step.qty > 1 ? ` x${step.qty}` : ''}` });
+      label: step.outcome === 'fail' ? (r.desynth ? 'Desynthesis failed' : 'Synthesis failed') :
+        `${step.outcome === 'nq' ? '' : 'HQ! '}${E.itemName(step.item)}${step.qty > 1 ? ` x${step.qty}` : ''}` });
     return true;
   };
 

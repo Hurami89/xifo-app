@@ -29,10 +29,15 @@ export default function App() {
     'Pixel-Bold': require('./assets/fonts/PixelifySans-Bold.ttf'),
     Cinzel: require('./assets/tetra/Cinzel-Bold.ttf'),
   });
-  const [Desktop, setDesktop] = useState<React.ComponentType | null>(null);
+  const [Desktop, setDesktop] = useState<React.ComponentType<{initialGallery?: boolean}> | null>(null);
+  const [gallery, setGallery] = useState<boolean>();
   useEffect(() => {
     (async () => {
-      applyTheme(await getJSON<string>('app.theme', DEFAULT_THEME));
+      const [theme, screenshots] = await Promise.all([
+        getJSON<string>('app.theme', DEFAULT_THEME), getJSON<boolean | null>('app.scenery', null),
+      ]);
+      applyTheme(theme);
+      if (typeof screenshots === 'boolean') setGallery(screenshots);
       setDesktop(() => require('./src/Desktop').default);
     })();
   }, []);
@@ -42,7 +47,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <KeyboardProvider>
-        <Desktop />
+        <Desktop initialGallery={gallery} />
       </KeyboardProvider>
     </SafeAreaProvider>
   );

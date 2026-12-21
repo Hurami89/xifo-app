@@ -2,17 +2,15 @@
 // patch notes, who is in the chat room, The Hub, the hardcore hall when it has news, a few links, and a note when a
 // newer version of this app is out.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, Image, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import Constants from 'expo-constants';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useVentureFocus } from './ventures/playback';
+import Vista from './Vista';
 import { ART, Btn, C, F, Icon, Pic, T, Win } from './ui';
 import Markdown from './Markdown';
 import { announcements, health, Line } from './stink';
 import { appReleasesApi, getJSON, LINKS, setJSON } from './store';
 import { installUpdate } from './update';
 
-const VIEWS = ['XI: Forever Offline', 'Windurst Waters', 'La Theine Plateau', 'Bastok Markets', "Northern San d’Oria"];
 const APP_VERSION = Constants.expoConfig?.version || '1.0.0';
 
 type Release = { tag: string; date: string; url: string };
@@ -46,47 +44,8 @@ const newer = (a: string, b: string) => {
   return false;
 };
 
-// Keep the carousel clock local so changing the picture doesn't redraw the release notes.
-function Vista({ active }: { active: boolean }) {
-  const [banner, setBanner] = useState(0);
-  const [manual, setManual] = useState(false);
-  const [reduced, setReduced] = useState(true);
-  const focused = useVentureFocus(active);
-  useEffect(() => {
-    let live = true;
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', v => { live = false; setReduced(v); });
-    AccessibilityInfo.isReduceMotionEnabled().then(v => { if (live) setReduced(v); }, () => {});
-    return () => { live = false; sub?.remove(); };
-  }, []);
-  useEffect(() => {
-    if (!focused || manual || reduced) return;
-    const t = setInterval(() => setBanner((b) => (b + 1) % ART.banners.length), 6000);
-    return () => clearInterval(t);
-  }, [focused, manual, reduced]);
-
-  const dark = C.name === 'dark';
-  const position = `${banner + 1} of ${ART.banners.length}`;
-  const next = () => { setManual(true); setBanner((i) => (i + 1) % ART.banners.length); };
-  return (
-    <Pressable accessibilityRole="button" onPress={next} style={st.hero}
-      accessibilityLabel={(dark ? VIEWS[banner] : 'XI Forever Offline') + ', ' + position}
-      accessibilityHint="Show the next picture and pause automatic rotation">
-      <View style={[st.vista, dark && { aspectRatio: 2.1 }]}>
-        <Image source={ART.banners[banner]} accessible={false} resizeMode="cover"
-          style={[StyleSheet.absoluteFill, dark && Platform.OS === 'web' ? ({ imageRendering: 'pixelated' } as import('react-native').ImageStyle) : undefined]} />
-      </View>
-      <LinearGradient pointerEvents="none" colors={dark ? ['transparent', 'rgba(3,9,27,.95)'] : ['transparent', 'rgba(3,9,27,.32)']} style={st.legend}>
-        {dark ? <T style={st.place} numberOfLines={2}>{VIEWS[banner]}</T> : null}
-        <View style={st.dots}>
-          {ART.banners.map((_, i) => <View key={i} style={[st.dot, i === banner && st.dotOn]} />)}
-        </View>
-      </LinearGradient>
-    </Pressable>
-  );
-}
-
-export default function NewsScreen({ goChat, goWiki, top, active = true }: {
-  goChat: () => void; goWiki: () => void; top?: React.ReactNode; active?: boolean;
+export default function NewsScreen({ goChat, goWiki, top, active = true, gallery = C.name === 'dark' }: {
+  goChat: () => void; goWiki: () => void; top?: React.ReactNode; active?: boolean; gallery?: boolean;
 }) {
   const [release, setRelease] = useState<Release | null>(null);
   const [notes, setNotes] = useState<{ title: string; body: string } | null>(null);
@@ -137,7 +96,7 @@ export default function NewsScreen({ goChat, goWiki, top, active = true }: {
 
   return (
     <ScrollView contentContainerStyle={st.wrap} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.onWall} />}>
-      <Vista active={active} />
+      <Vista active={active} gallery={gallery} />
       {top}
       {appUpdate && (
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!updating }} disabled={!!updating}
@@ -227,13 +186,6 @@ const st = StyleSheet.create({
   wrap: { padding: 10, paddingBottom: 22 },
   infoBar: { justifyContent: 'center', backgroundColor: C.noteBg, borderWidth: 1, borderColor: C.noteEdge, borderRadius: 5, padding: 10, minHeight: 44, marginBottom: 10 },
   infoText: { fontFamily: F.semi, fontSize: 14, color: C.noteText },
-  hero: { borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: C.heroEdge, marginBottom: 10, backgroundColor: C.winOuter },
-  vista: { width: '100%', aspectRatio: 2.5 },
-  legend: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, paddingTop: 23, paddingHorizontal: 12, paddingBottom: 10 },
-  place: { flex: 1, fontFamily: C.titleFont, fontSize: 17, color: '#FFF0C4', textShadowColor: '#06112B', textShadowRadius: 2, textShadowOffset: { width: 0, height: 1 } },
-  dots: { flexDirection: 'row', gap: 5, paddingHorizontal: 7, paddingVertical: 6, backgroundColor: 'rgba(4,10,30,.64)', borderRadius: 12 },
-  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.65)' },
-  dotOn: { width: 15, backgroundColor: '#FFE3A3' },
   box: { marginBottom: 10 },
   flush: { padding: 0 },
   fill: { flex: 1, minWidth: 0 },

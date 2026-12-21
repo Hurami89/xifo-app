@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Animated, AppState, Image, ImageBackground, Platform, Pressable, ScrollView, StyleSheet,
+import { AccessibilityInfo, Animated, AppState, Easing, Image, ImageBackground, Platform, Pressable, ScrollView, StyleSheet,
   Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -36,24 +36,73 @@ function Cover({ t, size }: { t?: Track; size: number }) {
   return <Image source={t.art} accessible={false} onError={() => setBad(true)}
     style={{ width:size,height:size, borderRadius:size > 60 ? 7 : 4, borderWidth:1, borderColor:'#948467' }} />;
 }
+const animation = {useNativeDriver:Platform.OS !== 'web',isInteraction:false};
+
+function usePlayerMotion(expanded:boolean) {
+  const [allowed,setAllowed] = useState(false);
+  useEffect(() => {
+    // AppState tracks document visibility on web and foreground state on native.
+    let foreground = AppState.currentState === 'active', reduced = true, changed = false;
+    const update = () => setAllowed(foreground && !reduced);
+    const app = AppState.addEventListener('change',state => { foreground = state === 'active'; update(); });
+    const pref = AccessibilityInfo.addEventListener('reduceMotionChanged',value => {
+      changed = true; reduced = value; update();
+    });
+    AccessibilityInfo.isReduceMotionEnabled().then(value => {
+      if (!changed) { reduced = value; update(); }
+    }).catch(() => {});
+    return () => { changed = true; app?.remove(); pref?.remove(); };
+  },[]);
+  return expanded && allowed;
+}
+
+// At 33⅓ RPM one turn takes 1.8 s. Finish any partial turn at the same speed
+// before looping, so a pause freezes the record exactly where it was.
+const Vinyl = React.memo(function Vinyl({size,spinning}: {size:number;spinning:boolean}) {
+  const turns = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!spinning) return;
+    let stopped = false;
+    const revolution = (from:number) => Animated.timing(turns,{
+      ...animation, toValue:1, duration:Math.round(1800*(1-from)), easing:Easing.linear,
+    });
+    const loop = Animated.loop(revolution(0));
+    function start() {
+      if (stopped) return;
+      turns.setValue(0);
+      loop.start();
+    }
+    turns.stopAnimation(at => {
+      if (stopped) return;
+      if (at > 0 && at < 1) revolution(at).start(({finished}) => { if (finished) start(); });
+      else start();
+    });
+    return () => { stopped = true; loop.stop(); turns.stopAnimation(); };
+  },[spinning,turns]);
+  // Keep the same native rotation node attached across play/pause renders.
+  const style = React.useMemo(() => ({position:'absolute' as const,right:0,transform:[{
+    rotate:turns.interpolate({inputRange:[0,1],outputRange:['0deg','360deg']}),
+  }]}),[turns]);
+  return <Animated.View pointerEvents="none" style={style}>
+    <StationMark diameter={size} />
+    {[16,23,152,265].map((angle,i) => <View key={angle}
+      style={[StyleSheet.absoluteFill,{justifyContent:'center',transform:[{rotate:angle+'deg'}]}]}>
+      <View style={{alignSelf:'flex-end',marginRight:size*.05,width:size*(i===0 ? .11 : .05),
+        height:1.5,borderRadius:1,backgroundColor:i===0 ? gold : '#C2DCFFAB'}} />
+    </View>)}
+  </Animated.View>;
+});
+
 // Status animation, independent of volume. Only mounted in the full player.
-function Signal({live}: {live:boolean}) {
+function Signal({live,motion}: {live:boolean;motion:boolean}) {
   const pulse = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (!live) return;
-    let mounted = true;
+    if (!live || !motion) return;
     const loop = Animated.loop(Animated.sequence([1,0].map(toValue => Animated.timing(pulse,
-      {toValue,duration:470,useNativeDriver:Platform.OS !== 'web',isInteraction:false}))));
-    function update(reduced:boolean) {
-      if (!mounted) return;
-      loop.stop();
-      pulse.setValue(0);
-      if (!reduced) { loop.reset(); loop.start(); }
-    }
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged',update);
-    AccessibilityInfo.isReduceMotionEnabled().then(update).catch(() => {});
-    return () => {mounted=false;loop.stop();sub.remove();};
-  },[live,pulse]);
+      {...animation,toValue,duration:470}))));
+    loop.start();
+    return () => {loop.stop();pulse.setValue(0);};
+  },[live,motion,pulse]);
   return <View style={st.signal} accessible={false}>
     {[5,11,7,13,6].map((h,i) => <Animated.View key={i} style={{
       width:2,height:h,backgroundColor:live ? '#91F4DD' : gold,
@@ -62,7 +111,7 @@ function Signal({live}: {live:boolean}) {
   </View>;
 }
 
-function Now({ s }: Shared) {
+function Now({ s, motion }: Shared & {motion:boolean}) {
   const t = s.current;
   const {width, fontScale} = useWindowDimensions();
   const small = width < 365 || fontScale > 1.25;
@@ -73,14 +122,14 @@ function Now({ s }: Shared) {
     <LinearGradient colors={['rgba(5,12,40,.28)','rgba(6,13,37,.8)','#091331']} style={[st.hero,small && {padding:13,gap:12}]}>
       <View style={[st.row,{justifyContent:'space-between'}]}>
         <View style={st.row}>
-          <Signal live={live} />
+          <Signal live={live} motion={motion} />
           <T style={[st.kicker,{color:live ? '#ABF2E0' : gold}]}>{t ? state.toUpperCase() : 'XI FOREVER OFFLINE'}</T>
         </View>
         <T style={st.source} numberOfLines={1}>{t ? s.mode : 'VSR'}</T>
       </View>
       <View style={[st.row,{gap:small ? 12 : 18}]}>
         <View style={{width:size*1.22,height:size+4,justifyContent:'center'}} accessible={false}>
-          <View style={{position:'absolute',right:0}}><StationMark diameter={size*.96} /></View>
+          <Vinyl size={size*.96} spinning={live && motion} />
           <View style={st.sleeve}>
             <Cover t={t ?? albums[1].info} size={size} key={t?.id} />
           </View>
@@ -125,7 +174,7 @@ function Skip({back = false}: {back?:boolean}) {
     <View style={st.triangle} /><View style={[st.stroke,{height:15,width:2}]} />
   </View>;
 }
-function Controls({s,expanded,open}: Shared & {expanded:boolean; open:()=>void}) {
+function Controls({s,expanded,open,motion}: Shared & {expanded:boolean; open:()=>void; motion:boolean}) {
   const [more, setMore] = useState(false);
   useEffect(() => { setMore(false); },[expanded,!!s.current]);
   const {width,fontScale} = useWindowDimensions();
@@ -133,7 +182,18 @@ function Controls({s,expanded,open}: Shared & {expanded:boolean; open:()=>void})
   const tiny = width < 345 || fontScale > 1.3;
   const t = s.current;
   const { volume, muted } = s.prefs;
-  const toggle = () => t ? s.toggle() : s.start('Radio');
+  const scale = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!motion) return;
+    return () => {scale.stopAnimation();scale.setValue(1);};
+  },[motion,scale]);
+  const toggle = () => {
+    if (motion && t) {
+      scale.setValue(.83);
+      Animated.timing(scale,{...animation,toValue:1,duration:190,easing:Easing.out(Easing.cubic)}).start();
+    }
+    return t ? s.toggle() : s.start('Radio');
+  };
   const previous = <Button label="Previous" on={() => s.previous()} disabled={!s.canPrev} compact dark flat><Skip back /></Button>;
   const next = <Button label="Next" on={() => s.next()} disabled={!s.canNext} compact dark flat><Skip /></Button>;
   const mute = <Button label={muted ? 'Unmute' : 'Mute'} on={() => s.volume(volume,!muted)} compact dark flat>
@@ -142,9 +202,11 @@ function Controls({s,expanded,open}: Shared & {expanded:boolean; open:()=>void})
   const moreButton = <Button label={more ? 'Hide playback options' : 'Playback options'} on={() => setMore(!more)} compact flat dark>
     <Text style={{color:more ? gold : pale,fontSize:18,letterSpacing:1}}>•••</Text></Button>;
   const play = <Button label={s.error ? 'Retry' : s.active ? 'Pause' : 'Play'} on={toggle} primary compact>
-    {s.error ? <T style={{color:midnight,fontFamily:F.bold}}>Retry</T> : s.active
-      ? <View style={[st.row,{gap:4}]}><View style={st.pause} /><View style={st.pause} /></View>
-      : <View style={[st.triangle,{borderLeftColor:midnight,marginLeft:3,borderLeftWidth:13}]} />}
+    <Animated.View style={{transform:[{scale}]}}>
+      {s.error ? <T style={{color:midnight,fontFamily:F.bold}}>Retry</T> : s.active
+        ? <View style={[st.row,{gap:4}]}><View style={st.pause} /><View style={st.pause} /></View>
+        : <View style={[st.triangle,{borderLeftColor:midnight,marginLeft:3,borderLeftWidth:13}]} />}
+    </Animated.View>
   </Button>;
   const volumeBar = <View style={[st.row, {justifyContent:'center',gap:3,flexWrap:'wrap'}]}>
     {mute}
@@ -379,6 +441,7 @@ function Queue({s}:Shared) {
 type DockProps = {expanded:boolean;open:()=>void;onPlaying?:(playing:boolean)=>void};
 function Dock({s, expanded, open, onPlaying}: Shared & DockProps) {
   useSyncExternalStore(s.subscribe, s.snapshot, s.snapshot);
+  const motion = usePlayerMotion(expanded);
   const playing = s.status.playing;
   useEffect(() => {onPlaying?.(playing);},[onPlaying,playing]);
   const [page,set] = useState<Page>('Radio');
@@ -396,7 +459,7 @@ function Dock({s, expanded, open, onPlaying}: Shared & DockProps) {
         </Pressable>)}
       </View>
       <ScrollView ref={scroll} style={st.flex} keyboardShouldPersistTaps="handled">
-        <Now s={s} />
+        <Now s={s} motion={motion} />
         {s.ready && (page === 'Albums' ? <Albums s={s} /> : page === 'Radio' ? <Radio s={s} /> :
           page === 'Podcasts' ? <Podcasts s={s} /> : <Queue s={s} />)}
       </ScrollView>
@@ -405,7 +468,7 @@ function Dock({s, expanded, open, onPlaying}: Shared & DockProps) {
       // Leave a recipe input focused while the listener clicks the mini controls.
       if (document.activeElement?.matches('input,textarea')) e.preventDefault();
     }} as any : {})}>
-      <Controls s={s} expanded={expanded} open={open} />
+      <Controls s={s} expanded={expanded} open={open} motion={motion} />
     </View>
   </View>;
 }
