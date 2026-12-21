@@ -41,7 +41,7 @@ const TITLE: Record<Tab, string> = { home: 'XI: Forever Offline', chat: 'Stinksh
 const WIDE = Platform.OS === 'web';
 
 /** Settings, up from the bottom: sound, the look, the app's version and (for testing) the chat room's address. */
-function Settings({ close, update, setUpdate, gallery, onGallery }: { gallery:boolean; onGallery:(v:boolean)=>void; close: () => void; update: Update | null; setUpdate: (u: Update | null) => void }) {
+function Settings({ close, update, setUpdate, gallery, onGallery, showBar, onShowBar }: { showBar:boolean; onShowBar:(v:boolean)=>void; gallery:boolean; onGallery:(v:boolean)=>void; close: () => void; update: Update | null; setUpdate: (u: Update | null) => void }) {
   const sound = useSound();
   const insets = useSafeAreaInsets();
   const [relay, setRelay] = useState('');
@@ -79,7 +79,8 @@ function Settings({ close, update, setUpdate, gallery, onGallery }: { gallery:bo
           <T style={st.setHead}>Sound</T>
           {row('Sound effects', sound.fx, setFx)}
           {row('Game music', sound.music, setMusic)}
-          <T style={st.setText}>VanaSync has its own volume and mute controls. Stop the player to return to game music.</T>
+          {row('Show VanaSync mini-player', showBar, onShowBar)}
+          <T style={st.setText}>Pin playback controls above the tabs. Hiding them keeps your music playing. Open Play → VanaSync to listen or stop.</T>
 
           <T style={st.setHead}>Look</T>
           <View style={st.looks}>
@@ -130,9 +131,28 @@ function Settings({ close, update, setUpdate, gallery, onGallery }: { gallery:bo
 
 export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}) {
   const [radio, setRadio] = useState(false);
+  const [showBar, setShowBar] = useState(false);
+  // Delay audio setup until the user opts in or opens the full player. Retain one session thereafter.
+  const [opened, setOpened] = useState(false);
+  const barChanged = React.useRef(false);
+  const barWrites = React.useRef(Promise.resolve());
+  const onShowBar = (on:boolean) => {
+    barChanged.current = true;
+    setShowBar(on);
+    if (on) setOpened(true);
+    barWrites.current = barWrites.current.then(() => setJSON('xifo.vsr.showBar',on));
+  };
+  useEffect(() => {
+    let live = true;
+    getJSON<boolean>('xifo.vsr.showBar',false).then(value => {
+      if (live && !barChanged.current && value === true) { setShowBar(true); setOpened(true); }
+    });
+    return () => { live = false; };
+  },[]);
   const returnTo = React.useRef<HTMLElement | null>(null);
   const showRadio = () => {
     if (WIDE && typeof document !== 'undefined') returnTo.current = document.activeElement as HTMLElement;
+    setOpened(true);
     setRadio(true);
   };
   const collapse = () => {
@@ -280,7 +300,7 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
           {seen.me && <View style={hide(tab === 'me')}><MeScreen view={meView} cards={cards} pending={pending} paired={paired} loading={loading} note={notice}
             selectedName={selectedName} select={select} reload={reload} clearCards={clearCards} /></View>}
         </View>
-        <VanaSync expanded={radio} open={showRadio} onPlaying={setListening} />
+        {opened && <VanaSync expanded={radio} showBar={showBar} onShowBar={onShowBar} open={showRadio} onPlaying={setListening} />}
         <LinearGradient colors={TH.taskGrad as any} style={[st.bar, { paddingBottom: insets.bottom }]}>
           {TABS.map((t) => {
             const on = tab === t.id;
@@ -298,7 +318,7 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
             );
           })}
         </LinearGradient>
-        {settings && <Settings gallery={gallery} onGallery={onGallery} close={() => setSettings(false)} update={update} setUpdate={setUpdate} />}
+        {settings && <Settings showBar={showBar} onShowBar={onShowBar} gallery={gallery} onGallery={onGallery} close={() => setSettings(false)} update={update} setUpdate={setUpdate} />}
       </View>
     </ImageBackground>
   );

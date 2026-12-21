@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, ImageSourcePropType } from 'react-native';
 import { useVentureFocus } from './ventures/playback';
+import type { Game } from './PlayHub';
 
 // Original screenshots from the project's WE ARE VANA’DIEL collection. Shared by Home and Play.
 const landscape = {
@@ -17,12 +18,15 @@ export const views = [
   { title: 'The Highlands', source: landscape.plains },
   { title: 'Above the Clouds', source: landscape.islands },
 ];
-export const gameViews: Partial<Record<string, ImageSourcePropType>> = {
+// Adding a Play activity must also supply its gallery artwork.
+export const gameViews: Record<Game | 'vs', ImageSourcePropType> = {
   fish: landscape.shore,
-  vs: landscape.islands,
+  vs: require('../assets/scenery/moonlight.jpg'),
   wx: landscape.plains,
   vent: require('../assets/scenery/camp.jpg'),
   craft: require('../assets/scenery/forge.jpg'),
+  tm: require('../assets/scenery/cards.jpg'),
+  cb: require('../assets/scenery/crystal.jpg'),
   gb: require('../assets/scenery/formation.jpg'),
 };
 

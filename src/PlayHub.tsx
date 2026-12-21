@@ -79,12 +79,12 @@ export default function PlayHub({ open, listening, openRadio, gallery = C.name =
               style={({pressed}) => [st.tile,active && st.active,
                 focus === g.id && st.focus,pressed && st.pressed]}>
               <View style={st.art}>
-                {g.id === 'vs' ? <>
-                  <Image source={shot ?? require('../assets/art/vista_moon.png')} style={[st.full,!shot && pixels]} resizeMode="cover" accessible={false} />
+                {shot ? <Image source={shot} accessible={false} style={st.full} resizeMode="cover" /> :
+                 g.id === 'vs' ? <>
+                  <Image source={require('../assets/art/vista_moon.png')} style={[st.full,pixels]} resizeMode="cover" accessible={false} />
                   <LinearGradient colors={['rgba(11,17,52,.08)','rgba(8,11,34,.57)']} style={StyleSheet.absoluteFill} />
                   <StationMark diameter={two && width < 412 ? 68 : 79} />
-                </> : shot ? <Image source={shot} accessible={false} style={st.full} resizeMode="cover" /> :
-                  g.id === 'gb' ? <Formation /> :
+                </> : g.id === 'gb' ? <Formation /> :
                   <Image source={g.art} accessible={false} style={[st.painting,pixels]} resizeMode="stretch" />}
                 {!shot && g.id === 'craft' && <View pointerEvents="none" style={st.artisan}>
                   <Image source={require('../assets/craft/biscuit.png')} accessible={false} resizeMode="stretch" style={[st.holdPose,pixels]} />

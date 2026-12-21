@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
 const React=require('react'), RN=require('react-native-web'), {renderToStaticMarkup:render}=require('react-dom/server');
 const assert=require('node:assert/strict'), {test}=require('node:test');
 const root=path.resolve(__dirname,'..'),cache=new Map();
-let width=400,page='Radio';
+let width=400,page='Radio',query='';
 function source(p){
   const f= [p,p+'.web.tsx',p+'.tsx',p+'.ts'].find(x=>fs.existsSync(x) && fs.statSync(x).isFile());
   if(!f) throw Error(p);
@@ -21,11 +21,11 @@ function source(p){
   };
   let src=fs.readFileSync(f,'utf8');
   // Effects do not run during SSR. Inject only the starting view, fixture character and measured workshop width.
-  if(f.endsWith('VanaSync.tsx'))src=src.replace("useState<Page>('Radio')","useState<Page>(getPage())")+'\nexport {Dock};';
+  if(f.endsWith('VanaSync.tsx'))src=src.replace("useState<Page>('Radio')","useState<Page>(getPage())").replace("const [query,search] = useState('');","const [query,search] = useState(getQuery());")+'\nexport {Dock};';
   if(f.endsWith('CraftScreen.tsx'))src=src.replace(/(const \[(who|loadedFor), .*?useState<string \| null>\()null/g,"$1'Testpilot'");
   if(f.endsWith('Scene.tsx'))src=src.replace('const [width, setWidth] = useState(0)','const [width, setWidth] = useState(360)');
   const js=ts.transpileModule(src,{fileName:f,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
-  const e={};cache.set(f,e);new Function('require','exports','getPage',js)(resolve,e,()=>page);return e;
+  const e={};cache.set(f,e);new Function('require','exports','getPage','getQuery',js)(resolve,e,()=>page,()=>query);return e;
 }
 const load=n=>source(path.join(root,'src',n));
 const {Dock}=load('vanasync/VanaSync'),{Session}=load('vanasync/session');
@@ -35,29 +35,49 @@ const h=React.createElement;
 let ev;
 const s=new Session(catalog,events=>{ev=events; return {volume(){},load(){},stop(){}}},()=>{},()=>{});
 s.restore(null);
-const draw=expanded=>render(h(Dock,{s,expanded,open:()=>{}}));
+const draw=(expanded,showBar=true)=>render(h(Dock,{s,expanded,showBar,onShowBar(){},open:()=>{}}));
 const card={name:'Testpilot',race:1,face:1,nation:1,mlvl:10,mjob:1,crafts:{},jobs:{},squad:[],gil:1000,world:'Demo',craft:{tags:[],bags:[],keys:[],spec:0,rate:1,hq:1,ahRate:1,cap:110,modern:false,ah:false}};
 const frame=(title,body)=>'<section><h2>'+title+'</h2><article inert>'+body+'</article></section>';
 const active=()=>ev.status({position:63,duration:240,playing:true,loading:false});
 test('Render the Play grid, crafting strip, full album, Radio, queue, podcast, error and narrow controls',()=>{
  const tile=render(h(PlayHub,{running:{},open:()=>{},openRadio:()=>{}}));
  assert.ok(tile.includes('VanaSync. Radio, albums and podcasts'));
+ assert.equal(render(h(Dock,{s,expanded:false,open(){}})),'');
+ assert.equal(draw(false,false),'');
+ const off=draw(true,false), on=draw(true,true);
+ for(const [html,value] of [[off,'false'],[on,'true']]){
+   const tag=html.match(/<[^>]+aria-label="Show mini-player"[^>]*>/)?.[0];
+   assert.ok(tag?.includes('aria-checked="'+value+'"'),tag);
+ }
  const idle=draw(false);
  assert.ok(idle.includes('Play VanaSync Radio')&&idle.includes('Open VanaSync'));
  let parts=frame('Play  /  Open the station',tile+idle);
  s.start('Radio');active();
  const crafting=render(h(Craft,{cardsHint:[card],active:true,goMe:()=>{}}));
  assert.ok(crafting.includes('Pick a recipe')&&crafting.includes('Testpilot'));
+ const before=s.current.id;
+ assert.equal(draw(false,false),'');
+ assert.equal(s.current.id,before);
+ assert.ok(s.status.playing);
  const mini=draw(false);
  assert.ok(mini.includes('Pause')&&mini.includes(s.current.title.replaceAll('&','&amp;')));
  parts+=frame('Craftzilla  /  Radio playing',crafting+mini);
  const radio=draw(true);assert.ok(radio.includes('Station commercials'));
  page='Albums';s.start('Album',records[0].tracks.map(t=>t.id),9);active();
  const albums=draw(true);
+ for (const row of records) assert.ok(albums.includes('Browse '+row.info.album.replaceAll('&','&amp;').replaceAll("'","&#x27;")),row.info.album);
  assert.ok(albums.includes('Divine Machinery')&&albums.includes('12 of 12 available')&&albums.includes('Seek in recording'));
  assert.ok(albums.includes('aria-label="Play The Last Wager"') && albums.includes('aria-label="Play Beyond the Gold"'));
  assert.ok(!albums.includes('aria-label="Play LINK//HEART"'));
  assert.ok(!albums.includes('Game Sync'));
+ query='outta jeuno';
+ const alias=draw(true);
+ assert.ok(alias.includes('Play Straight Outta Vana’diel') && alias.includes('Play matches') && alias.includes('across all releases'));
+ assert.ok(!alias.includes('aria-label="Play The Last Wager"'));
+ query='no-such-track-9999';
+ assert.ok(draw(true).includes('No tracks match this search.'));
+ query='';
+ assert.ok(draw(true).includes('12 of 12 available'));
  parts+=frame('Albums  /  Track 10',albums);
  page='Queue';const queue=draw(true);
  assert.ok(queue.includes('Divine Machinery')&&queue.includes('Beyond the Gold')&&!queue.includes('LINK//HEART'));
@@ -66,7 +86,7 @@ test('Render the Play grid, crafting strip, full album, Radio, queue, podcast, e
  assert.ok(nox.includes('また、ヴァナ・ディールで。｜See You Again in Vana’diel – NOX【FFXI Forever Offline】'));
  assert.ok(nox.includes('3 of 3 available') && !nox.includes('>ACT ') && !nox.includes('Divine Machinery'));
  for(const title of ['HELLO, FOREVER!','おはよう、世界！ (Good Morning, World!)','LINK//HEART'])assert.ok(nox.includes('aria-label="Play '+title+'"'));
- assert.ok(radio.includes('15 songs') && radio.includes('Gilded Empire') && radio.includes('NOX【FFXI Forever Offline】'));
+ assert.ok(radio.includes('57 songs') && radio.includes('Gilded Empire') && radio.includes('NOX【FFXI Forever Offline】'));
  parts+=frame('NOX  /  Track 02',nox);
  page='Podcasts';s.start('Podcasts',episodes.map(e=>e.id));active();width=320;
  const podcast=draw(true);

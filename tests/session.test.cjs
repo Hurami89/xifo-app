@@ -65,11 +65,12 @@ function setup(prefs = null, extra = [], reserve = () => {}) {
   return { player, events, loads, loops, calls, tick, finish, saved: () => saved };
 }
 
-test('Two albums, one shared Radio identity per song, and retired previews remain inert', () => {
+test('Seven collections, one shared Radio identity per song, and retired previews remain inert', () => {
   const { player: s, loads } = setup(null, previews.map(id => ({ ...songs[0], id, source: null })));
-  assert.equal(songs.length, 15);
-  assert.equal(playable.length, 15);
-  assert.equal(new Set(playable).size, 15);
+  assert.equal(albums.length, 7);
+  assert.equal(songs.length, 57);
+  assert.equal(playable.length, 57);
+  assert.equal(new Set(playable).size, 57);
   assert.equal(new Set(allRows).size, 12);
   assert.deepEqual(s.pool, playable);
   assert.equal(s.tracks.size, playable.length + spots.length + episodes.length);

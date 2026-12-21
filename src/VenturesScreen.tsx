@@ -163,7 +163,8 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
           {intro}
           {!roster.length ? (
             <T style={[st.p, { marginTop: 6 }]}>No squads yet. Press PLAY once in the launcher (with this app paired) and your squad
-              mates show up here.</T>
+              mates show up here. Era characters and fallen permadeath characters don't send their squads on ventures, so they
+              aren't listed.</T>
           ) : null}
         </Win>
       ) : null}

@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { C, F, Field, Icon, T } from '../ui';
 import { getJSON, setJSON } from '../store';
 import { reserveMusic } from '../sfx';
-import { catalog, albums, episodes, spots, Track } from './catalog';
+import { catalog, albums, songs, episodes, spots, Track } from './catalog';
 import { Preferences, STORE, Session } from './session';
 import { createTransport } from './transport';
 import { StationMark } from './StationMark';
@@ -287,52 +287,71 @@ function Song({ t,s, on, index, remove, move, favorite }: Shared & { t:Track; on
     </View>}
   </View>;
 }
+// Query the listening catalog, never the game's cue or promo pools.
+function musicMatch(t:Track, words:string[]) {
+  const normalize = (v:string) => v.toLowerCase().replace(/[’‘]/g,"'").replace(/[ø]/g,'o');
+  const text = normalize([t.title, t.artist, t.album, t.actName, number(t.no), ...(t.aliases || [])].join(' '));
+  return words.every(w => text.includes(normalize(w)));
+}
 function Albums({s}:Shared) {
   const [query,search] = useState('');
   const [list,pick] = useState<'Album'|'Favorites'|'Playlist'>('Album');
   const [record,select] = useState(() => albums.find(a => a.info.albumId === s.current?.albumId) ?? albums[0]);
-  const rows = list === 'Album' ? record.tracks : (list === 'Playlist' ? s.prefs.playlist : s.prefs.favorites).map(id => s.tracks.get(id)!);
-  const ids = rows.filter(t => t.source != null).map(t => t.id);
-  const words = query.trim().toLowerCase().split(/\s+/);
-  const matches = (t:Track) => words.every(w => [t.title,t.artist,t.album,t.actName,number(t.no)].join(' ').toLowerCase().includes(w));
+  const librarySearch = list === 'Album' && query.trim().length > 0;
+  const rows = list === 'Album' ? (librarySearch ? songs : record.tracks) :
+    (list === 'Playlist' ? s.prefs.playlist : s.prefs.favorites).map(id => s.tracks.get(id)!);
+  const words = query.trim().split(/\s+/);
+  // Keep each playlist occurrence's original position, including duplicate songs.
+  const results = rows.map((t,original) => ({t,original})).filter(({t}) => musicMatch(t,words));
+  const ids = results.filter(({t}) => t.source != null).map(({t}) => t.id);
   let act = '';
   return <View style={st.section}>
     <View style={st.flow}>
       {(['Album','Favorites','Playlist'] as const).map(k => <Button key={k} label={k === 'Playlist' ? 'My playlist' : k}
         selected={list === k} fill on={() => {pick(k); search('');}} />)}
     </View>
-    {list === 'Album' && albums.map(a => (
-      <Button key={a.info.albumId} label={'Browse ' + a.info.album} selected={a === record}
-        on={() => { select(a); search(''); }}>
-        <View style={[st.row,{width:'100%',gap:12}]}>
-          <Cover t={a.info} size={56} />
-          <View style={st.flex}>
-            <T style={[st.trackTitle,a === record && {color:C.chipOnText}]}>{a.info.album}</T>
-            <T style={[st.small,a === record && {color:C.chipOnText}]}>{a.info.artist}   ·   {a.tracks.filter(t => t.source != null).length} of {a.tracks.length} available</T>
-          </View>
-        </View>
-      </Button>
-    ))}
+    {rows.length > 0 && <Field accessibilityLabel="Search music" placeholder={list === 'Album' ? 'Search all songs, artists or jobs' : 'Search this list'} value={query} onChangeText={search} />}
+    {list === 'Album' && !librarySearch && <>
+      <View style={[st.row,{justifyContent:'space-between'}]}>
+        <T style={st.heading}>Collection</T>
+        <T style={st.small}>{albums.length} releases  ·  {songs.length} songs</T>
+      </View>
+      <View style={st.shelves}>
+        {albums.map(a => <Pressable key={a.info.albumId} accessibilityRole="button"
+          accessibilityLabel={'Browse ' + a.info.album} accessibilityState={{selected:a === record}}
+          onPress={() => select(a)} style={({pressed,focused}:any) => [st.albumCell,
+            a === record && {borderColor:C.accent,backgroundColor:C.chipOn},
+            focused && {borderColor:'#69C5FF'},pressed && {opacity:.75}]}>
+          <Image source={a.info.art} resizeMode="cover" accessible={false} style={st.albumCover} />
+          {a === record && <View style={st.tick}><Icon name="check" color={midnight} size={13} /></View>}
+        </Pressable>)}
+      </View>
+      <View>
+        <T style={[st.trackTitle,{fontSize:17}]}>{record.info.album}</T>
+        <T style={st.small}>{record.info.artist}   ·   {ids.length} of {record.tracks.length} available</T>
+      </View>
+    </>}
+    {query.trim().length > 0 && <View style={st.row}>
+      <T style={[st.small,st.flex]}>{results.length} {results.length === 1 ? 'match' : 'matches'}{librarySearch ? ' across all releases' : ''}</T>
+      <Button label="Clear search" on={()=>search('')} />
+    </View>}
     {ids.length ? <>
-      <Field accessibilityLabel="Search music" placeholder="Search tracks, artists or jobs" value={query} onChangeText={search} />
       <View style={st.flow}>
-        <Button label="Play all" primary fill on={() => s.start(list,ids,s.prefs.shuffle ? Math.floor(Math.random()*ids.length) : 0)} />
+        <Button label={query.trim() ? 'Play matches' : 'Play all'} primary fill on={() => s.start(list,ids,s.prefs.shuffle ? Math.floor(Math.random()*ids.length) : 0)} />
         <Button label="Shuffle" selected={s.prefs.shuffle} on={() => s.configure({shuffle:!s.prefs.shuffle})} />
         <Button label="Repeat" selected={s.prefs.repeat} on={() => s.configure({repeat:!s.prefs.repeat})} />
       </View>
-      {!rows.some(matches) && <T style={st.small}>No tracks match this search.</T>}
-      <View>{rows.map((t,i) => {
-        if (!matches(t)) return null;
-        const newAct = list === 'Album' && !!t.act && t.act !== act;
+      <View>{results.map(({t,original},i) => {
+        const newAct = list === 'Album' && !librarySearch && !!t.act && t.act !== act;
         act = t.act ?? '';
         return <React.Fragment key={t.id + '-' + i}>
           {newAct && <T style={st.act}>ACT {act}   /   {t.actName}</T>}
-          <Song s={s} t={t} favorite={list !== 'Album'} on={() => s.start(list,ids, list === 'Album' ? ids.indexOf(t.id) : i)}
-            move={list === 'Playlist' && i > 0 ? () => s.moveUp(i) : undefined}
-            remove={list === 'Playlist' ? () => s.edit('playlist',t.id,i) : undefined} />
+          <Song s={s} t={t} favorite={list !== 'Album' || librarySearch} on={() => s.start(list,ids,i)}
+            move={list === 'Playlist' && original > 0 ? () => s.moveUp(original) : undefined}
+            remove={list === 'Playlist' ? () => s.edit('playlist',t.id,original) : undefined} />
         </React.Fragment>;
       })}</View>
-    </> : <T style={st.small}>Open a track’s options in Album to {list === 'Favorites' ? 'save it as a favorite.' : 'add it to your playlist.'}</T>}
+    </> : query.trim() ? <T style={st.small}>No tracks match this search.</T> : <T style={st.small}>Open a track’s options in Album to {list === 'Favorites' ? 'save it as a favorite.' : 'add it to your playlist.'}</T>}
   </View>;
 }
 function Radio({s}: Shared) {
@@ -438,8 +457,8 @@ function Queue({s}:Shared) {
   </View>;
 }
 
-type DockProps = {expanded:boolean;open:()=>void;onPlaying?:(playing:boolean)=>void};
-function Dock({s, expanded, open, onPlaying}: Shared & DockProps) {
+type DockProps = {expanded:boolean;open:()=>void;onPlaying?:(playing:boolean)=>void;showBar?:boolean;onShowBar?:(on:boolean)=>void};
+function Dock({s, expanded, open, onPlaying, showBar=false, onShowBar}: Shared & DockProps) {
   useSyncExternalStore(s.subscribe, s.snapshot, s.snapshot);
   const motion = usePlayerMotion(expanded);
   const playing = s.status.playing;
@@ -449,6 +468,7 @@ function Dock({s, expanded, open, onPlaying}: Shared & DockProps) {
   const insets = useSafeAreaInsets();
   const {width,fontScale} = useWindowDimensions();
   const compact = width < 318 || fontScale > 1.15;
+  if (!expanded && !showBar) return null;
   return <View style={[{paddingLeft:insets.left,paddingRight:insets.right,backgroundColor:C.menuBg},expanded && st.flex]}>
     {expanded && <>
       <View style={st.tabs}>
@@ -460,6 +480,15 @@ function Dock({s, expanded, open, onPlaying}: Shared & DockProps) {
       </View>
       <ScrollView ref={scroll} style={st.flex} keyboardShouldPersistTaps="handled">
         <Now s={s} motion={motion} />
+        {onShowBar && <Pressable accessibilityRole="switch" accessibilityLabel="Show mini-player"
+          aria-checked={showBar} accessibilityState={{checked:showBar}} onPress={() => onShowBar(!showBar)}
+          style={({pressed})=>[st.pinRow, pressed && {backgroundColor:C.rowPressed}]}>
+          <T style={[st.trackTitle,st.flex]}>Show mini-player</T>
+          <T style={[st.small, showBar && {color:C.accent}]}>{showBar ? 'On' : 'Off'}</T>
+          <View style={[st.switchBar,showBar && {backgroundColor:C.chipOn,alignItems:'flex-end'}]}>
+            <View style={[st.switchKnob,{backgroundColor:showBar ? C.chipOnText : C.menuText}]} />
+          </View>
+        </Pressable>}
         {s.ready && (page === 'Albums' ? <Albums s={s} /> : page === 'Radio' ? <Radio s={s} /> :
           page === 'Podcasts' ? <Podcasts s={s} /> : <Queue s={s} />)}
       </ScrollView>
@@ -530,6 +559,13 @@ const st = StyleSheet.create({
   tab:{flexGrow:1,flexBasis:0,alignItems:'center',justifyContent:'center',minHeight:43,borderBottomWidth:2,borderBottomColor:'transparent'},
   tabText:{fontFamily:F.semi,fontSize:13.5,color:C.menuSub},
   section:{padding:14,gap:12,paddingBottom:24},
+  pinRow:{minHeight:46,paddingVertical:5,paddingHorizontal:14,flexDirection:'row',alignItems:'center',gap:9,borderBottomWidth:1,borderColor:C.line},
+  switchBar:{width:42,height:24,borderRadius:13,borderWidth:1,borderColor:C.chipOnEdge,backgroundColor:C.menuBg,padding:3},
+  switchKnob:{width:16,height:16,borderRadius:8},
+  shelves:{flexDirection:'row',flexWrap:'wrap',columnGap:'2%',rowGap:8},
+  albumCell:{width:'23.5%',padding:2,backgroundColor:C.paneBg,borderRadius:8,borderWidth:2,borderColor:C.line},
+  albumCover:{width:'100%',aspectRatio:1,borderRadius:4},
+  tick:{position:'absolute',right:3,bottom:3,width:20,height:20,borderRadius:10,backgroundColor:gold,alignItems:'center',justifyContent:'center'},
   heading:{fontSize:18,fontFamily:C.titleFont,color:C.menuText},
   small:{fontSize:13,lineHeight:19,color:C.menuSub},
   pane:{padding:12,gap:11,borderColor:C.paneEdge,borderWidth:1,borderRadius:12,backgroundColor:C.paneBg},
