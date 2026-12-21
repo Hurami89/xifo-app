@@ -3,10 +3,12 @@
 // (levels, jobs, crafts, fishing, gil, play time, quests, titles, key items, your squad). "Got it" keeps the new copy.
 // The first time there is nothing to compare with, so it only keeps the copy. (2.0) What your auction house orders did
 // (the launcher's lines, newer than the last "Got it") shows with each character too.
-import React, { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Btn, C, F, T, Win } from './ui';
-import { Card, JOBS, Market } from './armory';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { faceOf } from './faces';
+import { C, F, Icon, T, Win } from './ui';
+import { Card, JOBS, Market, Pending, jobLine } from './armory';
 import { getJSON, setJSON } from './store';
 
 const KEY = 'away.last';
@@ -58,50 +60,169 @@ export function changes(was: Snap, now: Snap): string[] {
   return out;
 }
 
-export default function SinceAway({ cards, market }: { cards: Card[] | null; market?: Market | null }) {
+type Props = {
+  cards: Card[] | null;
+  market?: Market | null;
+  pending?: Pending[];
+  paired?: boolean;
+  selectedName?: string;
+  onMe?: () => void;
+  onMarket?: () => void;
+};
+
+// The clock is an absolute timestamp. It stays accurate while this tab sleeps and when cards come from cache.
+function syncStamp(seconds: number) {
+  if (!seconds) return 'Sync time unavailable';
+  const t = new Date(seconds * 1000);
+  return 'Synced ' + t.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) +
+    ' · ' + t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+export default function SinceAway({ cards, market, paired = true, selectedName, pending = [], onMe, onMarket }: Props) {
   const [was, setWas] = useState<Record<string, Snap> | null | undefined>(undefined);
   const [seen, setSeen] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState(false);
   useEffect(() => { getJSON<Record<string, Snap> | null>(KEY, null).then(setWas); }, []);
   useEffect(() => { getJSON<number>(SEEN, 0).then(setSeen); }, []);
-  const news = seen === null ? [] : (market?.news || []).filter((n) => n[0] > seen);
 
-  // the first time: keep a copy to compare with next time, show nothing
+  const snaps = useMemo(() => Object.fromEntries((paired && cards ? cards : []).map((c) => [c.name, snapOf(c)])), [paired, cards]);
   useEffect(() => {
-    if (was === null && cards && cards.length) {
-      const snap = Object.fromEntries(cards.map((c) => [c.name, snapOf(c)]));
-      setJSON(KEY, snap);
-      setWas(snap);
+    if (paired && was === null && cards?.length) {
+      setJSON(KEY, snaps);
+      setWas(snaps);
     }
-  }, [was, cards]);
+  }, [paired, was, cards, snaps]);
 
-  if (!cards || !cards.length || !was) return null;
-  const rows = cards.map((c) => ({ name: c.name, lines: [...(was[c.name] ? changes(was[c.name], snapOf(c)) : [`${c.name} is new on this phone`]),
-    ...news.filter((n) => n[1] === c.name).map((n) => `Auction House: ${n[2]}`)] }))
-    .filter((r) => r.lines.length);
-  if (!rows.length) return null;
+  // Group progress and auction results by the character who earned them. Never acknowledge on open.
+  const rows = useMemo(() => {
+    if (!paired || !cards || !was || seen === null) return [];
+    const news = (market?.news || []).filter((n) => n[0] > seen);
+    return cards.map((c) => {
+      const lines = was[c.name] ? changes(was[c.name], snaps[c.name]) : ['New on this phone'];
+      const sales = news.filter((n) => n[1] === c.name).map((n) => n[2]);
+      return { name: c.name, lines, sales };
+    }).filter((r) => r.lines.length + r.sales.length);
+  }, [paired, cards, was, seen, market, snaps]);
+
+  if (!paired || !cards?.length) {
+    if (!onMe || (paired && !cards)) return null;
+    return (
+      <Win title="" style={st.box} bodyStyle={st.flush}>
+        <Pressable onPress={onMe} accessibilityRole="button" style={({ pressed }) => [st.row, pressed && st.pressed]}>
+          <Icon name="person" color={C.accent} size={24} />
+          <View style={st.fill}>
+            <T style={st.head}>{paired ? 'Sync a character' : 'Pair your launcher'}</T>
+            <T style={st.muted}>{paired ? 'Use Sync Now in the launcher, then refresh Me.' : 'Connect your characters, squad and orders.'}</T>
+          </View>
+          <T style={st.arrow}>›</T>
+        </Pressable>
+      </Win>
+    );
+  }
+
+  // Home can receive a shared selection. Otherwise show the most recently synced character, never a guessed login.
+  const selected = cards.find((c) => c.name === selectedName);
+  const c = selected || cards.reduce((a, b) => (b._synced || 0) > (a._synced || 0) ? b : a);
+  const jobs = JOBS[c.mjob - 1] ? jobLine(c) : '';
+  const waiting = pending.filter((p) => p.char === c.name);
+  const orders = waiting.reduce((n, p) => n + (p.market?.buys?.length || 0) + (p.market?.sells?.length || 0), 0);
+  const catches = waiting.reduce((n, p) => n + (p.count || 0), 0);
+  const updates = rows.reduce((n, r) => n + r.lines.length + r.sales.length, 0);
+  const compact = updates > 2 && !expanded;
   const done = () => {
-    const snap = Object.fromEntries(cards.map((c) => [c.name, snapOf(c)]));
-    setJSON(KEY, snap);
-    setWas(snap);
+    setJSON(KEY, snaps);
+    setWas(snaps);
     const last = Math.max(seen || 0, ...(market?.news || []).map((n) => n[0]));
     setJSON(SEEN, last);
     setSeen(last);
+    setExpanded(false);
   };
+
+  const queue = (label: string, action: (() => void) | undefined, destination: string) => (
+    <Pressable accessibilityRole={action ? 'button' : undefined} disabled={!action} onPress={action}
+      accessibilityLabel={action ? label + '. Open ' + destination : label}
+      style={({ pressed }) => [st.queue, pressed && st.pressed]}>
+      <View style={st.gem} />
+      <T style={[st.fill, st.queued]}>{label}</T>
+      {action && <T style={st.arrow}>›</T>}
+    </Pressable>
+  );
+
   return (
-    <Win title="Since you were away" style={{ marginBottom: 12 }}>
-      {rows.map((r) => (
-        <View key={r.name} style={st.char}>
-          <T style={st.name}>{r.name}</T>
-          {r.lines.map((l, i) => <T key={i} style={st.line}>• {l}</T>)}
+    <Win title="" style={st.box} bodyStyle={st.flush}>
+      <Pressable accessibilityRole={onMe ? 'button' : undefined} onPress={onMe} disabled={!onMe}
+        accessibilityHint={onMe ? 'Open My characters' : undefined} style={({ pressed }) => pressed && st.pressed}>
+        <LinearGradient colors={C.name === 'aero' ? ['#185A9A', '#093C79'] : C.titleGrad as [string, string, ...string[]]}
+          start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.5 }} style={st.row}>
+          <View style={st.frame}><Image accessible={false} source={faceOf(c.race, c.face)} style={st.face} /></View>
+          <View style={st.fill}>
+            <View style={st.identity}>
+              <T style={st.name}>{c.name}</T>
+              {jobs ? <T style={st.job}>{jobs}</T> : null}
+            </View>
+            <T style={st.when}>{syncStamp(c._synced)}</T>
+          </View>
+          {onMe && <T style={[st.arrow, { color: C.titleText }]}>›</T>}
+        </LinearGradient>
+      </Pressable>
+      {orders > 0 && queue(`${orders} market order${orders === 1 ? '' : 's'} queued for PLAY`, onMarket, 'Auction House')}
+      {catches > 0 && queue(`${catches} catch${catches === 1 ? '' : 'es'} waiting for PLAY`, onMe, 'My characters')}
+      {updates > 0 && (
+        <View style={st.log}>
+          <Pressable onPress={() => setExpanded((v) => !v)} accessibilityRole={updates > 2 ? 'button' : undefined}
+            accessibilityState={updates > 2 ? { expanded } : undefined} disabled={updates <= 2} style={st.logHead}>
+            <T style={[st.head, st.fill]}>Since you were away</T>
+            {updates > 2 && <T style={st.action}>{compact ? `View all (${updates})` : 'Show less'}</T>}
+          </Pressable>
+          {(compact ? rows.slice(0, 1) : rows).map((r) => (
+            <View key={r.name} style={st.char}>
+              {cards.length > 1 && <T style={st.charName}>{r.name}</T>}
+              {(compact ? r.lines.slice(0, 2) : r.lines).map((line, i) => <T key={i} style={st.line}>{line}</T>)}
+              {(compact ? r.sales.slice(0, Math.max(0, 2 - r.lines.length)) : r.sales).map((sale, i) => (
+                <T key={'sale' + i} style={st.line}><T style={st.charName}>AH  </T>{sale}</T>
+              ))}
+            </View>
+          ))}
+          {!compact && (
+            <View style={st.actions}>
+              {onMarket && rows.some((r) => r.name === c.name && r.sales.length > 0) && (
+                <Pressable onPress={onMarket} accessibilityRole="button" style={st.touch}><T style={st.action}>Auction House ›</T></Pressable>
+              )}
+              <Pressable onPress={done} accessibilityRole="button" accessibilityLabel="Mark these updates as read" style={st.touch}>
+                <Icon name="check" color={C.link} size={14} /><T style={st.action}>Got it</T>
+              </Pressable>
+            </View>
+          )}
         </View>
-      ))}
-      <View style={{ alignItems: 'flex-start', marginTop: 6 }}><Btn small primary label="Got it" onPress={done} /></View>
+      )}
     </Win>
   );
 }
 
 const st = StyleSheet.create({
-  char: { marginBottom: 8 },
-  name: { fontFamily: F.bold, fontSize: 16, color: C.accent, marginBottom: 2 },
+  box: { marginBottom: 10 },
+  flush: { padding: 0 },
+  pressed: { opacity: 0.8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  fill: { flex: 1, minWidth: 0 },
+  frame: { borderWidth: 1, borderColor: C.titleText, borderRadius: 6, padding: 2, backgroundColor: '#10182D' },
+  face: { width: 42, height: 42, borderRadius: 3 },
+  identity: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },
+  name: { fontFamily: C.titleFont, fontSize: 18, color: C.titleText, flexShrink: 1 },
+  job: { fontFamily: F.semi, fontSize: 13, color: '#E5EDFF' },
+  when: { fontSize: 12.5, color: '#D4E3FD', marginTop: 2 },
+  arrow: { fontFamily: F.semi, fontSize: 23, color: C.link },
+  muted: { color: C.dim, fontSize: 13.5, marginTop: 2 },
+  queue: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, minHeight: 44, borderTopWidth: 1, borderTopColor: C.rowLine },
+  gem: { width: 7, height: 7, backgroundColor: C.accent, transform: [{ rotate: '45deg' }] },
+  queued: { fontFamily: F.semi, fontSize: 14, paddingVertical: 7 },
+  log: { borderTopWidth: 1, borderTopColor: C.rowLine, paddingHorizontal: 12 },
+  logHead: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingVertical: 5 },
+  head: { fontFamily: F.bold, fontSize: 15.5, color: C.accent },
+  action: { fontFamily: F.semi, fontSize: 14, color: C.link, flexShrink: 1 },
+  char: { paddingBottom: 9 },
+  charName: { fontFamily: F.bold, fontSize: 14, color: C.accent },
   line: { fontSize: 14, lineHeight: 20 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', columnGap: 16, borderTopWidth: 1, borderTopColor: C.rowLine },
+  touch: { minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', paddingVertical: 6, maxWidth: '100%' },
 });

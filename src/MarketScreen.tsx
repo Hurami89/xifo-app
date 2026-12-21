@@ -98,21 +98,30 @@ export function gearLine(level: number, jobs: number): string {
 // The launcher sends names such as "Ochiudos Kote" without the catalog apostrophe.
 const marketName = (name: string) => name.toLowerCase().replace(/['’]/g, '');
 
-/** What is for sale, with the usual price beside it, searched by name and (with a newer launcher) narrowed to the
- *  game's categories: gear by level, the rest by name. Exported for the tests. */
-export function ahRows(m: Market | null | undefined, text: string, cats: number[] | null = null): AhRow[] {
+// Match the launcher's immutable snapshot. Normalize names and join sale prices once,
+// then sort only when the category changes. Searching preserves the visible order.
+function auctionIndex(m: Market | null | undefined) {
   if (!m) return [];
   const usual = new Map(m.sold.map(([i, s, p]) => [`${i}:${s}`, p]));
+  return m.on.map(([id, stack, price, count]) => {
+    const name = nameIn(m, id);
+    const [cat = 0, level = 0, jobs = 0] = m.info?.[String(id)] || [];
+    const row: AhRow = { id, stack, name, price, count, level, jobs, usual: usual.get(`${id}:${stack}`) || 0 };
+    return { row, cat, key: marketName(name) };
+  });
+}
+function categoryRows(index: ReturnType<typeof auctionIndex>, cats: number[] | null) {
+  const want = cats && new Set(cats);
+  return index.filter(entry => !want || want.has(entry.cat)).sort(({row:a}, {row:b}) =>
+    (want ? a.level - b.level : 0) || a.name.localeCompare(b.name) || a.stack - b.stack);
+}
+function searchRows(index: ReturnType<typeof auctionIndex>, text: string) {
   const q = marketName(text.trim());
   const kote = /^o\.?\s*kote$/.test(q);
-  const info = m.info || {};
-  const want = cats && m.info ? new Set(cats) : null;
-  return m.on
-    .filter(([id]) => !want || want.has((info[String(id)] || [0])[0]))
-    .map(([id, stack, price, count]) => ({ id, stack, price, count, usual: usual.get(`${id}:${stack}`) || 0, name: nameIn(m, id),
-      level: (info[String(id)] || [0, 0, 0])[1] || 0, jobs: (info[String(id)] || [0, 0, 0])[2] || 0 }))
-    .filter((r) => !q || marketName(r.name).includes(q) || (kote && r.id === 13952))
-    .sort((a, b) => (want ? a.level - b.level : 0) || a.name.localeCompare(b.name) || a.stack - b.stack);
+  return index.filter(entry => !q || entry.key.includes(q) || (kote && entry.row.id === 13952)).map(entry => entry.row);
+}
+export function ahRows(m: Market | null | undefined, text: string, cats: number[] | null = null): AhRow[] {
+  return searchRows(categoryRows(auctionIndex(m), m?.info ? cats : null), text);
 }
 
 /** Keep at most 200 item rows mounted, but let the player browse the full filtered snapshot. */
@@ -324,10 +333,11 @@ function SellYours({ c, id, m, stacks, free, done }: { c: Card; id: number; m: M
   );
 }
 
-export default function MarketScreen({ side, cards, market, pending, paired, reload }: {
+export default function MarketScreen({ side, cards, market, pending, paired, reload, selectedName, select }: {
   side: Side; cards: Card[] | null; market: Market | null; pending: Pending[]; paired: boolean; reload: () => void;
+  selectedName?: string; select: (name: string) => void;
 }) {
-  const [pick, setPick] = useState(0);
+  const pick = Math.max(0, cards?.findIndex(c => c.name === selectedName) ?? 0);
   const [text, setText] = useState('');
   const [bag, setBag] = useState('All');
   const [view, setView] = useState<AhView>('browse');
@@ -340,12 +350,15 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
   const [note, setNote] = useState('');
   const [base, setBase] = useState(LINKS.website);
   useEffect(() => { siteUrl().then(setBase).catch(() => {}); }, []);
-  useEffect(() => { setOpen(''); }, [side, view, pick]);
+  useEffect(() => { setOpen(''); }, [side, view, selectedName]);
+  useEffect(() => { setNote(''); setBag('All'); setPageIndex(0); }, [selectedName]);
   const c = cards && cards.length ? cards[Math.min(pick, cards.length - 1)] : null;
   const stacks = useMemo(() => (c ? availableStacks(c, pending, market) : []), [c, pending, market]);
   const bags = useMemo(() => ['All', ...Array.from(new Set(stacks.map((s) => s.bag)))], [stacks]);
   const shown = useMemo(() => filterStacks(stacks, text, bags.includes(bag) ? bag : 'All'), [stacks, text, bag, bags]);
-  const matches = useMemo(() => ahRows(market, ahText, menuCats(group, cat)), [market, ahText, group, cat]);
+  const index = useMemo(() => auctionIndex(market), [market]);
+  const category = useMemo(() => categoryRows(index, market?.info ? menuCats(group, cat) : null), [index, market, group, cat]);
+  const matches = useMemo(() => searchRows(category, ahText), [category, ahText]);
   const { page, pages, rows } = ahPage(matches, pageIndex);
   useEffect(() => { setPageIndex(0); setOpen(''); }, [ahText, group, cat]);
   const turnPage = (next: number) => {
@@ -375,7 +388,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
     <ScrollView ref={scroll} contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled">
       {cards && cards.length > 1 ? (
         <Seg items={cards.map((k, i) => ({ id: String(i), label: k.name }))} value={String(pick)}
-          onChange={(v) => setPick(Number(v))} style={{ marginBottom: 10 }} />
+          onChange={(v) => select(cards[Number(v)].name)} style={{ marginBottom: 10 }} />
       ) : null}
       {noteBox}
       {!c ? <T style={st.warn}>Pair the app and sync your characters in the launcher to see your bags.</T> : side === 'bags' ? (

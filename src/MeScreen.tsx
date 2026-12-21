@@ -1,10 +1,10 @@
 // ME: your own characters, as the launcher synced them (pair the phone once with a code from the launcher).
 // (2026-11-26) Only what a character has is shown: the gear it wears, the jobs it has levelled, the crafts it has raised.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Image, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { ART, Btn, C, F, Field, T, Win } from './ui';
 import { faceOf } from './faces';
-import { Card, cachedMe, claim, ERA_JOBS, JOBS, jobLine, me, modeName, NATIONS, Pending, RACES, siteUrl } from './armory';
+import { Card, claim, ERA_JOBS, JOBS, jobLine, modeName, NATIONS, Pending, RACES, siteUrl } from './armory';
 import { LINKS, setJSON } from './store';
 import RecruitMerits from './RecruitMerits';
 import GambitsButton from './GambitsScreen';
@@ -54,39 +54,23 @@ export function PairBox({ onPaired, title = 'Pair with my launcher' }: { onPaire
   );
 }
 
-export default function MeScreen({ onCards, view = 'char' }: { onCards?: (cards: Card[]) => void; view?: 'char' | 'squad' }) {
-  const [cards, setCards] = useState<Card[] | null>(null);
-  const [pending, setPending] = useState<Pending[]>([]);
-  const [pick, setPick] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [paired, setPaired] = useState(true);
-  const [note, setNote] = useState('');
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    const cached = await cachedMe();
-    if (cached && cards === null) { setCards(cached.cards); setPending(cached.pending); onCards?.(cached.cards); }
-    const out = await me();
-    setLoading(false);
-    if (out.unpaired) { setPaired(false); setCards(null); return; }
-    setPaired(true);
-    if (out.cards) { setCards(out.cards); setPending(out.pending || []); onCards?.(out.cards); setNote(''); }
-    else setNote(out.error || '');
-  }, [cards, onCards]);
-
-  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
+export default function MeScreen({ view = 'char', cards, pending, paired, loading, note, selectedName, select, reload, clearCards }: {
+  view?: 'char' | 'squad'; cards: Card[] | null; pending: Pending[]; paired: boolean; loading: boolean; note: string;
+  selectedName?: string; select: (name: string) => void; reload: () => void; clearCards: () => void;
+}) {
+  useEffect(() => { reload(); }, [reload]);
+  const pick = Math.max(0, cards?.findIndex(c => c.name === selectedName) ?? 0);
   if (!paired) {
-    return <ScrollView contentContainerStyle={st.wrap}><PairBox onPaired={load} /></ScrollView>;
+    return <ScrollView contentContainerStyle={st.wrap}><PairBox onPaired={reload} /></ScrollView>;
   }
   const c = cards && cards[Math.min(pick, cards.length - 1)];
   return (
-    <ScrollView contentContainerStyle={st.wrap} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
+    <ScrollView contentContainerStyle={st.wrap} refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}>
       {note ? <T style={st.warn}>{note}</T> : null}
       {cards && cards.length > 1 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingBottom: 8 }}>
           {cards.map((k, i) => (
-            <Pressable key={k.name} onPress={() => setPick(i)} style={[st.chip, i === pick && st.chipOn]}>
+            <Pressable key={k.name} accessibilityRole="button" accessibilityState={{selected: i === pick}} onPress={() => select(k.name)} style={[st.chip, i === pick && st.chipOn]}>
               <Image source={faceOf(k.race, k.face)} style={st.chipFace} />
               <T style={[st.chipName, i === pick && { color: C.chipOnText }]}>{k.name}</T>
             </Pressable>
@@ -102,9 +86,9 @@ export default function MeScreen({ onCards, view = 'char' }: { onCards?: (cards:
       {c && view === 'squad' && <SquadPage c={c} />}
       {cards === null && !loading && <T style={st.warn}>Pull down to load your characters.</T>}
       <View style={{ flexDirection: 'row', gap: 6, justifyContent: 'center', marginTop: 4 }}>
-        <Btn small label="Refresh" onPress={load} />
+        <Btn small label="Refresh" onPress={reload} />
         <Btn small label="Unpair this phone" onPress={() => {
-          const go = async () => { await setJSON('armory.phone', ''); await setJSON('armory.me', null); setCards(null); setPaired(false); };
+          const go = async () => { await setJSON('armory.phone', ''); await setJSON('armory.me', null); clearCards(); };
           if (Platform.OS === 'web') return go();
           Alert.alert('Unpair', 'Forget the launcher on this phone? You can pair again with a new code.', [{ text: 'Cancel' }, { text: 'Unpair', style: 'destructive', onPress: go }]);
         }} />

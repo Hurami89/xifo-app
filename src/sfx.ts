@@ -79,8 +79,12 @@ export function sfx(name: Fx, volume = 0.8) {
   try { p.volume = volume; p.seekTo(0); p.play(); } catch {}
 }
 
+let vsrActive = false;
+export function reserveMusic(active: boolean) {
+  if (vsrActive !== active) { vsrActive = active; apply(); }
+}
 function apply() {
-  const want = S.music && !away ? S.want : null;
+  const want = S.music && !away && !vsrActive ? S.want : null;
   if (playing && playing !== want) {
     try { tracks[playing]?.pause(); } catch {}
     playing = null;

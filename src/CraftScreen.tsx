@@ -8,8 +8,8 @@
 // With Auto on it keeps crafting; while the app is closed that time is crafted when it opens again (at most
 // E.CATCHUP_HOURS, until the materials or the gil run out).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Btn, C, F, Field, Pane, Strip, T, Win } from './ui';
+import { AppState, Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Btn, C, F, Field, Icon, Pane, Strip, T, Win } from './ui';
 import { faceOf } from './faces';
 import { Card, cachedMe, CraftPart, me, newId, Pending, Report, sendReport, siteUrl, spentElsewhere } from './armory';
 import ToolGear from './ToolGearPanel';
@@ -52,6 +52,30 @@ const partOf = (b: E.Bench): CraftPart => ({
 });
 const hasWork = (b: E.Bench) => b.n > 0 || b.gil > 0 || (b.earned || 0) > 0 || Object.keys(b.made).length > 0 || Object.keys(b.used).length > 0 || b.skill.some((v) => v !== 0);
 
+// Name searches always span all skill levels, within the character's available content.
+export function recipePage(craft: number, tags: number[], mine: number, all: boolean, desynth: boolean, find: string, index: number) {
+  const size = 30;
+  const text = find.trim().toLowerCase();
+  const list = (desynth ? E.DESYNTHS : E.RECIPES).filter((r) => r.craft === craft && tags.includes(r.tag)
+    && (text ? r.name.toLowerCase().includes(text) : all || (r.level >= mine - 5 && r.level <= mine + 15)));
+  const total = list.length;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const page = Math.max(0, Math.min(index, pages - 1));
+  const start = page * size;
+  const end = Math.min(total, start + size);
+  return { rows: list.slice(start, end), total, page, pages, first: total ? start + 1 : 0, end };
+}
+
+// The engine multiplies raw chances. Two impossible subcrafts can even make the product positive.
+export function displayOdds(r: E.Recipe, skills: E.Skills, world: E.World) {
+  const odds = E.odds(r, skills, world);
+  if (!r.desynth && r.skills.some(([c, level]) =>
+    E.successRate(E.difficulty(level, E.skillFor(skills, c))) + (skills.ring?.[c] ? 1 : 0) <= 0)) {
+    return { ...odds, success: 0 };
+  }
+  return odds;
+}
+
 export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsHint: Card[] | null; goMe: () => void; active?: boolean }) {
   const [cards, setCards] = useState<Card[] | null>(cardsHint);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -68,6 +92,12 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
   const [find, setFind] = useState('');
   const [all, setAll] = useState(false);
   const [desynth, setDesynth] = useState(false);   // (2026-12-10, Akiraheaven) the recipe list shows desynthesis
+  const [recipeIndex, setRecipeIndex] = useState(0);
+  const recipeScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const recipeAnchor = useRef(0);
+  const recipeOffset = useRef(0);
+  const { height, fontScale } = useWindowDimensions();
+  useEffect(() => { setRecipeIndex(0); }, [who]);
   const saveRef = useRef<Save>(save);
   const saveFor = useRef<string | null>(null);     // whose save saveRef holds (timers and the sender outlive a render)
   const lineId = useRef(0);
@@ -431,61 +461,99 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
   if (view === 'recipes') {
     const tab = save.tab;
     const mine = Math.floor(x.skills.skill[tab] / 10);
-    const text = find.trim().toLowerCase();
-    const list = (desynth ? E.DESYNTHS : E.RECIPES).filter((r) => r.craft === tab && x.world.tags.includes(r.tag)
-      && (text ? r.name.toLowerCase().includes(text) : all || (r.level >= mine - 5 && r.level <= mine + 15)));
+    const { rows, page, pages, first, end, total } = recipePage(tab, x.world.tags, mine, all, desynth, find, recipeIndex);
+    const pinSearch = height >= 540 * Math.max(1, fontScale);
+    const turnPage = (next: number) => {
+      setRecipeIndex(next);
+      // Avoid jumping past the craft selector when a search starts near the top.
+      if (recipeOffset.current > recipeAnchor.current) recipeScroll.current?.scrollTo({ y: recipeAnchor.current, animated: false });
+    };
+    const search = (value: string) => { setFind(value); turnPage(0); };
+    const arrow = (forward: boolean) => {
+      const disabled = forward ? page === pages - 1 : page === 0;
+      return (
+        <Pressable accessibilityRole="button" accessibilityLabel={forward ? 'Next recipe page' : 'Previous recipe page'}
+          accessibilityState={{ disabled }} disabled={disabled} onPress={() => turnPage(page + (forward ? 1 : -1))}
+          style={({ pressed }) => [st.pageArrow, disabled && { opacity: 0.4 }, pressed && st.rowOn]}>
+          <Icon name="back" size={18} color={C.link} style={forward ? { transform: [{ rotate: '180deg' }] } : undefined} />
+        </Pressable>
+      );
+    };
     return (
-      <ScrollView contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled">
-        {head}
-        <Win title="Recipes" right={<Btn small label="‹ Workbench" onPress={() => setView('bench')} style={st.headBtn} />}>
-          {/* (2026-12-12, Fishsticks) the eight crafts wrap onto a second row: on Windows a sideways list can't be dragged,
-              so the crafts past the window's edge could not be reached */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, paddingBottom: 6 }}>
-            {E.CRAFTS.map((name, i) => (
-              <Pressable key={name} onPress={() => update((d) => { d.tab = i; })} style={[st.tab, tab === i && st.chipOn]}>
-                <T style={[st.tabName, tab === i && { color: C.chipOnText }]}>{name}</T>
-                <T style={[st.tabSkill, tab === i && { color: C.chipOnText }]}>{E.fmtSkill(x.skills.skill[i])}</T>
-              </Pressable>
-            ))}
-          </View>
-          <View style={st.findRow}>
-            <Field value={find} onChangeText={setFind} placeholder="Find a recipe" autoCapitalize="none" autoCorrect={false} boxStyle={{ flex: 1 }} />
-            <Btn small label={all ? 'Near my level' : 'All levels'} onPress={() => setAll(!all)} />
-          </View>
-          {/* (2026-12-10, Akiraheaven: "desynth stuff in the app craftzilla") */}
-          <View style={st.findRow}>
-            <Btn small active={!desynth} label="Synthesis" onPress={() => setDesynth(false)} />
-            <Btn small active={desynth} label="Desynthesis" onPress={() => setDesynth(true)} />
-          </View>
-          <T style={st.note}>{E.CRAFTS[tab]} {E.fmtSkill(x.skills.skill[tab])} · {RANKS[x.skills.rank[tab]] || 'Amateur'} (cap {(x.skills.rank[tab] + 1) * 10}). Skill rises only on recipes above your level.</T>
-          <Pane>
-            {list.length ? list.slice(0, 150).map((r) => {
-              const why = E.blocked(r, x.skills, x.world, x.keys, (id) => have(id));
-              const o = E.odds(r, x.skills, x.world);
-              const up = r.skills.some(([c, lv]) => lv > Math.floor(x.skills.skill[c] / 10) && x.skills.skill[c] < (x.skills.rank[c] + 1) * 100);
-              const need = E.needOf(r);
-              return (
-                <Pressable key={r.id} disabled={why === 'skill'} onPress={() => { stop(); update((d) => { d.recipe = r.id; }); setView('bench'); sfx('select'); }}
-                  style={({ pressed }) => [st.row, pressed && st.rowOn, why === 'skill' && { opacity: 0.45 }]}>
-                  <View style={[st.dot, { backgroundColor: E.ELEMENT_COLORS[E.elementOf(r.crystal)] }]} />
-                  <View style={{ flex: 1 }}>
-                    <T style={st.rowText}>{r.level} · {r.name}{!r.desynth && r.qty[0] > 1 ? ` x${r.qty[0]}` : ''}</T>
-                    <T style={st.rowSub} numberOfLines={2}>{r.desynth
-                      ? `gives ${r.results.filter((id, i, a) => a.indexOf(id) === i).map((id) => E.itemName(id)).join(' or ')}`
-                      : Object.entries(need).map(([id, n]) => `${n > 1 ? `${n} ` : ''}${E.itemName(Number(id))}`).join(', ')}
-                      {r.skills.length > 1 ? ` · also ${r.skills.filter(([c]) => c !== r.craft).map(([c, lv]) => `${E.CRAFTS[c]} ${lv}`).join(', ')}` : ''}</T>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <T style={[st.rowSub, up && !why && { color: C.feedSkill, fontFamily: F.bold }]}>
-                      {why === 'key' ? `needs ${E.KEY_ITEMS[String(r.ki)] || 'a key item'}` : why === 'skill' ? 'too hard' : why === 'rare' ? 'you have it' : up ? 'skill up' : ''}</T>
-                    <T style={st.rowSub}>{Math.round(o.success)}%</T>
-                  </View>
+      <ScrollView ref={recipeScroll} contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled"
+        stickyHeaderIndices={pinSearch ? [1] : []}
+        onScroll={e => { recipeOffset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={80}>
+        <View onLayout={e => { const { y, height: h } = e.nativeEvent.layout; recipeAnchor.current = y + h; }}>
+          {head}
+          <Win title="Recipes" right={<Btn small label="‹ Workbench" onPress={() => setView('bench')} style={st.headBtn} />}>
+            {/* (2026-12-12, Fishsticks) the eight crafts wrap onto a second row: on Windows a sideways list can't be dragged,
+                so the crafts past the window's edge could not be reached */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, paddingBottom: 6 }}>
+              {E.CRAFTS.map((name, i) => (
+                <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected: tab === i }}
+                  onPress={() => { turnPage(0); update((d) => { d.tab = i; }); }} style={[st.tab, tab === i && st.chipOn]}>
+                  <T style={[st.tabName, tab === i && { color: C.chipOnText }]}>{name}</T>
+                  <T style={[st.tabSkill, tab === i && { color: C.chipOnText }]}>{E.fmtSkill(x.skills.skill[i])}</T>
                 </Pressable>
-              );
-            }) : <T style={st.none}>No {desynth ? 'desynthesis' : 'recipes'} here{text ? ' by that name' : ' near your level'}.</T>}
-            {list.length > 150 ? <T style={st.none}>{list.length - 150} more: type a name to find them.</T> : null}
-          </Pane>
-        </Win>
+              ))}
+            </View>
+            {/* (2026-12-10, Akiraheaven: "desynth stuff in the app craftzilla") */}
+            <View style={st.findRow}>
+              <Btn small active={!desynth} label="Synthesis" onPress={() => { setDesynth(false); turnPage(0); }} />
+              <Btn small active={desynth} label="Desynthesis" onPress={() => { setDesynth(true); turnPage(0); }} />
+            </View>
+            <T style={st.note}>{E.CRAFTS[tab]} {E.fmtSkill(x.skills.skill[tab])} · {RANKS[x.skills.rank[tab]] || 'Amateur'} (cap {(x.skills.rank[tab] + 1) * 10}). Skill rises only on recipes above your level.</T>
+          </Win>
+        </View>
+        <View style={st.recipeTools}>
+          <View style={st.findRow}>
+            <Field value={find} onChangeText={search} placeholder="Find a recipe" accessibilityLabel="Find a recipe at any level"
+              autoCapitalize="none" autoCorrect={false} boxStyle={{ flexGrow: 1, flexBasis: 128 }} />
+            {find ? <Btn small label="Clear" onPress={() => search('')} /> :
+              <Btn small label={all ? 'Near my level' : 'All levels'} onPress={() => { setAll(!all); turnPage(0); }} />}
+          </View>
+          <View style={st.pager}>
+            {pages > 1 && arrow(false)}
+            <View accessibilityLiveRegion="polite" style={st.pageCount}>
+              <T style={st.range}>{total ? `${first}–${end} of ${total}` : 'No matches'}</T>
+              <T style={[st.rowSub, { textAlign: 'center' }]}>{E.CRAFTS[tab]} · {all || find.trim() ? 'All levels' : 'Near my level'}</T>
+            </View>
+            {pages > 1 && arrow(true)}
+          </View>
+        </View>
+        <Pane style={st.results}>
+          {rows.length ? rows.map((r) => {
+            const why = E.blocked(r, x.skills, x.world, x.keys, (id) => have(id));
+            const o = displayOdds(r, x.skills, x.world);
+            const up = r.skills.some(([c, lv]) => lv > Math.floor(x.skills.skill[c] / 10) && x.skills.skill[c] < (x.skills.rank[c] + 1) * 100);
+            const need = E.needOf(r);
+            return (
+              <Pressable key={r.id} accessibilityRole="button" accessibilityState={{ disabled: why === 'skill' }}
+                disabled={why === 'skill'} onPress={() => { stop(); update((d) => { d.recipe = r.id; }); setView('bench'); sfx('select'); }}
+                style={({ pressed }) => [st.row, pressed && st.rowOn, why === 'skill' && { opacity: 0.45 }]}>
+                <View style={[st.dot, { backgroundColor: E.ELEMENT_COLORS[E.elementOf(r.crystal)] }]} />
+                <View style={{ flex: 1 }}>
+                  <T style={st.rowText}>{r.level} · {r.name}{!r.desynth && r.qty[0] > 1 ? ` x${r.qty[0]}` : ''}</T>
+                  <T style={st.rowSub} numberOfLines={2}>{r.desynth
+                    ? `gives ${r.results.filter((id, i, a) => a.indexOf(id) === i).map((id) => E.itemName(id)).join(' or ')}`
+                    : Object.entries(need).map(([id, n]) => `${n > 1 ? `${n} ` : ''}${E.itemName(Number(id))}`).join(', ')}
+                    {r.skills.length > 1 ? ` · also ${r.skills.filter(([c]) => c !== r.craft).map(([c, lv]) => `${E.CRAFTS[c]} ${lv}`).join(', ')}` : ''}</T>
+                </View>
+                <View style={{ alignItems: 'flex-end', maxWidth: '32%' }}>
+                  <T style={[st.rowSub, up && !why && { color: C.feedSkill, fontFamily: F.bold }]}>
+                    {why === 'key' ? `needs ${E.KEY_ITEMS[String(r.ki)] || 'a key item'}` : why === 'skill' ? 'too hard' : why === 'rare' ? 'you have it' : up ? 'skill up' : ''}</T>
+                  <T style={st.rowSub}>{Math.round(o.success)}%</T>
+                </View>
+              </Pressable>
+            );
+          }) : <T style={st.none}>{find.trim() ? 'Try a different name or clear the search.' :
+            all ? 'No recipes for this craft in your world.' : 'Try All levels to see more recipes.'}</T>}
+        </Pane>
+        {pages > 1 && !pinSearch && <View style={[st.pager, st.lastPage]}>
+          {arrow(false)}
+          <T style={st.range}>Page {page + 1} of {pages}</T>
+          {arrow(true)}
+        </View>}
       </ScrollView>
     );
   }
@@ -528,7 +596,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
   const running = save.run && recipe && save.run.recipe === recipe.id ? save.run : null;
   const left = running ? Math.max(0, Math.ceil((running.at + E.CRAFT_SECONDS * 1000 - Date.now()) / 1000)) : 0;
   const phase: Phase = running ? 'work' : 'idle';
-  const o = recipe ? E.odds(recipe, x.skills, x.world) : null;
+  const o = recipe ? displayOdds(recipe, x.skills, x.world) : null;
   const short = recipe ? E.shortFor(recipe, x) : null;
   const need = recipe ? E.needOf(recipe) : {};
   const crystal = recipe ? E.crystalFor(recipe, x) : 0;
@@ -646,7 +714,8 @@ const st = StyleSheet.create({
   chipOn: { backgroundColor: C.chipOn, borderColor: C.chipOnEdge },
   chipFace: { width: 30, height: 28, borderRadius: 14 },
   chipName: { fontFamily: F.semi, fontSize: 14, color: C.chipText },
-  tab: { alignItems: 'center', backgroundColor: C.chipBg, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: C.chipEdge },
+  tab: { alignItems: 'center', justifyContent: 'center', minHeight: 44, flexGrow: 1, backgroundColor: C.chipBg, borderRadius: 8,
+    paddingHorizontal: 8, paddingVertical: 4, borderWidth: 1, borderColor: C.chipEdge },
   tabName: { fontFamily: F.semi, fontSize: 12.5, color: C.chipText },
   tabSkill: { fontFamily: F.bold, fontSize: 13, color: C.chipText },
   stats: { flexDirection: 'row', backgroundColor: C.statBg, borderWidth: 1, borderColor: C.paneEdge, borderRadius: 10, paddingVertical: 6 },
@@ -665,7 +734,16 @@ const st = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: 'rgba(0,0,0,0.35)' },
   none: { fontSize: 13, color: C.dim, padding: 10 },
   note: { fontSize: 12.5, lineHeight: 17, color: C.dim, marginTop: 6 },
-  findRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  findRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  recipeTools: { backgroundColor: C.winBg, paddingHorizontal: 8, paddingTop: 8, borderColor: C.paneEdge, borderWidth: 1,
+    borderTopLeftRadius: 8, borderTopRightRadius: 8 },
+  pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5, paddingVertical: 4 },
+  pageArrow: { minWidth: 46, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: C.paneBg,
+    borderColor: C.paneEdge, borderWidth: 1 },
+  pageCount: { flex: 1, alignItems: 'center' },
+  range: { fontSize: 14, fontFamily: F.bold, color: C.accent, textAlign: 'center', flexShrink: 1 },
+  results: { borderTopLeftRadius: 0, borderTopRightRadius: 0, borderWidth: 1, borderTopWidth: 0, borderColor: C.paneEdge },
+  lastPage: { backgroundColor: C.winBg, marginTop: 4, paddingHorizontal: 8, borderRadius: 8 },
   feed: { marginTop: 10 },
   feedLine: { fontSize: 14, lineHeight: 20 },
   tools: { flexDirection: 'row', gap: 6, marginTop: 8, flexWrap: 'wrap' },
