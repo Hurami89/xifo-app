@@ -10,7 +10,7 @@ Your squad is up to six persistent party members who play alongside you. Each ha
 - Squad mates travel with you to co-op worlds and The Hub, and can heal your friends' mates there too.
 
 ## Upgrading an existing squad
-Squads now use **V2**. Each squadmate has their own character. Keep your current roster and call each mate as usual. If they still need a character, the game creates one automatically on their first call. You do not need to remake your squad or change a setting.
+Squads now use **V2**. Each squadmate has their own character. Keep your current roster and call each mate as usual. If they still need a character, the game creates one automatically on their first call. You do not need to remake your squad or change a setting. Regular Trusts are switched off for now; your squadmates are not Trusts.
 
 If a call fails, read the message in chat before trying again. Keep the existing card and ask for help if the problem continues.
 
