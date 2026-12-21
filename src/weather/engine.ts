@@ -47,13 +47,14 @@ function table(i: number): Uint16Array {
 
 /** Vana'diel day number (since the epoch) and time of that day. */
 export function vanaClock(ms = Date.now()) {
-  const vmin = ((ms / 1000 - BASE) / 60) * 25;
+  // Use integer Earth milliseconds. A seconds round trip can show 23:59 exactly at midnight.
+  const vmin = Math.floor((ms - BASE * 1000) / (DAY_MS / 1440));
   const dayNo = Math.floor(vmin / 1440);
   const inDay = vmin - dayNo * 1440;
   return { dayNo, hour: Math.floor(inDay / 60), minute: Math.floor(inDay % 60), weekday: ((dayNo % 8) + 8) % 8 };
 }
 /** Earth time (ms) when Vana'diel day dayNo starts. */
-export const dayStartMs = (dayNo: number) => (BASE + (dayNo * 1440 * 60) / 25) * 1000;
+export const dayStartMs = (dayNo: number) => BASE * 1000 + dayNo * DAY_MS;
 
 export type Chance = { wx: Wx; pct: number };
 /** The day's three weathers, merged into odds, likeliest first. */

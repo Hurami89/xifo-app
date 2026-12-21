@@ -1,7 +1,7 @@
 // XI: Forever Offline for Windows and Linux: a window around the live web app (https://xiforever.com/app/), so it is
 // always the newest version without updating this program. Links to other sites open in your normal browser.
 // Offline: a small page that tries again. XIFO_APP_URL=... points it somewhere else (for testing).
-const { app, BrowserWindow, WebContentsView, ipcMain, shell, Menu } = require('electron');
+const { app, screen, BrowserWindow, WebContentsView, ipcMain, shell, Menu } = require('electron');
 const path = require('path');
 const http = require('http');
 
@@ -65,8 +65,11 @@ ipcMain.handle('monitor:show', async (e, rect) => {
 ipcMain.handle('monitor:hide', (e) => { if (fromApp(e)) hideMonitor(); });
 ipcMain.handle('monitor:status', async (e) => ({ running: fromApp(e) ? await monitorUp() : false }));
 function create() {
+  // Fit a laptop work area and keep manual resizing down to the companion's compact layout.
+  const area = screen.getPrimaryDisplay().workAreaSize;
   win = new BrowserWindow({
-    width: 480, height: 920, minWidth: 380, minHeight: 600,
+    width: Math.min(1280, Math.floor(area.width * .92)), height: Math.min(940, Math.floor(area.height * .92)),
+    minWidth: Math.min(380, area.width), minHeight: Math.min(540, area.height),
     title: 'XI: Forever Offline', backgroundColor: '#0A1030', icon: path.join(__dirname, 'icon.png'), autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js') },
   });

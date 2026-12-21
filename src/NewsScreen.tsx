@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import Constants from 'expo-constants';
+import {Almanac, Shortcut, Shortcuts} from './Compass';
 import Vista from './Vista';
 import { ART, Btn, C, F, Icon, Pic, T, Win } from './ui';
 import Markdown from './Markdown';
@@ -44,7 +45,8 @@ const newer = (a: string, b: string) => {
   return false;
 };
 
-export default function NewsScreen({ goChat, goWiki, top, active = true, gallery = C.name === 'dark' }: {
+export default function NewsScreen({ goChat, goWiki, top, wide=false, recent, launch, all, active = true, gallery = C.name === 'dark' }: {
+  wide?:boolean; recent?:Shortcut[]; launch?:(id:Shortcut)=>void; all?:()=>void;
   goChat: () => void; goWiki: () => void; top?: React.ReactNode; active?: boolean; gallery?: boolean;
 }) {
   const [release, setRelease] = useState<Release | null>(null);
@@ -64,7 +66,7 @@ export default function NewsScreen({ goChat, goWiki, top, active = true, gallery
     if (cached.release) { setRelease(cached.release); setCachedRelease(true); }
     if (cached.notes) setNotes(cached.notes);
     const [rel, md, count, lines, app] = await Promise.all([
-      getText(LINKS.kitReleases), getText(LINKS.patchNotes), health(), announcements(0), getText(appReleasesApi()),
+      getText(LINKS.kitReleases), getText(LINKS.patchNotes), health(), announcements(0), Platform.OS === 'android' ? getText(appReleasesApi()) : null,
     ]);
     let r = cached.release;
     try {
@@ -81,7 +83,7 @@ export default function NewsScreen({ goChat, goWiki, top, active = true, gallery
     try {
       const a = JSON.parse(app || 'null');
       const apk = a?.assets?.find((x: any) => String(x.name).endsWith('.apk'));
-      if (Platform.OS !== 'web' && a?.tag_name && newer(a.tag_name, APP_VERSION)) setAppUpdate({ tag: a.tag_name, url: apk?.browser_download_url || a.html_url });
+      if (Platform.OS === 'android' && a?.tag_name && newer(a.tag_name, APP_VERSION)) setAppUpdate({ tag: a.tag_name, url: apk?.browser_download_url || a.html_url });
     } catch {}
     setJSON('news.cache', { release: r, notes: n });
     setLoading(false);
@@ -95,9 +97,12 @@ export default function NewsScreen({ goChat, goWiki, top, active = true, gallery
     .filter(Boolean).slice(0, 3).map((l) => l.replace(/\*\*|`/g, '')) : []), [notes]);
 
   return (
-    <ScrollView contentContainerStyle={st.wrap} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.onWall} />}>
-      <Vista active={active} gallery={gallery} />
-      {top}
+    <ScrollView contentContainerStyle={[st.wrap,wide && {padding:22,paddingBottom:40}]} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.onWall} />}>
+      <View style={st.panorama}>
+        <Vista active={active} gallery={gallery} wide={wide} />
+        {launch && <Almanac active={active} wide={wide} forecast={()=>launch('wx')}/>}
+      </View>
+      {!wide && top}
       {appUpdate && (
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!updating }} disabled={!!updating}
           onPress={() => installUpdate(appUpdate, setUpdating)} style={st.infoBar}>
@@ -105,71 +110,77 @@ export default function NewsScreen({ goChat, goWiki, top, active = true, gallery
         </Pressable>
       )}
 
-      <Win title="" style={st.box} bodyStyle={st.flush}>
-        <Pressable onPress={goChat} accessibilityRole="button" accessibilityHint="Open Stinkshell chat"
-          style={({ pressed }) => [st.chat, pressed && st.pressed]}>
-          <View style={st.buddy}>
-            <Icon name="chat" color={C.accent} size={22} />
-            <View style={[st.live, { backgroundColor: people ? C.dotOn : C.dotOff }]} />
-          </View>
-          <View style={st.fill}>
-            <T style={st.label}>Stinkshell chat</T>
-            <T style={st.muted}>
-              {people == null ? (loading ? 'Checking the room…' : 'Room status unavailable')
-                : people === 1 ? '1 person in the room' : `${people} people in the room`}
-            </T>
-          </View>
-          <T style={st.more}>Join ›</T>
-        </Pressable>
-      </Win>
-
-      <Win title="What's new" style={st.box} bodyStyle={st.notesBody}>
-        <View style={st.relRow}>
-          <View style={st.version}>
-            <T style={st.relTag}>{release ? `Kit ${release.tag}` : 'Game kit'}</T>
-            {release?.date ? <T style={st.muted}>{cachedRelease ? 'Saved · ' : ''}{release.date}</T> : null}
-          </View>
-          <Btn primary wrap label="Download" onPress={() => open(LINKS.download)} style={st.download} />
-        </View>
-        {notes ? (
-          <>
-            {showAll ? <Markdown text={notes.body} /> : first.length ? first.map((line, i) => (
-              <View key={i} style={st.note}>
-                <View style={st.gem} />
-                <T style={st.noteText} numberOfLines={2}>{line}</T>
+      <View style={wide && st.columns}>
+        <View style={wide && st.main}>
+          {gallery && launch && recent && all && <Shortcuts wide={wide} items={recent} open={launch} all={all}/>}
+          <Win title="What's new" style={st.box} bodyStyle={st.notesBody}>
+            <View style={st.relRow}>
+              <View style={st.version}>
+                <T style={st.relTag}>{release ? `Kit ${release.tag}` : 'Game kit'}</T>
+                {release?.date ? <T style={st.muted}>{cachedRelease ? 'Saved · ' : ''}{release.date}</T> : null}
               </View>
-            )) : <T style={st.noteText} numberOfLines={3}>{notes.body.replace(/[*#`]/g, '').trim()}</T>}
-            <Pressable onPress={() => setShowAll(!showAll)} accessibilityRole="button"
-              accessibilityState={{ expanded: showAll }} style={({ pressed }) => [st.read, pressed && st.pressed]}>
-              <T style={st.more}>{showAll ? 'Show less' : 'Read the patch notes ›'}</T>
-            </Pressable>
-          </>
-        ) : (
-          <T style={[st.muted, { marginBottom: 10 }]}>{loading ? 'Loading patch notes…' : "Patch notes show here when you're online."}</T>
-        )}
-      </Win>
-
-      <Win title="" style={st.box} bodyStyle={st.flush}>
-        <Pressable onPress={goWiki} accessibilityRole="button" accessibilityLabel="The Hub guide" accessibilityHint="Open the wiki">
-          <Pic source={ART.hub} ratio={4} />
-          <View style={st.hub}>
-            <T style={[st.muted, st.fill]}>In the launcher, choose Co-op › The Hub › Visit.</T>
-            <T style={st.more}>Guide ›</T>
-          </View>
-        </Pressable>
-      </Win>
-
-      {hc.length ? (
-        <Win title="Hall of Hardcore" style={st.box} bodyStyle={st.flush}>
-          {hc.map((l) => (
-            <View key={l.seq} style={st.hcRow}>
-              <Image accessible={false} source={l.text.includes('(Steel)') ? ART.hc.steel : l.text.includes('(Silver)') ? ART.hc.silver : l.text.includes('Randomized') ? ART.hc.random : ART.hc.iron} style={{ width: 26, height: 26 }} />
-              <T style={st.hcText}>{l.text}</T>
+              <Btn primary wrap label="Get kit" onPress={() => open(LINKS.download)} style={st.download} />
             </View>
-          ))}
-        </Win>
-      ) : null}
+            {notes ? (
+              <>
+                {showAll ? <Markdown text={notes.body} /> : first.length ? first.map((line, i) => (
+                  <View key={i} style={st.note}>
+                    <View style={st.gem} />
+                    <T style={st.noteText} numberOfLines={2}>{line}</T>
+                  </View>
+                )) : <T style={st.noteText} numberOfLines={3}>{notes.body.replace(/[*#`]/g, '').trim()}</T>}
+                <Pressable onPress={() => setShowAll(!showAll)} accessibilityRole="button"
+                  accessibilityState={{ expanded: showAll }} style={({ pressed }) => [st.read, pressed && st.pressed]}>
+                  <T style={st.more}>{showAll ? 'Show less' : 'Read the patch notes ›'}</T>
+                </Pressable>
+              </>
+            ) : (
+              <T style={[st.muted, { marginBottom: 10 }]}>{loading ? 'Loading patch notes…' : "Patch notes show here when you're online."}</T>
+            )}
+          </Win>
+        </View>
+        <View style={wide && st.aside}>
+          {wide && top}
+          <Win title="" style={st.box} bodyStyle={st.flush}>
+            <Pressable onPress={goChat} accessibilityRole="button" accessibilityHint="Open Stinkshell chat"
+              style={({ pressed }) => [st.chat, pressed && st.pressed]}>
+              <View style={st.buddy}>
+                <Icon name="chat" color={C.accent} size={22} />
+                <View style={[st.live, { backgroundColor: people ? '#66DCB0' : C.dotOff }]} />
+              </View>
+              <View style={st.fill}>
+                <T style={st.label}>Stinkshell chat</T>
+                <T style={st.muted}>
+                  {people == null ? (loading ? 'Checking the room…' : 'Room status unavailable')
+                    : people === 1 ? '1 person in the room' : `${people} people in the room`}
+                </T>
+              </View>
+              <T style={st.more}>Join ›</T>
+            </Pressable>
+          </Win>
 
+          <Win title="" style={st.box} bodyStyle={st.flush}>
+            <Pressable onPress={goWiki} accessibilityRole="button" accessibilityLabel="The Hub guide" accessibilityHint="Open the wiki">
+              <Pic source={ART.hub} ratio={4} />
+              <View style={st.hub}>
+                <T style={[st.muted, st.fill]}>In the launcher, choose Co-op › The Hub › Visit.</T>
+                <T style={st.more}>Guide ›</T>
+              </View>
+            </Pressable>
+          </Win>
+
+          {hc.length ? (
+            <Win title="Hall of Hardcore" style={st.box} bodyStyle={st.flush}>
+              {hc.map((l) => (
+                <View key={l.seq} style={st.hcRow}>
+                  <Image accessible={false} source={l.text.includes('(Steel)') ? ART.hc.steel : l.text.includes('(Silver)') ? ART.hc.silver : l.text.includes('Randomized') ? ART.hc.random : ART.hc.iron} style={{ width: 26, height: 26 }} />
+                  <T style={st.hcText}>{l.text}</T>
+                </View>
+              ))}
+            </Win>
+          ) : null}
+        </View>
+      </View>
       <View style={st.links}>
         <Btn small wrap label="Discord" onPress={() => open(LINKS.discord)} style={st.link} />
         <Btn small wrap label="Twitch" onPress={() => open(LINKS.twitch)} style={st.link} />
@@ -183,32 +194,37 @@ export default function NewsScreen({ goChat, goWiki, top, active = true, gallery
 }
 
 const st = StyleSheet.create({
-  wrap: { padding: 10, paddingBottom: 22 },
+  wrap: { padding: 13, paddingBottom: 24 },
+  panorama: { borderWidth:1,borderColor:C.heroEdge,borderRadius:14,overflow:'hidden',marginBottom:14 },
+  columns:{flexDirection:'row',gap:18,alignItems:'flex-start'},
+  main:{flex:1.65,minWidth:0},
+  aside:{flex:1,minWidth:270},
+
   infoBar: { justifyContent: 'center', backgroundColor: C.noteBg, borderWidth: 1, borderColor: C.noteEdge, borderRadius: 5, padding: 10, minHeight: 44, marginBottom: 10 },
   infoText: { fontFamily: F.semi, fontSize: 14, color: C.noteText },
-  box: { marginBottom: 10 },
+  box: { marginBottom: 14 },
   flush: { padding: 0 },
   fill: { flex: 1, minWidth: 0 },
   pressed: { backgroundColor: C.rowPressed },
-  chat: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8, minHeight: 52 },
-  buddy: { width: 32, height: 32, justifyContent: 'center', alignItems: 'center', borderRadius: 6, borderWidth: 1, borderColor: C.paneEdge, backgroundColor: C.paneBg },
-  live: { position: 'absolute', bottom: -3, right: -3, width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: C.winBg },
+  chat: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12, minHeight: 64 },
+  buddy: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center', borderRadius: 6, borderWidth: 1, borderColor: C.paneEdge, backgroundColor: C.paneBg },
+  live: { position: 'absolute', bottom: -3, right: -3, width: 12, height: 12, borderRadius: 6, borderWidth: 1, borderColor: C.winBg },
   label: { fontFamily: F.bold, fontSize: 15 },
   muted: { color: C.dim, fontSize: 13 },
   more: { fontFamily: F.semi, fontSize: 14.5, color: C.link, maxWidth: '100%' },
-  notesBody: { paddingHorizontal: 12, paddingBottom: 0 },
+  notesBody: { paddingHorizontal: 15, paddingTop: 14, paddingBottom: 0 },
   relRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10 },
   version: { flexGrow: 1, flexBasis: 130, minWidth: 0 },
   relTag: { fontFamily: F.bold, fontSize: 18, color: C.accent },
   download: { minHeight: 44, maxWidth: '100%' },
-  note: { flexDirection: 'row', paddingVertical: 3 },
+  note: { flexDirection: 'row', paddingVertical: 5 },
   gem: { width: 5, height: 5, backgroundColor: C.accent, marginTop: 7, marginLeft: 2, marginRight: 10, transform: [{ rotate: '45deg' }] },
-  noteText: { flexShrink: 1, fontSize: 14, lineHeight: 19 },
+  noteText: { flexShrink: 1, fontSize: 14.5, lineHeight: 21 },
   read: { marginTop: 5, minHeight: 44, justifyContent: 'center', borderTopWidth: 1, borderTopColor: C.rowLine },
   hub: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 8, paddingHorizontal: 12 },
   hcRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: C.rowLine },
   hcText: { flex: 1, color: C.hardcore, fontSize: 13.5 },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
   link: { flexGrow: 1, flexBasis: 84, minHeight: 44 },
-  footer: { textAlign: 'center', fontSize: 11.5, lineHeight: 16, color: C.onWall, textShadowColor: C.onWallShadow, textShadowRadius: 3 },
+  footer: { textAlign: 'center', fontSize: 11.5, lineHeight: 16, color: C.name==='dark' ? C.dim : C.onWall, textShadowColor: C.onWallShadow, textShadowRadius: 3 },
 });

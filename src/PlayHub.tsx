@@ -39,12 +39,16 @@ function Formation() {
 const station = {id:'vs',label:'VanaSync',sub:'Radio, albums and podcasts',art:null} as const;
 const tiles = [GAMES[0], station, ...GAMES.slice(1)];
 
-export default function PlayHub({ open, listening, openRadio, gallery = C.name === 'dark', active = true }: {
-  gallery?: boolean; active?: boolean;
+export default function PlayHub({ open, listening, openRadio, wide=false, gallery = C.name === 'dark', active = true }: {
+  wide?: boolean; gallery?: boolean; active?: boolean;
   open: (g: Game) => void; listening?: boolean; openRadio: () => void;
 }) {
   const { width, fontScale } = useWindowDimensions();
   const two = Math.min(width, 560) >= 340 * Math.max(1, fontScale / 1.12);
+  const four = wide && width >= 1010 && fontScale<=1.16;
+  const [viewport, measure]=React.useState(0);
+  const short = two && !wide && width<460 && fontScale<=1.12;
+  const compactHeight = viewport ? Math.min(194,Math.max(148,Math.floor((viewport-74)/4))) : 160;
   const [focus, setFocus] = React.useState('');
   const { motion } = useSceneryMotion(active);
   const sweep = React.useRef(new Animated.Value(1)).current;
@@ -65,22 +69,32 @@ export default function PlayHub({ open, listening, openRadio, gallery = C.name =
     return () => show.stop();
   },[motion, sweep, gallery]);
   return (
-    <ScrollView contentContainerStyle={st.wrap}>
-      <View style={st.grid}>
+    <ScrollView onLayout={e=>measure(e.nativeEvent.layout.height)} contentContainerStyle={[st.wrap,wide && {padding:22}]}>
+      <View style={[st.grid,wide && {rowGap:18}]}>
         {tiles.map((g, i) => {
           const shot = gallery ? gameViews[g.id] : undefined;
           const active = g.id === 'vs' && listening;
           const tag = active ? 'Playing' : g.id === 'gb' ? 'Test' : '';
           return (
-            <Animated.View key={g.id} style={[{width:two ? '48.5%' : '100%'}, cards[i]]}>
+            <Animated.View key={g.id} style={[{width:four ? '23.8%' : two ? '48.5%' : '100%'}, cards[i]]}>
             <Pressable onPress={() => g.id === 'vs' ? openRadio() : open(g.id)} accessibilityRole="button"
               onFocus={() => setFocus(g.id)} onBlur={() => setFocus('')}
               accessibilityLabel={g.label + '. ' + g.sub + (tag ? '. ' + tag : '')}
-              style={({pressed}) => [st.tile,active && st.active,
-                focus === g.id && st.focus,pressed && st.pressed]}>
+              style={({pressed,hovered}:any) => [st.tile,!!shot && {minHeight:wide?Math.min(254, width*.2):short?compactHeight:two?182:166},
+                (active || hovered) && st.active,focus === g.id && st.focus,pressed && st.pressed]}>
+              {shot ? <>
+                <Image source={shot} accessible={false} style={st.full} resizeMode="cover" />
+                <LinearGradient pointerEvents="none" colors={['rgba(3,13,23,.02)','rgba(3,13,23,.12)','rgba(4,14,29,.92)','#060F20']}
+                  locations={[0,.36,.81,1]} style={StyleSheet.absoluteFill} />
+                <View style={{flex:1,minHeight:68}}/>
+                <View style={[st.legend,wide && {padding:16}]}>
+                  <T style={[st.title,{fontSize:wide ? 20 : 16,color:'#FFE4AD'}]}>{g.label}</T>
+                  <T style={[st.sub,wide && {fontSize:15,lineHeight:21}]}>{short && g.id==='vs' ? 'Music & podcasts' : short && g.id==='cb' ? 'Handheld games' : g.sub}</T>
+                </View>
+                {tag ? <View style={st.marker}><T style={st.tag}>{tag}</T></View> : null}
+              </> : <>
               <View style={st.art}>
-                {shot ? <Image source={shot} accessible={false} style={st.full} resizeMode="cover" /> :
-                 g.id === 'vs' ? <>
+                {g.id === 'vs' ? <>
                   <Image source={require('../assets/art/vista_moon.png')} style={[st.full,pixels]} resizeMode="cover" accessible={false} />
                   <LinearGradient colors={['rgba(11,17,52,.08)','rgba(8,11,34,.57)']} style={StyleSheet.absoluteFill} />
                   <StationMark diameter={two && width < 412 ? 68 : 79} />
@@ -96,6 +110,7 @@ export default function PlayHub({ open, listening, openRadio, gallery = C.name =
                 <T style={st.title}>{g.label}</T>
                 <T style={st.sub}>{g.sub}</T>
               </LinearGradient>
+              </>}
             </Pressable>
             </Animated.View>
           );
@@ -106,14 +121,15 @@ export default function PlayHub({ open, listening, openRadio, gallery = C.name =
 }
 
 const st = StyleSheet.create({
-  wrap: { padding: 10, paddingBottom: 24 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  wrap: { padding: 13, paddingBottom: 24 },
+  legend:{paddingHorizontal:12,paddingTop:6,paddingBottom:13},
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
   full: { ...StyleSheet.absoluteFill, width:'100%',height:'100%' },
   sprite: {position:'absolute', aspectRatio:144/100, overflow:'hidden'},
   active: { borderColor:'#F9D68B' },
   focus: { borderColor:'#8CE9FF' },
   rim: {position:'absolute',left:0,right:0,bottom:0,height:'28%'},
-  tile: { flexGrow:1, borderRadius: 10, borderWidth: 1, borderColor: C.heroEdge, overflow: 'hidden', backgroundColor: C.winBg },
+  tile: { flexGrow:1, borderRadius: 13, borderWidth: 1, borderColor: C.heroEdge, overflow: 'hidden', backgroundColor: C.winBg },
   pressed: { opacity: .85, transform: [{ scale: .98 }] },
   art: { width: '100%', alignItems:'center', justifyContent:'center', aspectRatio: 138 / 76, overflow: 'hidden', backgroundColor: C.winOuter },
   painting: { position: 'absolute', width: '108.7%', height: '171.06%', top: '-8%', left: '-4.35%' },

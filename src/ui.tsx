@@ -131,7 +131,7 @@ export function Btn({ label, onPress, disabled, style, small, primary, active, t
   // (2026-11-26) a chosen button (`active`) is filled with the look's "on" colour; a brighter edge alone was easy to miss
   const colors = disabled ? TH.disabledGrad : primary ? TH.primaryGrad : active ? [TH.chipOn, TH.chipOn] : TH.btnGrad;
   return (
-    <Pressable onPress={disabled ? undefined : onPress} accessibilityRole="button" accessibilityLabel={label} style={style}>
+    <Pressable onPress={disabled ? undefined : onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled:!!disabled}} disabled={!!disabled} style={style}>
       {({ pressed }) => (
         <LinearGradient
           colors={(pressed && !disabled ? colors.slice().reverse() : colors) as any}
@@ -172,12 +172,12 @@ const vana = TH.name === 'vanadiel';
 const cinzel = TH.titleFont === 'Cinzel';
 const s = StyleSheet.create({
   win: {
-    borderRadius: vana || cinzel ? 6 : 10, overflow: 'hidden', borderWidth: 1, borderColor: TH.paneEdge, backgroundColor: TH.winBg,
+    borderRadius: cinzel ? 13 : vana ? 6 : 10, overflow: 'hidden', borderWidth: 1, borderColor: TH.paneEdge, backgroundColor: TH.winBg,
     // Android draws an elevation's shadow inside a see-through view too, so only the looks with solid sections get one
     shadowColor: '#000', shadowOpacity: TH.cardShade, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: TH.winBg.startsWith('#') ? 3 : 0,
   },
-  title: { flexDirection: 'row', alignItems: 'center', minHeight: 36, paddingLeft: 12, paddingRight: 6, borderBottomWidth: 1, borderBottomColor: TH.rowLine },
-  titleText: { flex: 1, color: TH.stripText, fontFamily: TH.titleFont, fontSize: cinzel ? 14 : 15, letterSpacing: cinzel ? 0.6 : 0.2, paddingVertical: 8 },
+  title: { flexDirection: 'row', alignItems: 'center', minHeight: cinzel ? 42 : 36, paddingLeft: cinzel ? 16 : 12, paddingRight: 6, borderBottomWidth: 1, borderBottomColor: TH.rowLine },
+  titleText: { flex: 1, color: TH.stripText, fontFamily: TH.titleFont, fontSize: 15, letterSpacing: cinzel ? 0.6 : 0.2, paddingVertical: 8 },
   jewel: { width: 7, height: 7, marginRight: 9, backgroundColor: TH.stripText, borderColor: TH.titleText, borderWidth: 1, transform: [{ rotate: '45deg' }] },
   titleClose: { width: 32, height: 32 },
   // (2026-11-25) flexGrow, not flex: 1. On phones flex: 1 sizes a section that doesn't fill the screen from nothing, so
@@ -186,20 +186,20 @@ const s = StyleSheet.create({
   pane: { backgroundColor: TH.paneBg, borderRadius: vana ? 4 : 8, overflow: 'hidden' },
   strip: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingTop: 9, paddingBottom: 5 },
   stripText: { flex: 1, fontFamily: F.bold, fontSize: 11.5, letterSpacing: 0.9, color: TH.dim, textTransform: 'uppercase' },
-  iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   iconDot: { position: 'absolute', top: 7, right: 7, width: 9, height: 9, borderRadius: 5, backgroundColor: '#E8302A', borderWidth: 1, borderColor: '#FFFFFF' },
-  seg: { flexDirection: 'row', backgroundColor: 'rgba(0,0,0,0.3)', borderRadius: 9, padding: 3, gap: 2 },
-  segItem: { flex: 1, minHeight: 32, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  segOn: { backgroundColor: TH.segOn },
-  segText: { fontFamily: F.semi, fontSize: 14, color: TH.titleText, opacity: 0.85 },
-  segTextOn: { color: TH.segOnText, opacity: 1, fontFamily: F.bold },
+  seg: { flexDirection: 'row', backgroundColor: cinzel ? 'transparent' : 'rgba(0,0,0,0.3)', borderRadius: 9, padding: cinzel ? 0 : 3, gap: 2 },
+  segItem: { flex: 1, minHeight: cinzel ? 44 : 32, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  segOn: cinzel ? { borderBottomColor: TH.accent, borderBottomWidth: 2, borderRadius: 0, paddingTop:2 } : { backgroundColor: TH.segOn },
+  segText: { fontFamily: F.semi, fontSize: 14, color: cinzel ? TH.dim : TH.titleText, opacity: cinzel ? 1 : 0.85 },
+  segTextOn: { color: cinzel ? TH.accent : TH.segOnText, opacity: 1, fontFamily: F.bold },
   btn: { borderRadius: TH.btnRadius, borderWidth: 1, borderColor: TH.btnBorder, paddingVertical: 7, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   btnSmall: { paddingVertical: 4, paddingHorizontal: 9 },
   btnPrimary: { borderColor: TH.primaryBorder, borderRadius: TH.primaryRadius, paddingHorizontal: 18 },
   btnShine: { position: 'absolute', left: 1, right: 1, top: 1, height: '45%', backgroundColor: `rgba(255,255,255,${TH.btnShine})`, borderRadius: 3 },
   btnText: { color: TH.btnText, fontFamily: TH.btnFont, fontSize: TH.btnFont === 'Cinzel' ? 13.5 : 15 },
   btnTextPrimary: { color: TH.primaryText, fontFamily: TH.btnFont === 'Cinzel' ? 'Cinzel' : F.bold, textShadowColor: TH.primaryShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 1 },
-  field: { backgroundColor: TH.fieldBg, borderWidth: 1, borderColor: TH.fieldEdge, borderRadius: vana ? 2 : 3 },
+  field: { backgroundColor: TH.fieldBg, borderWidth: 1, borderColor: TH.fieldEdge, borderRadius: cinzel ? 8 : vana ? 2 : 3 },
   fieldText: { paddingHorizontal: 8, paddingVertical: 7, fontSize: 15, color: TH.fieldText, fontFamily: F.reg, minHeight: 36 },
   t: { fontFamily: F.reg, fontSize: 15, color: TH.ink },
 });

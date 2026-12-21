@@ -16,7 +16,7 @@ export const newer = (a: string, b: string) => {
 
 /** The newer release (with its APK link), null when this is the newest, 'error' when GitHub can't be reached. */
 export async function checkUpdate(): Promise<Update | null | 'error'> {
-  if (Platform.OS === 'web') return null;
+  if (Platform.OS !== 'android') return null;
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 10000);
@@ -36,9 +36,10 @@ export async function checkUpdate(): Promise<Update | null | 'error'> {
 // so Android asks once to let *this app* install updates (Settings > Apps > XI Forever > Install unknown apps) instead
 // of asking for the browser every time. Anything that goes wrong falls back to opening the link as before.
 export async function installUpdate(u: Update, say: (text: string) => void = () => {}): Promise<void> {
+  if (Platform.OS !== 'android') return;
   const { Linking } = require('react-native');
   const viaBrowser = () => Linking.openURL(u.url).catch(() => {});
-  if (Platform.OS !== 'android' || !/\.apk(\?|$)/i.test(u.url)) return viaBrowser();
+  if (!/\.apk(\?|$)/i.test(u.url)) return viaBrowser();
   try {
     const FS = require('expo-file-system');
     const IL = require('expo-intent-launcher');

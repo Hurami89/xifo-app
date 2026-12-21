@@ -165,6 +165,13 @@ export default function SinceAway({ cards, market, paired = true, selectedName, 
           {onMe && <T style={[st.arrow, { color: C.titleText }]}>›</T>}
         </LinearGradient>
       </Pressable>
+      {C.name==='dark' && <View style={st.metrics}>
+        {[['Rank', c.rank],['Squad',c.squad?.length],['Gil',c.gil]].map(([label,value]) =>
+          <View key={label} style={st.metric}>
+            <T style={st.key}>{label}</T>
+            <T style={st.value}>{typeof value === 'number' ? value.toLocaleString('en-US') : '—'}</T>
+          </View>)}
+      </View>}
       {orders > 0 && queue(`${orders} market order${orders === 1 ? '' : 's'} queued for PLAY`, onMarket, 'Auction House')}
       {catches > 0 && queue(`${catches} catch${catches === 1 ? '' : 'es'} waiting for PLAY`, onMe, 'My characters')}
       {updates > 0 && (
@@ -200,15 +207,19 @@ export default function SinceAway({ cards, market, paired = true, selectedName, 
 }
 
 const st = StyleSheet.create({
-  box: { marginBottom: 10 },
+  box: { marginBottom: 14 },
+  metrics:{flexDirection:'row',flexWrap:'wrap',backgroundColor:C.paneBg,paddingHorizontal:15,paddingVertical:9,gap:10},
+  metric:{flexGrow:1,alignItems:'flex-start'},
+  key:{fontFamily:F.semi,color:C.dim,fontSize:11,textTransform:'uppercase',letterSpacing:1.3},
+  value:{fontFamily:F.bold,color:C.ink,fontSize:16,fontVariant:['tabular-nums']},
   flush: { padding: 0 },
   pressed: { opacity: 0.8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 14 },
   fill: { flex: 1, minWidth: 0 },
-  frame: { borderWidth: 1, borderColor: C.titleText, borderRadius: 6, padding: 2, backgroundColor: '#10182D' },
-  face: { width: 42, height: 42, borderRadius: 3 },
+  frame: { borderWidth: 1, borderColor: C.titleText, borderRadius: 30, padding: 2, backgroundColor: '#10182D' },
+  face: { width: 50, height: 50, borderRadius: 25 },
   identity: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },
-  name: { fontFamily: C.titleFont, fontSize: 18, color: C.titleText, flexShrink: 1 },
+  name: { fontFamily: C.titleFont, fontSize: 20, color: C.titleText, flexShrink: 1 },
   job: { fontFamily: F.semi, fontSize: 13, color: '#E5EDFF' },
   when: { fontSize: 12.5, color: '#D4E3FD', marginTop: 2 },
   arrow: { fontFamily: F.semi, fontSize: 23, color: C.link },

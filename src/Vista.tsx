@@ -40,7 +40,7 @@ function Picture({ source, pending, motion, done, classic }: {
   </Animated.View>;
 }
 
-function Reel({ active, gallery }: { active:boolean; gallery:boolean }) {
+function Reel({ active, gallery, wide=false }: { active:boolean; gallery:boolean; wide?:boolean }) {
   const { motion, reduced } = useSceneryMotion(active);
   const [current, setCurrent] = useState(0);
   const [target, setTarget] = useState(0);
@@ -57,22 +57,22 @@ function Reel({ active, gallery }: { active:boolean; gallery:boolean }) {
     return () => clearTimeout(timer);
   }, [motion, paused, current, target, total]);
 
-  return <View style={[st.hero, !gallery && C.name !== 'dark' && {aspectRatio:2.5}]}>
+  return <View style={[st.hero, wide && gallery && {aspectRatio:3.32,minHeight:228,maxHeight:312}, !gallery && C.name !== 'dark' && {aspectRatio:2.5}]}>
     <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" onPress={() => change(1)}
       accessibilityLabel={title + ', ' + (current + 1) + ' of ' + total}
       accessibilityHint="Show the next picture and pause the slideshow">
       {(current === target ? [current] : [current, target]).map(i =>
         <Picture key={i} source={gallery ? views[i].source : ART.banners[i]} pending={i !== current}
           motion={motion} classic={!gallery} done={() => setCurrent(i)} />)}
-      <LinearGradient pointerEvents="none" colors={['transparent','rgba(3,10,29,.46)','rgba(3,10,29,.97)']}
+      <LinearGradient pointerEvents="none" colors={['transparent','rgba(4,15,30,.26)','rgba(3,12,27,.96)']}
         locations={[0,.44,1]} style={st.shade} />
-      <View pointerEvents="none" style={st.caption}>
+      <View pointerEvents="none" style={[st.caption,wide && {left:28,bottom:31}]}>
         {gallery && <View style={st.region}>
           <View style={st.gem}/><T style={st.regionName} numberOfLines={1} maxFontSizeMultiplier={1.25}>VANA’DIEL</T>
         </View>}
-        {(gallery || C.name === 'dark') && <T style={st.place} numberOfLines={2} maxFontSizeMultiplier={1.4}>{title}</T>}
+        {(gallery || C.name === 'dark') && <T style={[st.place,wide && {fontSize:38} ]} numberOfLines={2} maxFontSizeMultiplier={1.4}>{title}</T>}
       </View>
-      <View pointerEvents="none" style={st.dots}>
+      <View pointerEvents="none" style={[st.dots,wide && {left:29,bottom:19}]}>
         {Array.from({length:total},(_,i) => <View key={i} style={[st.step, i === current && st.selected]} />)}
       </View>
     </Pressable>
@@ -90,23 +90,23 @@ function Reel({ active, gallery }: { active:boolean; gallery:boolean }) {
   </View>;
 }
 
-export default function Vista({active, gallery}: { active:boolean; gallery:boolean }) {
-  return <Reel key={gallery ? 'scenery' : 'classic'} active={active} gallery={gallery}/>;
+export default function Vista({active, gallery, wide}: { active:boolean; gallery:boolean; wide?:boolean }) {
+  return <Reel key={gallery ? 'scenery' : 'classic'} active={active} gallery={gallery} wide={wide}/>;
 }
 
 const st = StyleSheet.create({
-  hero: { width:'100%', aspectRatio:2.06, borderRadius:10, overflow:'hidden', borderWidth:1, borderColor:C.heroEdge, marginBottom:10, backgroundColor:C.winOuter },
+  hero: { width:'100%', aspectRatio:1.88, minHeight:174, overflow:'hidden', backgroundColor:C.winOuter },
   image:{...StyleSheet.absoluteFill,width:'100%',height:'100%'},
-  shade:{position:'absolute',bottom:0,left:0,right:0,height:'64%'},
-  caption:{position:'absolute',bottom:16,left:13,right:50},
+  shade:{position:'absolute',bottom:0,left:0,right:0,height:'81%'},
+  caption:{position:'absolute',bottom:23,left:17,right:12},
   region:{flexDirection:'row',alignItems:'center',gap:7,marginBottom:1},
   gem:{width:6,height:6,transform:[{rotate:'45deg'}],backgroundColor:'#F6D995',borderWidth:1,borderColor:'#FFF2C5'},
   regionName:{fontFamily:F.bold,fontSize:10,letterSpacing:2.1,color:'#F8D693',textShadowColor:'#031233',textShadowRadius:3,textShadowOffset:{width:0,height:1}},
-  place:{fontFamily:C.titleFont,fontSize:18,color:'#FFF7E2',textShadowColor:'#06112B',textShadowRadius:2,textShadowOffset:{width:0,height:1}},
-  dots:{position:'absolute',left:13,right:13,bottom:7,flexDirection:'row',gap:4},
+  place:{fontFamily:C.titleFont,fontSize:24,letterSpacing:.1,color:'#FFF7E2',textShadowColor:'#06112B',textShadowRadius:2,textShadowOffset:{width:0,height:1}},
+  dots:{position:'absolute',left:18,width:124,bottom:14,flexDirection:'row',gap:5},
   step:{height:2,flex:1,backgroundColor:'rgba(175,203,238,.41)',borderRadius:1},
   selected:{backgroundColor:'#FFDA90'},
-  controls:{position:'absolute',right:2,top:1,flexDirection:'row'},
+  controls:{position:'absolute',right:6,top:5,flexDirection:'row'},
   controlBg:{position:'absolute',left:4,right:4,top:6,bottom:6,borderRadius:17,backgroundColor:'rgba(2,11,30,.59)',borderWidth:1,borderColor:'rgba(223,235,255,.31)'},
   control:{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:22},
   down:{backgroundColor:'rgba(13,46,91,.94)'},

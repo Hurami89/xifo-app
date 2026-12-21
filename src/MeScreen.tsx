@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Image, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { ART, Btn, C, F, Field, T, Win } from './ui';
+import { LinearGradient } from 'expo-linear-gradient';
+import { gameViews } from './scenery';
 import { faceOf } from './faces';
 import { Card, claim, ERA_JOBS, JOBS, jobLine, modeName, NATIONS, Pending, RACES, siteUrl } from './armory';
 import { LINKS, setJSON } from './store';
@@ -54,8 +56,8 @@ export function PairBox({ onPaired, title = 'Pair with my launcher' }: { onPaire
   );
 }
 
-export default function MeScreen({ view = 'char', cards, pending, paired, loading, note, selectedName, select, reload, clearCards }: {
-  view?: 'char' | 'squad'; cards: Card[] | null; pending: Pending[]; paired: boolean; loading: boolean; note: string;
+export default function MeScreen({ gallery=false, wide=false, view = 'char', cards, pending, paired, loading, note, selectedName, select, reload, clearCards }: {
+  wide?: boolean; gallery?: boolean; view?: 'char' | 'squad'; cards: Card[] | null; pending: Pending[]; paired: boolean; loading: boolean; note: string;
   selectedName?: string; select: (name: string) => void; reload: () => void; clearCards: () => void;
 }) {
   useEffect(() => { reload(); }, [reload]);
@@ -79,17 +81,20 @@ export default function MeScreen({ view = 'char', cards, pending, paired, loadin
       )}
       {cards && !cards.length && (
         <Win title="No characters yet">
-          <T style={st.p}>This phone is paired. Now press <T style={st.b}>SYNC NOW</T> on the launcher's Characters page, then pull down here.</T>
+          <T style={st.p}>This device is paired. Now press <T style={st.b}>SYNC NOW</T> on the launcher's Characters page, then pull down here.</T>
         </Win>
       )}
-      {c && view === 'char' && <Profile c={c} pending={pending.filter((p) => p.char === c.name)} />}
+      {c && view === 'char' && <Profile wide={wide} gallery={gallery} c={c} pending={pending.filter((p) => p.char === c.name)} />}
       {c && view === 'squad' && <SquadPage c={c} />}
       {cards === null && !loading && <T style={st.warn}>Pull down to load your characters.</T>}
       <View style={{ flexDirection: 'row', gap: 6, justifyContent: 'center', marginTop: 4 }}>
         <Btn small label="Refresh" onPress={reload} />
-        <Btn small label="Unpair this phone" onPress={() => {
+        <Btn small label="Unpair this device" onPress={() => {
           const go = async () => { await setJSON('armory.phone', ''); await setJSON('armory.me', null); clearCards(); };
-          if (Platform.OS === 'web') return go();
+          if (Platform.OS === 'web') {
+            if (typeof window !== 'undefined' && window.confirm('Unpair this device? You can pair it again with a new code.')) return go();
+            return;
+          }
           Alert.alert('Unpair', 'Forget the launcher on this phone? You can pair again with a new code.', [{ text: 'Cancel' }, { text: 'Unpair', style: 'destructive', onPress: go }]);
         }} />
       </View>
@@ -105,7 +110,7 @@ export function ItemIcon({ id, base, size = 32 }: { id?: number; base: string; s
     style={[st.icon, { width: size, height: size }]} resizeMode="contain" />;
 }
 
-export function Profile({ c, pending }: { c: Card; pending: Pending[] }) {
+export function Profile({ c, pending, wide=false, gallery=false }: { c: Card; pending: Pending[]; wide?:boolean; gallery?:boolean }) {
   const [base, setBase] = useState(LINKS.website);
   useEffect(() => { siteUrl().then(setBase).catch(() => {}); }, []);
   const [race, sex] = RACES[c.race] || ['Hume', 'Male'];
@@ -117,16 +122,22 @@ export function Profile({ c, pending }: { c: Card; pending: Pending[] }) {
   // (2026-12-15) gear changes: when the game has written down this character's gear, every slot can be tapped
   const gear = useGear(c.name);
   const self = gearWhoOf(gear.view, 0);
+  const split = wide && !!(jobs.length || crafts.length) && !!(worn.length || self);
+  const scene = gallery && C.name === 'dark';
   return (
     <>
-      <Win title="" style={{ marginBottom: 12 }}>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={st.portrait}>
-            <Image source={faceOf(c.race, c.face)} style={st.face} />
+      <Win title="" style={{ marginBottom: 12 }} bodyStyle={{ padding:wide?20:13 }}>
+        {scene && <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Image source={gameViews.vs} accessible={false} style={[StyleSheet.absoluteFill,{width:'100%',height:'100%'}]} resizeMode="cover"/>
+          <LinearGradient colors={['rgba(6,17,37,.68)','rgba(6,17,37,.57)','#0C1C31']} style={StyleSheet.absoluteFill}/>
+        </View>}
+        <View style={{ flexDirection: 'row',alignItems:'center',gap: wide?19:12 }}>
+          <View style={[st.portrait,scene && st.gilt]}>
+            <Image source={faceOf(c.race, c.face)} style={[st.face, scene && {borderRadius:56,width:102,height:102} ]} />
             {c.hardcore && MODE_ICON[c.hardcore.mode] ? <Image source={c.hardcore.mode === 6 && c.hardcore.plus ? ART.hc.eraPlus : MODE_ICON[c.hardcore.mode]} style={st.mode} /> : null}
           </View>
           <View style={{ flex: 1 }}>
-            <T style={st.name}>{c.name}</T>
+            <T style={[st.name,scene && {fontFamily:'Cinzel',fontSize:wide?31:22}]}>{c.name}</T>
             <T style={st.sub}>{race} {sex} · {NATIONS[c.nation]}{c.rank ? ` · Rank ${c.rank}` : ''}</T>
             <T style={st.job}>{jobLine(c)}</T>
             <View style={st.chips}>
@@ -143,14 +154,20 @@ export function Profile({ c, pending }: { c: Card; pending: Pending[] }) {
           <T style={st.info}>Tetra Master: {pending.reduce((n, p) => n + (p.tetra?.gil || 0), 0).toLocaleString('en-US')} gil
             {pending.some((p) => p.tetra?.upgrades.length) ? ' and class-ups' : ''} from this phone arrive at your next PLAY.</T>
         ) : null}
-        <T style={st.facts}>
+        {scene && <View style={st.profileStats}>
+          {([['Quests',c.quests],['Titles',c.titles],['Key items',c.keyitems],...(c.hp?[['HP',c.hp],['MP',c.mp]]:[])] as [string,number][]).map(([label,val])=>
+            <View style={st.attribute} key={label}><T style={st.attrName}>{label}</T><T style={st.attrValue}>{val}</T></View>)}
+        </View>}
+        {!scene ? <T style={st.facts}>
           Quests {c.quests} · Titles {c.titles} · Key items {c.keyitems}{c.hp ? ` · HP ${c.hp} · MP ${c.mp}` : ''}{c.world ? ` · ${c.world}` : ''}
-        </T>
+        </T> : null}
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, alignItems: 'center' }}>
           <Btn small primary label="Open my page" onPress={open} />
-          <T style={st.vis}>{c._vis === 'public' ? 'Everyone can see it' : c._vis === 'link' ? 'Only people with the link' : 'Hidden'} · synced {ago(c._synced)}</T>
+          <T style={st.vis}>{scene && c.world ? c.world+' · ' : ''}{c._vis === 'public' ? 'Everyone can see it' : c._vis === 'link' ? 'Only people with the link' : 'Hidden'} · synced {ago(c._synced)}</T>
         </View>
       </Win>
+      <View style={split && {flexDirection:'row',gap:14,alignItems:'flex-start'}}>
+      <View style={split && {flex:1.18}}>
       <Win title="Equipment" style={{ marginBottom: 12 }} bodyStyle={{ padding: 6 }}>
         {gear.view && self ? (
           <>
@@ -178,11 +195,13 @@ export function Profile({ c, pending }: { c: Card; pending: Pending[] }) {
         ) : <T style={st.none}>Nothing equipped at the last sync.</T>}
         {gear.view && !gear.view.char ? <GearHint char={c.name} /> : null}
       </Win>
+      </View>
+      <View style={split && {flex:1}}>
       {jobs.length ? (
         <Win title="Jobs" style={{ marginBottom: 12 }}>
           <View style={st.jobs}>
             {jobs.map((j) => (
-              <View key={j} style={[st.jobBox, c.jobs[j] >= 75 && st.jobMax]}>
+              <View key={j} style={[st.jobBox, c.jobs[j] >= 75 && st.jobMax, j===JOBS[c.mjob-1] && {borderColor:C.accent}]}>
                 <T style={st.jobName}>{j}</T>
                 <T style={st.jobLv}>{c.jobs[j]}</T>
               </View>
@@ -201,6 +220,8 @@ export function Profile({ c, pending }: { c: Card; pending: Pending[] }) {
           ))}
         </Win>
       ) : null}
+      </View>
+      </View>
     </>
   );
 }
@@ -284,6 +305,11 @@ const st = StyleSheet.create({
   chipOn: { backgroundColor: C.chipOn, borderColor: C.chipOnEdge },
   chipFace: { width: 30, height: 28, borderRadius: 14 },
   chipName: { fontFamily: F.semi, fontSize: 14, color: C.chipText },
+  gilt:{borderRadius:60,width:110,padding:3,borderWidth:1,borderColor:'#F6D499'},
+  profileStats:{marginTop:14,flexDirection:'row',gap:8,flexWrap:'wrap',borderColor:'rgba(151,182,201,.3)',borderBottomWidth:1,borderTopWidth:1,paddingVertical:10},
+  attribute:{flexGrow:1,alignItems:'center'},
+  attrName:{fontFamily:F.semi,fontSize:12,color:'#BCD1E1'},
+  attrValue:{fontFamily:F.bold,fontSize:17,color:'#F8F2E6'},
   portrait: { width: 116, padding: 4, backgroundColor: C.boxBg, borderRadius: 8 },
   face: { width: 108, height: 100, borderRadius: 3 },
   mode: { position: 'absolute', right: 4, top: 4, width: 32, height: 32 },
@@ -304,7 +330,7 @@ const st = StyleSheet.create({
   mateIcons: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, justifyContent: 'center', marginTop: 4 },
   slotName: { fontSize: 9.5, color: C.dim, letterSpacing: 0.5 },
   slotItem: { fontSize: 11.5, lineHeight: 14, minHeight: 28 },
-  vis: { fontSize: 12, color: C.dim, alignSelf: 'center', flex: 1 },
+  vis: { fontSize: 12.5, color: C.dim, alignSelf: 'center', flex: 1 },
   tapNote: { fontSize: 12, color: C.dim, paddingHorizontal: 4, paddingBottom: 4 },
   jobs: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   jobBox: { width: '15%', minWidth: 48, alignItems: 'center', backgroundColor: C.boxBg, borderWidth: 1, borderColor: 'transparent', borderRadius: 6, paddingVertical: 4 },
