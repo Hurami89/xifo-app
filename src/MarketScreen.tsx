@@ -23,13 +23,13 @@ const GOOD = '#2e8b3a';
 const FEES = { AH_BASE_FEE_SINGLE: 1, AH_BASE_FEE_STACKS: 4, AH_TAX_RATE_SINGLE: 1.0, AH_TAX_RATE_STACKS: 0.5, AH_MAX_FEE: 10000 };
 
 /** One stack: item, how many, which bag it is in (the launcher's name for it). */
-export type Stack = { id: number; name?: string; count: number; bag: string };
+export type Stack = { id: number; name?: string; count: number; bag: string; worn?: boolean; full?: number };
 
 /** Every stack of a character, newest launcher (card.bags) first, else the crafting bags (card.craft.bags). */
 export function stacksOf(c: Card): Stack[] {
-  const all = (c as any).bags as { bag: string; items: [number, number, string?][] }[] | undefined;
+  const all = (c as any).bags as { bag: string; items: [number, number, string?, number?][] }[] | undefined;
   if (Array.isArray(all)) {
-    return all.flatMap((b) => (b.items || []).map(([id, count, name]) => ({ id, count, name, bag: b.bag })));
+    return all.flatMap((b) => (b.items || []).map(([id, count, name, worn]) => ({ id, count, name, bag: b.bag, worn: !!worn })));
   }
   return (c.craft?.bags || []).map(([id, count]) => ({ id, count, bag: 'Carried' }));
 }
@@ -218,26 +218,50 @@ function BuyPanel({ c, row, free, done, m }: { c: Card; row: AhRow; free: number
   );
 }
 
-/** (2026-12-10, Fishsticks) how many of one bag item are already in listings waiting to go home, so the same items
- *  can't be listed twice before the game has taken them out of the bag. A stack listing holds a whole stack. */
-export function queuedOf(pending: Pending[], char: string, bag: string, id: number, m: Market | null): number {
-  const size = (m?.items[String(id)] || [1, 1])[0] || 1;
-  let n = 0;
-  for (const p of pending) {
-    if (p.char !== char || !p.market) continue;
-    for (const s of p.market.sells) if (s.item === id && (!s.bag || s.bag === bag)) n += (s.stack ? size : 1) * s.count;
+/** A card has one row per slot. A sale addresses one bag and item, never all matching slots.
+ *  Replay pending sales in the launcher's order (launcher_market.apply): each listing takes
+ *  from the largest unworn slot left. Only then total by bag, keeping worn gear separate.
+ *  Count full stacks per slot so two half stacks never qualify. XITrove sends one pooled row. */
+export function availableStacks(c: Card, pending: Pending[], m: Market | null): Stack[] {
+  const groups = new Map<string, { row: Stack; slots: number[] }>();
+  const key = (bag: string, id: number, worn = false) => JSON.stringify([bag, id, worn]);
+  const sizeOf = (id: number) => m?.items[String(id)]?.[0] || 1;
+  for (const row of stacksOf(c)) {
+    const k = key(row.bag, row.id, row.worn);
+    const group = groups.get(k);
+    if (group) group.slots.push(row.count);
+    else groups.set(k, { row, slots: [row.count] });
   }
-  return n;
+  for (const p of pending) {
+    if (p.char !== c.name || !p.market) continue;
+    for (const sale of p.market.sells) {
+      const slots = groups.get(key(sale.bag || 'Inventory', sale.item))?.slots;
+      if (!slots) continue;
+      const need = sale.stack ? sizeOf(sale.item) : 1;
+      for (let n = 0; n < sale.count; n++) {
+        const largest = Math.max(...slots);
+        if (largest < need) break;
+        slots[slots.indexOf(largest)] -= need;
+      }
+    }
+  }
+  return Array.from(groups.values(), ({ row, slots }) => {
+    const size = sizeOf(row.id);
+    const count = slots.reduce((sum, n) => sum + n, 0);
+    const full = size > 1 && !row.worn ? slots.reduce((sum, n) => sum + Math.floor(n / size), 0) : 0;
+    return { ...row, count, full };
+  });
 }
 
 /** Put one bag item on the auction house: single or stack, the price, how many, the fee. */
 function SellPanel({ c, s, m, free, done }: { c: Card; s: Stack; m: Market; free: number; done: (msg: string) => void }) {
   const [size, ok] = m.items[String(s.id)] || [1, 1];
-  const stacks = size > 1 ? Math.floor(s.count / size) : 0;
-  const [stack, setStack] = useState<0 | 1>(0);
+  const stacks = s.full || 0;
+  const [mode, setStack] = useState<0 | 1>(0);
+  const stack = stacks ? mode : 0;
   const usualOf = (k: number) => m.sold.find(([i, st2]) => i === s.id && st2 === k)?.[2] || m.on.find(([i, st2]) => i === s.id && st2 === k)?.[2] || 0;
   const [price, setPrice] = useState(String(usualOf(0) || ''));
-  const [n, setN] = useState(1);
+  const [requested, setN] = useState(1);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   useEffect(() => { setPrice(String(usualOf(stack) || '')); setN(1); }, [stack]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -247,6 +271,7 @@ function SellPanel({ c, s, m, free, done }: { c: Card; s: Stack; m: Market; free
   const p = priceOf(price);
   const fee = p ? listingFee(p, stack, m.fees) : 0;
   const max = Math.min(12, stack ? stacks : s.count);
+  const n = Math.min(requested, max);
   const sell = async () => {
     setBusy(true);
     setErr('');
@@ -265,7 +290,7 @@ function SellPanel({ c, s, m, free, done }: { c: Card; s: Stack; m: Market; free
         <T style={st.label}>Price (each)</T>
         <Field boxStyle={{ width: 130 }} value={price} onChangeText={setPrice} keyboardType="number-pad" accessibilityLabel="Price" />
       </View>
-      {max > 1 ? <View style={st.panelRow}><T style={st.label}>How many</T><Stepper value={Math.min(n, max)} max={max} onChange={setN} /></View> : null}
+      {max > 1 ? <View style={st.panelRow}><T style={st.label}>How many</T><Stepper value={n} max={max} onChange={setN} /></View> : null}
       <T style={[st.small, fee * n > free && { color: BAD }]}>
         {p ? `Listing fee ${gilText(fee)}${n > 1 ? ` each (${gilText(fee * n)})` : ''}. You have ${gilText(free)}.` : 'Type a price.'}
         {usualOf(stack) ? `  Usually ${gilText(usualOf(stack))}.` : ''}
@@ -282,11 +307,8 @@ function SellPanel({ c, s, m, free, done }: { c: Card; s: Stack; m: Market; free
 
 /** (2026-12-14, Hurami: "XITrove in the app can sell to the auction house when browsing items") under an item on the
  *  For sale list: the same item in your bags and XITrove, with the Sell panel, so you can list yours beside theirs. */
-function SellYours({ c, id, m, pending, free, done }: { c: Card; id: number; m: Market; pending: Pending[]; free: number; done: (msg: string) => void }) {
-  const mine = useMemo(() => stacksOf(c).filter((s) => s.id === id).map((s0) => {
-    const held = queuedOf(pending, c.name, s0.bag, s0.id, m);
-    return held ? { ...s0, count: Math.max(0, s0.count - held) } : s0;
-  }).filter((s) => s.count > 0), [c, id, m, pending]);
+function SellYours({ c, id, m, stacks, free, done }: { c: Card; id: number; m: Market; stacks: Stack[]; free: number; done: (msg: string) => void }) {
+  const mine = stacks.filter((s) => s.id === id && !s.worn && s.count > 0);
   const [at, setAt] = useState(0);
   if (!mine.length) return null;
   const s = mine[Math.min(at, mine.length - 1)];
@@ -320,7 +342,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
   useEffect(() => { siteUrl().then(setBase).catch(() => {}); }, []);
   useEffect(() => { setOpen(''); }, [side, view, pick]);
   const c = cards && cards.length ? cards[Math.min(pick, cards.length - 1)] : null;
-  const stacks = useMemo(() => (c ? stacksOf(c) : []), [c]);
+  const stacks = useMemo(() => (c ? availableStacks(c, pending, market) : []), [c, pending, market]);
   const bags = useMemo(() => ['All', ...Array.from(new Set(stacks.map((s) => s.bag)))], [stacks]);
   const shown = useMemo(() => filterStacks(stacks, text, bags.includes(bag) ? bag : 'All'), [stacks, text, bag, bags]);
   const matches = useMemo(() => ahRows(market, ahText, menuCats(group, cat)), [market, ahText, group, cat]);
@@ -373,21 +395,20 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
             </ScrollView>
           ) : null}
           {market && !hardcore && shown.length ? <T style={st.small}>Tap an item to sell it on the auction house.</T> : null}
-          {shown.map((s0, i) => {
-            const key = `${s0.bag}-${s0.id}-${i}`;
-            const held = queuedOf(pending, c.name, s0.bag, s0.id, market);
-            const s = held ? { ...s0, count: Math.max(0, s0.count - held) } : s0;
-            const can = !!market && !hardcore && s.count > 0;
+          {shown.map((s) => {
+            const key = s.bag + '-' + s.id + (s.worn ? '-worn' : '');
+            const can = !!market && !hardcore && !s.worn && s.count > 0;
             return (
               <View key={key}>
                 <Pressable disabled={!can} onPress={() => setOpen(open === key ? '' : key)} accessibilityRole="button"
                   accessibilityLabel={`${s.name || itemName(s.id)}, ${s.count}`} style={st.row}>
                   <ItemIcon id={s.id} base={base} size={28} />
                   <T style={st.item} numberOfLines={1}>{s.name || itemName(s.id)}</T>
+                  {s.worn ? <T style={st.where}>Equipped</T> : null}
                   {bags.length > 2 && bag === 'All' ? <T style={st.where} numberOfLines={1}>{s.bag}</T> : null}
                   <T style={st.qty}>×{s.count}</T>
                 </Pressable>
-                {open === key && market ? <SellPanel c={c} s={s} m={market} free={free} done={done} /> : null}
+                {open === key && market && can ? <SellPanel c={c} s={s} m={market} free={free} done={done} /> : null}
               </View>
             );
           })}
@@ -458,7 +479,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
                         <T style={st.price}>{gilText(r.price)}</T>
                       </Pressable>
                       {open === key ? <BuyPanel c={c} row={r} free={free} done={done} m={market} /> : null}
-                      {open === key && market && !hardcore ? <SellYours c={c} id={r.id} m={market} pending={pending} free={free} done={done} /> : null}
+                      {open === key && market && !hardcore ? <SellYours c={c} id={r.id} m={market} stacks={stacks} free={free} done={done} /> : null}
                     </View>
                   );
                 })}
