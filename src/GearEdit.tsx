@@ -21,20 +21,28 @@ export type IconFn = (id: number | undefined, size: number) => React.ReactNode;
  *  offer it (an older site, offline, not paired); `view.char` is null when this character has not been in the game since
  *  the world got app gear changes. */
 export function useGear(char: string) {
-  const [view, setView] = useState<GearView | null>(null);
-  const alive = useRef(true);
+  const [view, show] = useState<GearView | null>(null);
+  const active = useRef<string | null>(null);
+  const revision = useRef(0);
+  const setView = useCallback((saved: GearView) => {
+    if (active.current !== char) return;
+    ++revision.current; // ignore a poll started before this Save returned
+    show(saved);
+  }, [char]);
   const load = useCallback(async () => {
+    if (active.current !== char) return;
+    const request = ++revision.current;
     const out = await gearGet(char);
-    if (!alive.current || out.error || out.char === undefined) return;     // (what is shown stays)
-    setView(out);
+    if (request !== revision.current || out.error || out.char === undefined) return;
+    show(out);
   }, [char]);
   useEffect(() => {
-    alive.current = true;
-    setView(null);
+    active.current = char;
+    show(null);
     load();
     const t = setInterval(load, LOOK_EVERY);
-    return () => { alive.current = false; clearInterval(t); };
-  }, [load]);
+    return () => { active.current = null; ++revision.current; clearInterval(t); };
+  }, [char, load]);
   return { view, setView, load };
 }
 
@@ -74,14 +82,21 @@ export function GearGrid({ char, who, view, onView, icon, size = 32 }: {
   // `draft`; Save sends every drafted slot, one after the other. `sent` keeps showing a sent piece until the game's list
   // shows it worn (or 5 minutes pass), so a change the launcher already took does not seem to vanish in between.
   const [draft, setDraft] = useState<Record<number, number>>({});
-  const [sent, setSent] = useState<Record<number, { item: number; at: number }>>({});
-  useEffect(() => { setDraft({}); setSent({}); setMsg(''); }, [char, who.who]);
+  type Sent = { item: number; at: number; wishId: number; lastResult: number };
+  const [sent, setSent] = useState<Record<number, Sent>>({});
+  useEffect(() => { setDraft({}); setSent({}); setMsg(''); }, [char, who.who, who.name]);
   useEffect(() => {
     setSent((old) => {
-      const keep: Record<number, { item: number; at: number }> = {};
+      const keep: Record<number, Sent> = {};
       for (const [k, v] of Object.entries(old)) {
         const slot = Number(k);
-        if ((who.worn[k] || 0) !== v.item && Date.now() - v.at < 300000 && waitingFor(view, who.who, slot) === undefined) keep[slot] = v;
+        if ((who.worn[k] || 0) === v.item || Date.now() - v.at >= 300000) continue;
+        // The hub echoes this wish on Save, then removes it on launcher pickup, before the game reports back.
+        if (view.waiting?.some(w => w.who === who.who && w.slot === slot && w.id !== v.wishId)) continue;
+        // The launcher assigns its own increasing result IDs. A failed attempt from before this retry is irrelevant.
+        if (view.results?.some(r => r.who === who.who && r.slot === slot && r.item === v.item &&
+          r.id > v.lastResult && !r.ok)) continue;
+        keep[slot] = v;
       }
       return keep;
     });
@@ -114,7 +129,15 @@ export function GearGrid({ char, who, view, onView, icon, size = 32 }: {
       if (out.error || out.char === undefined) { bad.push(`${GEAR_SLOT_NAME[slot]}: ${out.error || 'not sent'}`); continue; }
       lastView = out;
       ok.push(item ? `${gearItemName(view, item)} (${GEAR_SLOT_NAME[slot]})` : `${GEAR_SLOT_NAME[slot]} off`);
-      setSent((x) => ({ ...x, [slot]: { item, at: Date.now() } }));
+      const wish = out.waiting?.find(w => w.who === who.who && w.slot === slot && w.item === item);
+      const lastResult = Math.max(0, ...(out.results || []).map(r => r.id));
+      const at = Date.now();
+      setSent((x) => {
+        const next = { ...x };
+        if (wish) next[slot] = { item, at, wishId: wish.id, lastResult };
+        else delete next[slot];  // choosing the worn item again cancels a queued change
+        return next;
+      });
       setDraft((d) => { const n = { ...d }; delete n[slot]; return n; });
     }
     setBusy(false);
