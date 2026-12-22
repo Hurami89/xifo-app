@@ -1,4 +1,4 @@
-name: 3DS hardware test
+name: Build the two 3DS test clients
 on:
   push:
     branches: ['test/3ds-hub-xifo-20261221']
@@ -7,22 +7,89 @@ permissions:
 concurrency:
   group: 3ds-standalone-test
   cancel-in-progress: false
+env:
+  SDK: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
 jobs:
-  devkit:
+  native:
+    name: Build ${{ matrix.product }}
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [game, companion]
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 35
     steps:
-      - name: Identify the New 3DS build environment
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Fetch the approved handheld renderer
+        if: matrix.product == 'game'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: hasanzainul10/xi-on-3dswitch
+          ref: 7ab333dee0f0237de29c8ef7bb45353bb48e1b91
+          path: xi3ds
+          persist-credentials: false
+      - name: Download the tested ARM SDK
+        run: docker pull "$SDK"
+      - name: Apply the Hub client and compile the online zone target
+        if: matrix.product == 'game'
+        env:
+          FOXI_3DS_HOST: '66.179.255.236'
+          FOXI_3DS_PORT: '54100'
+          FOXI_3DS_PIN: 'SHA256:jQ5GWhtbrB5jjClHMDo7bqTWOmz8bdWZjuNIylbxo/A'
+          FOXI_3DS_VERSION: 'test-${{ github.run_number }}'
         run: |
-          docker pull devkitpro/devkitarm:latest
-          docker image inspect devkitpro/devkitarm:latest --format '{{index .RepoDigests 0}}'
-          docker run --rm --network none devkitpro/devkitarm:latest bash -eu -c '
-            echo "$DEVKITPRO"
-            "$DEVKITARM/bin/arm-none-eabi-gcc" --version
-            python3 --version
-            test -x "$DEVKITPRO/tools/bin/3dsxtool"
-            test -e "$DEVKITPRO/libctru/lib/libctru.a"
-            test -e "$DEVKITPRO/libctru/lib/libcitro3d.a"
-            ls "$DEVKITPRO/portlibs/3ds/bin"
-            bash "$DEVKITPRO/portlibs/3ds/bin/arm-none-eabi-pkg-config" --libs libcurl
-          '
+          python3 -B 3ds/game/apply.py xi3ds
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e XI_MINGW=/usr/bin -v "$PWD/xi3ds:/src" -w /src \
+            "$SDK" python3 tools/build_3ds.py zone
+      - name: Import project art and compile XIFO
+        if: matrix.product == 'companion'
+        run: |
+          mkdir -p 3ds/companion/build
+          node 3ds/companion/tests/fishing_art.cjs "$PWD" 3ds/companion/build/fishing_art.hpp
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD:/src" -w /src -e XIFO_CA=/etc/ssl/certs/ca-certificates.crt "$SDK" \
+            bash -euo pipefail -c '
+              libs="$DEVKITPRO/portlibs/3ds"
+              export PATH="$libs/bin:$DEVKITARM/bin:$PATH"
+              make -C 3ds/companion XIFO_APP=/src
+              mkdir 3ds-notices
+              cp "$libs/licenses/3ds-curl/COPYING" 3ds-notices/curl.txt
+              cp "$libs/licenses/3ds-mbedtls/LICENSE" 3ds-notices/mbedtls.txt
+              cp "$libs/licenses/3ds-zlib/LICENSE" 3ds-notices/zlib.txt
+            '
+      - name: Verify segments, icons, licenses and contents for the SD card
+        env:
+          PRODUCT: ${{ matrix.product }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, os, shutil, sys
+          sys.path.insert(0, '3ds/release')
+          from package_3ds import inputs, check_binary, NAMES
+          p = os.environ['PRODUCT']
+          binary, licenses = inputs(Path.cwd(),p)
+          target = Path('sd/3ds') / NAMES[p]
+          (target/'licenses').mkdir(parents=True)
+          data = binary.read_bytes()
+          check_binary(data)
+          for name, source in licenses.items():
+              assert source.is_file() and source.stat().st_size > 0
+              shutil.copyfile(source, target/'licenses'/name)
+          name = NAMES[p]+'.3dsx'
+          (target/name).write_bytes(data)
+          sha = hashlib.sha256(data).hexdigest()
+          print(name, len(data), 'bytes', sha)
+          (target/'SHA256SUMS.txt').write_text(sha+'  '+name+'\n')
+          (target/'BUILD.txt').write_text('Hardware test\n'+os.environ['GITHUB_SHA']+'\nhttps://github.com/Hurami89/xifo-app/tree/'+os.environ['GITHUB_SHA']+'/3ds\n')
+          PY
+          (cd sd/3ds/* && sha256sum -c SHA256SUMS.txt)
+          cp 3ds/TESTING.md sd/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: XIFO-3DS-${{ matrix.product }}-test
+          path: sd/
+          if-no-files-found: error
+          retention-days: 30
