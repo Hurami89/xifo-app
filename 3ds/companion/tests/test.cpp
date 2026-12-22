@@ -1,0 +1,224 @@
+#include "ui.hpp"
+#include "network.hpp"
+#include <assert.h>
+#include <string>
+using namespace xifo;
+
+static Roster roster;
+static uint8_t upper[400*240*3], lower[320*240*3];
+
+static void checkWeather(FILE *parity) {
+    const int64_t epoch=1000LL*BASE;
+    const Clock d=clockAt(epoch-1);
+    assert(d.day==-1 && d.hour==23 && d.minute==59 && d.weekday==7);
+    assert(clockAt(epoch).day==0 && clockAt(epoch).minute==0);
+    assert(clockAt(epoch+DAY_MS-1).hour==23 && clockAt(epoch+DAY_MS).hour==0);
+    assert(clockAt(epoch+DAY_MS/1440).minute==1);
+    int rolls=0;
+    for (int z=0;z<zoneCount;++z) for (int i=0;i<CYCLE;++i) {
+        const Odds a=forecast(z,i), fog=forecast(z,i,2);
+        const Odds variants[]={a, fog, forecast(z,i,6), forecast(z,i,7), forecast(z,i-CYCLE,1)};
+        for (int v=0;v<5;++v) {
+            int total=0;
+            const Odds &o=variants[v];
+            const Odds &expected=(v==1 || v==2) ? fog : a;
+            assert(o.count>=1 && o.count<=3 && o.count==expected.count);
+            for (int j=0;j<o.count;++j) {
+                const Chance &c=o.items[j];
+                assert(c.wx>=0 && c.wx<20);
+                assert(c.pct>0 && (!j || c.pct<=o.items[j-1].pct));
+                assert(expected.items[j].wx==c.wx && expected.items[j].pct==c.pct);
+                if (!zones[z].town && (v==1 || v==2)) assert(c.wx>=3);
+                total+=c.pct;
+            }
+            assert(total==100);
+            if (parity && v<2) {
+                fputc(o.count,parity);
+                for (int j=0;j<o.count;++j) { fputc(o.items[j].wx,parity); fputc(o.items[j].pct,parity); }
+            }
+            ++rolls;
+        }
+    }
+    for (int day=-84;day<84;++day) {
+        const Moon m=moon(day);
+        assert(m.percent>=0 && m.percent<=100 && m.phase>=0 && m.phase<8);
+        assert(m.percent==moon(day+84).percent && m.phase==moon(day+84).phase);
+        if (parity) { fputc(m.phase,parity); fputc(m.percent,parity); }
+    }
+    printf("PASS: %d weather checks, UTC day boundaries and 168 lunar days\n",rolls);
+}
+
+static void checkArmory() {
+    char code[]="a23bcz", bad[]="0IO11A";
+    assert(normalizeCode(code) && !strcmp(code,"A23BCZ") && !normalizeCode(bad));
+    const char valid[]=R"({"ok":true,"names":["Sample"]})";
+    assert(Reader(valid,strlen(valid)).claimed());
+    const char invalid[]=R"({"error":"expired"})";
+    assert(!Reader(invalid,strlen(invalid)).claimed());
+    auto read=[](const std::string &s) {
+        wipe(&roster,sizeof roster);
+        return Reader(s.data(),s.size()).read(roster);
+    };
+    assert(!read("{}") && !read(R"({"cards":null})"));
+    assert(!read(R"({"cards":[],"cards":[]})"));
+    assert(!read(R"({"cards":[{"mjob":80}]})"));
+    assert(!read(R"({"cards":[{"name":"Bad","mlvl":3,"mjob":1,"hardcore":{"mode":999}}]})"));
+    assert(!read(R"({"cards":[],"x":1e+})") && !read(R"({"cards":[],"x":"\uEEEE\q"})"));
+    assert(!read(R"({"cards":[],"x":)" + std::string(30,'[') + "0" + std::string(30,']') + "}"));
+    assert(read(R"({"cards":[],"pending":[],"market":null})") && !roster.count);
+    std::string card=R"({"name":"Sample","world":"Test world","mjob":4,"sjob":3,"mlvl":75,"slvl":37,"hp":980,"mp":1080,"rank":8,"quests":96,"hardcore":{"mode":6,"plus":true,"dead":false,"deaths":0},"_synced":1729998500,"squad":[)";
+    const char *names[]={"Alpha","Bravo","Charlie","Delta","Echo"};
+    for (int i=0;i<18;++i) {
+        if (i) card+=",";
+        card+=std::string("{\"name\":\"")+names[i%5]+"\",\"mjob\":"+std::to_string(1+i)+",\"sjob\":6,\"level\":72,\"role\":\"Test role\"}";
+    }
+    card+="]}";
+    std::string tooMany="{\"cards\":[";
+    for (int i=0;i<=MaxCharacters;++i) tooMany+=(i?",":"")+card;
+    assert(read(tooMany+"]}") && roster.limited && roster.count==MaxCharacters);
+    const std::string response="{\"cards\":["+card+"],\"pending\":[],\"market\":{\"on\":[[1,2,3,4]],\"info\":[0.3,-0.4e2,true,false,null,\"abc\\u00ff\"]}}";
+    for (size_t end=0; end<response.size(); ++end) assert(!read(response.substr(0,end)));
+    assert(read(response) && roster.count==1);
+    const auto &c=roster.cards[0];
+    assert(c.count==18 && c.mates[17].job==18 && c.level==75 && c.subLevel==37);
+    assert(!strcmp(c.modeLabel(),"Era+") && !strcmp(job(c.job),"BLM"));
+    puts("PASS: Armory, 18 squad slots, invalid JSON, limits and truncations");
+}
+
+static void checkLocal() {
+    View v;
+    v.tab=1;
+    const char *file="local.txt";
+    assert(v.touch(60,198)==Action::OpenLocal);
+    assert(readSnapshot(file,v.snapshot)==Local::Missing);
+    auto load=[&](const std::string &s) {
+        FILE *f=fopen(file,"wb"); assert(f);
+        assert(fwrite(s.data(),1,s.size(),f)==s.size()); fclose(f);
+        v.local=readSnapshot(file,v.snapshot);
+        return v.local==Local::Loaded;
+    };
+    std::string valid="XIFO1\nSample|22|6|1|0\n";
+    assert(load(valid) && v.card() && !strcmp(v.card()->modeLabel(),"Era+") && !v.card()->count);
+    for (int i=0;i<18;++i) valid+="Mate|1|99\n";
+    assert(load(valid) && v.card()->count==18 && v.card()->mates[17].level==99);
+    assert(v.key(Key::A)==Action::OpenLocal);
+    v.top({upper,400}); v.bottom({lower,320});
+    v.touch(135,14); v.key(Key::Up);
+    assert(v.tab==2 && v.page==3);
+    v.top({upper,400}); v.bottom({lower,320});
+    assert(v.touch(61,199)==Action::None && !v.card() && v.local==Local::Closed);
+    assert(v.key(Key::X)==Action::OpenLocal);
+    assert(load("XIFO1\nDemo|1|4|1|1\nA|22|0\n") && v.card()->dead && v.card()->plus);
+    assert(!load(valid+"Extra|1|4\n") && !v.card() && !v.snapshot.name[0]);
+    assert(!load("XIFO1\nDemo|0|0|0|0\n") && !load("XIFO1\nDemo|23|0|0|0\n"));
+    assert(!load("XIFO1\nDemo|1|5|0|0\n") && !load("XIFO1\nDemo|1|1|1|0\n"));
+    assert(!load("XIFO1\nDemo|1|3|0|0\nA|1|-1\n") && !load("XIFO1\nDemo|1|3|0|0\nA|1|100\n"));
+    assert(!load("XIFO1\nDemo|1|0|0|1") && !load("XIFO2\nDemo|1|0|0|1\n"));
+    assert(!load(std::string(1025,'x')) && !load(valid+std::string(1,'\0')));
+    assert(!fake::posts && !fake::gets);
+    puts("PASS: offline SD import, bounds, roles, navigation and no Armory traffic");
+}
+
+static void checkNetwork() {
+    static Network n;
+    char code[]="ab2345";
+    n.start(code);
+    assert(n.busy() && !n.poll() && n.busy() && !n.paired());
+    assert(n.poll(true) && n.paired() && n.roster.count==1 && n.status==State::Loaded);
+    assert(fake::posts==1 && fake::gets==1);
+    fake::result=CURLE_PEER_FAILED_VERIFICATION;
+    n.start(nullptr);
+    assert(n.poll(true) && n.status==State::Tls && n.roster.count==1 && n.paired());
+    fake::result=CURLE_OK;
+    fake::status=302;
+    n.start(nullptr);
+    assert(n.poll(true) && n.status==State::Offline && n.roster.count==1);
+    fake::status=200;
+    fake::me.assign(6*1024*1024+1,'x');
+    n.start(nullptr);
+    assert(n.poll(true) && n.status==State::TooLarge && n.roster.count==1);
+    fake::status=403;
+    n.start(nullptr);
+    assert(n.poll(true) && n.status==State::Forgotten && !n.paired() && !n.roster.count);
+    fake::status=200;
+    fake::claim=R"({"error":"invalid"})";
+    n.start(code);
+    assert(n.poll(true) && n.status==State::Rejected && !n.paired());
+    assert(fake::posts==2 && fake::gets==5);
+    n.shutdown();
+    puts("PASS: simulated transport, timeout, TLS settings, oversized body, refresh and revocation");
+}
+
+static void render(View &view, int index, bool preview) {
+    view.top({upper,400});
+    view.bottom({lower,320});
+    assert(upper[0] && lower[0]);
+    if (preview) {
+        char path[40]; snprintf(path,sizeof path,"display-%d.bgr",index);
+        FILE *f=fopen(path,"wb"); assert(f);
+        fwrite(upper,1,sizeof upper,f);
+        fwrite(lower,1,sizeof lower,f);
+        fclose(f);
+    }
+}
+
+int main(int argc,char **) {
+    const bool preview=argc>1;
+    FILE *parity=fopen("parity.bin","wb"); assert(parity);
+    checkWeather(parity);
+    fclose(parity);
+    checkArmory();
+    checkLocal();
+    checkNetwork();
+    View v;
+    v.roster=&roster; v.paired=true; v.now=1730000000000LL;
+    v.fishing.begin("test-fishing.sav");
+    v.ventures.load("test-ventures.dat");
+    v.status="ARMORY SNAPSHOT  /  SESSION ONLY";
+    v.openSettings();
+    v.touch(6,95); v.touch(135,95);
+    assert(v.prefs.offset==-5);
+    v.touch(80,165);
+    assert(!v.setting && v.prefs.configured);
+    v.search("rOnf"); assert(zones[v.prefs.zone].id==100);
+    v.search("nomatch"); assert(v.noMatch);
+    v.search("la theine"); assert(zones[v.prefs.zone].id==102);
+    assert(v.prefs.write("prefs.txt"));
+    Preferences back; assert(back.read("prefs.txt") && back.offset==-5 && back.zone==v.prefs.zone);
+    v.touch(205,113); assert(v.dayDelta==1);
+    v.touch(218,158); assert(v.dayDelta==0);
+    assert(v.touch(50,157)==Action::Search);
+    render(v,0,preview);
+    v.touch(95,14); assert(v.tab==1 && v.key(Key::A)==Action::Refresh);
+    render(v,1,preview);
+    v.touch(135,14); assert(v.tab==2 && v.pageCount()==4);
+    render(v,2,preview);
+    v.touch(4,99); assert(v.page==3);
+    v.key(Key::X); assert(v.askForget && v.key(Key::B)==Action::None && !v.askForget);
+    v.key(Key::Next); assert(v.tab==3);
+    render(v,3,preview);
+    for (int i=0;i<4;++i) {
+        v.touch(280,64+42*i); assert(v.guide==i);
+    }
+    v.touch(244,22); assert(v.tab==4);
+    v.advance(v.now); render(v,4,preview);
+    v.key(Key::Next); assert(v.tab==5);
+    for (int i=0;i<3;++i) {
+        v.key(Key::Right); v.key(Key::A);
+    }
+    v.key(Key::X); v.key(Key::A); v.key(Key::A);
+    v.now+=39000;
+    render(v,5,preview);
+    v.key(Key::Next); assert(v.tab==0);
+    v.key(Key::Previous); assert(v.tab==5);
+    v.touch(135,22); assert(v.tab==2);
+    v.key(Key::X); assert(v.touch(202,155)==Action::Forget);
+    v.busy=true; assert(v.key(Key::A)==Action::None);
+    for (int i=0;i<10000;++i) {
+        v.touch(i*139%320,i*57%240);
+        if (i%37==0) render(v,-1,false);
+        assert(v.tab>=0 && v.tab<6 && v.page>=0 && v.page<v.pageCount());
+        assert(v.prefs.zone>=0 && v.prefs.zone<zoneCount && v.dayDelta>=0 && v.dayDelta<7);
+    }
+    puts("PASS: navigation, 10,000 touch inputs, preference persistence and both BGR8 framebuffers");
+}
