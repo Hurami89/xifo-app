@@ -1,6 +1,6 @@
 # XI Forever Offline • New 3DS hardware test
 
-This is a test build from the isolated XIFO branch. Both ZIPs use different folders. Extract each at the root of a homebrew SD card. Keep a backup first. Never overwrite your data packs, credentials, pairing codes or saves with another player's files.
+These are development builds for the New 3DS family. Back up your homebrew SD card. Extract the two ZIPs on a computer. Merge their `3ds` folders into the SD root. Preserve other files, especially saves, credentials and existing game data. Launch each entry separately from Homebrew Launcher. START exits.
 
 ## XIFO companion
 
@@ -8,13 +8,21 @@ Start `3ds/XIFO/XIFO.3dsx` from the Homebrew Launcher. Pick your local UTC offse
 
 On Me, use a private six-character Armory pairing code or press X to read a resident's saved roster on the same system. Never post codes, SD files or logs. The Armory link lasts for this session.
 
+- **Fishing** starts with a Willow Fishing Rod and Little Worms. Use the arrows to select a spot or tackle. Y changes Auto or Manual. A casts, B stops and X opens the catch log. Follow the lit direction in Manual. Auto catches up on elapsed time for up to seven days.
+- **Ventures** works with volunteers, a paired squad or a resident snapshot. Pick up to six mates. Use X to choose a camp, left or right to change it and up or down for duration. Choose the one-minute trial and press A twice to send. X triggers one skillchain at 55% enemy HP or less. A collects the report once the party returns. Close and reopen the app partway through another trip to check recovery.
+- Back up the whole `3ds/XIFO` folder to keep your journals. Do not change the system clock during a trip.
+
 ## Hub client
 
-Start `3ds/XIFO-Hub/XIFO-Hub.3dsx`. This client needs the upstream New 3DS main data set, prepared from your own game installation. No game files or offline world are included. Run `python 3ds/release/check_sd.py --sd E:/` against your SD drive letter before launch.
+Start `3ds/XIFO-Hub/XIFO-Hub.3dsx`. Without data packs it opens a controls tour. Tap the five command tiles to read the in-game controls. Tap the scroll to check for missing startup files. B or START exits. Hold Y during launch to revisit this screen after setup. The tour sends no orders.
+
+For the full launcher, use the [upstream Windows setup tool](https://github.com/hasanzainul10/xi-on-3dswitch/blob/7ab333dee0f0237de29c8ef7bb45353bb48e1b91/tools/setup_3ds.py) to prepare the main data set from your own game installation in a separate staging folder. Use the default main set, include zone packs and leave offline mode off. Copy the resulting `3ds/xinet` and `3ds/xizone` data folders. Use the XIFO-Hub entry as your executable. No retail files or offline world are included. Run the included `python check_sd.py --sd E:/` with your SD drive letter on PC. It checks five startup files by size only.
+
+On an unregistered system, choose **Preview a character** for a dry run through the six modes. Try the D-pad and A to change options. B goes back. **Finish preview** returns to Welcome without sending a request or saving a character. Choose **Register this system** only when the service is ready.
 
 The official Hub must enable the new 3DS service before registration, character creation or a visit can succeed. An unavailable Hub is expected during early testing. Wait for server readiness before testing any travel. Use a disposable Normal character when enabled. Keep the home launcher open while visiting. Log out before sending the visitor home, then check pickup on the original computer.
 
-In game, open Main Menu, Forever Offline. Use the lower screen for Squad, Camp, Help, Orders and Gambits. Only use supported server commands. Verify the result after an order. Use hold or Y to pin.
+In game, open Main Menu and use L or R to reach Forever Offline. Hold or press Y to pin a shortcut. Orders take effect immediately. Gambits lets you inspect and assign existing rule sets, set a party role, review live decisions and adjust member plans on compatible Hubs. Check the server reply after confirmation. Author new rule sets on desktop.
 
 Game integration uses [XI on 3DSwitch](https://github.com/hasanzainul10/xi-on-3dswitch/tree/7ab333dee0f0237de29c8ef7bb45353bb48e1b91), by hasanzainul10 and upstream contributors. The fork and library licenses accompany the binary.
 

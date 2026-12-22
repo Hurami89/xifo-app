@@ -316,7 +316,7 @@ static int gb_packet(char **v, int n)
 		int index = gb_nat(v[3], 48);
 		struct gb_list *row = &gb.list[gb.n++];
 
-		snprintf(row->left, sizeof(row->left), "%02d  %.68s", index, v[4]);
+		snprintf(row->left, sizeof(row->left), "%02d  %.65s", index, v[4]);
 		row->right[0] = 0;
 		ok = index > 0;
 	}

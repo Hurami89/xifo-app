@@ -24,7 +24,8 @@ BLOBS = {
     LOBBY: "16ddc1ac5a4f5584e8cafb482c368c461abc76de",
 }
 ADD = ("fox_core.h", "fox_core.c", "fox_http.c", "fox_http.h",
-       "fox_title.inc", "fox_orders.inc", "fox_crystal.inc", "fox_gambits.inc")
+       "fox_title.inc", "fox_orders.inc", "fox_crystal.inc", "fox_gambits.inc",
+       "fox_field.inc")
 
 
 def config(env):
@@ -110,6 +111,11 @@ def zone(s):
 
 def theme(s):
     """Enlarge just the Hub commands and keep touch geometry in sync."""
+    s = replace(s, "int main(void)\n{",
+                '#include "fox_field.inc"\n\nint main(void)\n{')
+    s = replace(s, "\tgfxInitDefault();",
+                "\tgfxInitDefault();\n\tif (!fox_field()) {\n"
+                "\t\tgfxExit();\n\t\treturn 0;\n\t}")
     s = replace(s, "static void cmd_place(int i, int *x, int *y)",
                 '#include "fox_crystal.inc"\n\nstatic void cmd_place(int i, int *x, int *y)')
     s = replace(s, "*y = CMD_Y + (i / CMD_COLS) * CMD_STEP_Y;",

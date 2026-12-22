@@ -87,6 +87,7 @@ jobs:
           PY
           (cd sd/3ds/* && sha256sum -c SHA256SUMS.txt)
           cp 3ds/TESTING.md sd/
+          if [ "$PRODUCT" = game ]; then cp 3ds/release/check_sd.py sd/; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: XIFO-3DS-${{ matrix.product }}-test

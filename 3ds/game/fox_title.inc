@@ -24,6 +24,7 @@ static struct fox_character fox_pick, fox_draft;
 static struct fox_game fox_ticket;
 static char fox_request[33], fox_code[13], fox_note[120];
 static int fox_page, fox_at, fox_top, fox_visitor, fox_confirmed;
+static int fox_linked;
 static const int fox_modes[] = { 0, 1, 2, 3, 4, 6 };
 static const char *const fox_mode_names[] = {
 	"Normal", "Iron", "Steel", "Silver", "Randomized", "", "Era"
@@ -45,7 +46,7 @@ static const char *const fox_head[] = {
 
 static void fox_say(const char *s)
 {
-	snprintf(fox_note, sizeof(fox_note), "%s", s);
+	snprintf(fox_note, sizeof(fox_note), "%.*s", (int)sizeof(fox_note) - 1, s);
 }
 
 static void fox_go(int page)
@@ -217,6 +218,7 @@ fail:
 static int fox_rows(void)
 {
 	switch (fox_page) {
+	case FO_SETUP: return 3;
 	case FO_HOME: return 4;
 	case FO_ROSTER: return fox.count + 1;
 	case FO_MODE: return (int)ARRAY_SIZE(fox_modes);
@@ -243,12 +245,13 @@ static void fox_row(int i, struct row *r)
 		"Forever Offline", "L / R", "Tap twice", "Y or hold", "B"
 	};
 	const char *left = "Back", *right = "";
-	char text[48];
+	char text[32];
 
 	switch (fox_page) {
 	case FO_SETUP:
-		left = "Register this system";
-		right = "The Hub";
+		left = i == 0 ? "Preview a character" : i == 1 ? "Controls" :
+		       "Register this system";
+		right = i == 0 ? "6 modes" : i == 1 ? "3DS" : "The Hub";
 		break;
 	case FO_HOME:
 		left = home[i];
@@ -302,8 +305,8 @@ static void fox_row(int i, struct row *r)
 	case FO_CONFIRM:
 	case FO_RETURN:
 		left = i == 0 ? "Go back" : fox_page == FO_RETURN ?
-		       "Send home" : "Create on the Hub";
-		if (i)
+		       "Send home" : fox_linked ? "Create on the Hub" : "Finish preview";
+		if (i && fox_linked)
 			right = fox_confirmed ? "A again" : "Confirm";
 		break;
 	case FO_SQUAD:
@@ -341,8 +344,10 @@ static void fox_show(void)
 	struct xi_new_character saved = g_new;
 
 	if (fox_page == FO_SETUP) {
-		info = "Make a private profile for this system.";
-		detail = "Keep the SD card with this console.";
+		info = fox_at == 0 ? "Try the character creator." : fox_at == 1 ?
+		       "Learn the two-screen controls." : "Make a private system profile.";
+		detail = fox_at == 2 ? "Keep the SD card with this console." :
+		         "No sign-in or Hub changes.";
 	} else if (fox_page == FO_MODE) {
 		info = fox_rules[fox_modes[fox_at]];
 		detail = "Review the rules before creating a character.";
@@ -360,7 +365,8 @@ static void fox_show(void)
 		detail = line;
 		title = fox_mode(&fox_draft);
 		hint = fox_page == FO_EDIT ? "Left/Right: change  A: choose  B: back" :
-					     "Press A twice to create  B: back";
+		        fox_linked ? "Press A twice to create  B: back" :
+		                     "Preview only  B: edit  A: choose";
 	} else if (fox_page == FO_CARD ||
 		   (fox_page == FO_ROSTER && fox_at < fox.count)) {
 		const struct fox_character *c = fox_page == FO_CARD ?
@@ -419,7 +425,9 @@ static void fox_show(void)
 	snprintf(note, sizeof(note), "%s", detail);
 	fit_small(note, sizeof(note), model ? 255 : 270);
 	ui_print_small(24, 159, note, FOX_LIGHT);
-	snprintf(note, sizeof(note), "%s", fox_note);
+	snprintf(note, sizeof(note), "%s", !fox_note[0] && !fox_linked &&
+		 (fox_page == FO_EDIT || fox_page == FO_CONFIRM) ?
+		 "Preview only. Nothing saved." : fox_note);
 	fit_small(note, sizeof(note), model ? 255 : 348);
 	ui_print_small(24, 194, note, UI_GOLD);
 	page_list(title, fox_head[fox_page] == title ? "XIFO" : fox_head[fox_page],
@@ -443,7 +451,7 @@ static void fox_back(void)
 	case FO_LOCKED:
 	case FO_SETUP:
 	case FO_HOME: break;
-	default: fox_go(FO_HOME);
+	default: fox_go(fox_linked ? FO_HOME : FO_SETUP);
 	}
 }
 
@@ -455,11 +463,11 @@ static void fox_review(void)
 		fox_say("Choose a name first.");
 		return;
 	}
-	if (R_FAILED(PS_GenerateRandomBytes(nonce, sizeof(nonce)))) {
+	if (fox_linked && R_FAILED(PS_GenerateRandomBytes(nonce, sizeof(nonce)))) {
 		fox_say("Cannot start a request.");
 		return;
 	}
-	for (int i = 0; i < 16; i++)
+	for (int i = 0; fox_linked && i < 16; i++)
 		snprintf(fox_request + 2 * i, 3, "%02x", nonce[i]);
 	snprintf(fox_draft.name, sizeof(fox_draft.name), "%s", g_new.name);
 	fox_draft.race = g_new.race;
@@ -519,6 +527,7 @@ static void fox_welcome(void)
 		fox_say("Cannot seal profile. Check system and SD.");
 		return;
 	}
+	fox_linked = 1;
 	fox_go(FO_HOME);
 	fox_say("Your system is linked.");
 }
@@ -577,7 +586,12 @@ static int fox_choose(void)
 	case FO_LOCKED:
 		return -1;
 	case FO_SETUP:
-		fox_welcome();
+		if (fox_at == 0)
+			fox_go(FO_MODE);
+		else if (fox_at == 1)
+			fox_go(FO_INFO);
+		else
+			fox_welcome();
 		break;
 	case FO_HOME:
 		if (fox_at == 0) {
@@ -612,6 +626,9 @@ static int fox_choose(void)
 	case FO_RETURN:
 		if (!fox_at) {
 			fox_back();
+		} else if (!fox_linked) {
+			fox_go(FO_SETUP);
+			fox_say("Preview closed. Nothing saved.");
 		} else if (!fox_confirmed) {
 			fox_confirmed = 1;
 			fox_say("Press A again to confirm.");
@@ -684,6 +701,7 @@ static int fox_title(void)
 	int linked, trip;
 
 	fox_go(FO_LOCKED);
+	fox_linked = 0;
 	if (!net_ready()) {
 		fox_say(g_lost_why);
 		g_lost = 0;
@@ -692,8 +710,10 @@ static int fox_title(void)
 		trip = fox_load(FOX_TRIP, fox.visit, sizeof(fox.visit));
 		if (linked < 0 || trip < 0 || (!linked && trip))
 			fox_say("Profile unreadable. Keep your SD files.");
-		else
+		else {
+			fox_linked = linked;
 			fox_go(linked ? FO_HOME : FO_SETUP);
+		}
 	}
 	audio_music(XIFO_THEME);
 	while (aptMainLoop()) {
