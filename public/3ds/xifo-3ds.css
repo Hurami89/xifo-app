@@ -1,0 +1,79 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--ink:#132e48;--ochre:#784a14;--rule:1px solid #ae915869;--paper:#f8f4e9}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 system-ui,sans-serif}
+main,footer,.wrap{max-width:1120px;margin:auto;padding-inline:clamp(18px,5vw,60px)}
+header{background:radial-gradient(ellipse at 82% 0%,#294e6e,transparent 72%),#0b1c35;color:#fff9ec;border-bottom:3px solid #b99656}
+nav{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding-block:22px;border-bottom:1px solid #ecd39e5c}
+nav a{color:#f4dca2;text-decoration:none;font-weight:600}
+nav a:first-child{font:700 1.2em Georgia,serif}
+nav a:hover{text-decoration:underline}
+h1,h2,h3{font-family:Georgia,serif;line-height:1.16;text-wrap:balance}
+h1{font-size:clamp(36px,6vw,64px);margin:0 0 14px}
+h2{font-size:clamp(26px,3.1vw,34px);margin:0}
+h3{font-size:23px;margin:0 0 10px}
+.hero{padding:clamp(32px,5vw,64px) 0}
+.hero p{margin:0;max-width:57ch;color:#e1eaf4;font-size:1.06em}
+main{padding-block:clamp(36px,5vw,64px)}
+p{margin:14px 0;text-wrap:pretty}
+a{color:var(--ochre);text-underline-offset:4px}
+a:focus-visible{outline:3px solid #0082c8;outline-offset:5px}
+.platform-content{display:grid;grid-template-columns:1.18fr 1fr;gap:clamp(26px,5vw,60px)}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--ochre);margin-bottom:12px}
+.requirements{border-left:var(--rule);padding-left:clamp(22px,4vw,46px)}
+.specs{margin:0}
+.specs div{display:grid;grid-template-columns:minmax(94px,29%) 1fr;gap:14px;padding-block:14px}
+.specs div+div{border-top:var(--rule)}
+dt,.read{font-weight:650}
+dd{margin:0}
+.choices,.btn{display:flex;align-items:center;flex-wrap:wrap}
+.btn{gap:12px;justify-content:center;padding:13px 19px;background:linear-gradient(#ffe9b3,#e0b66c);border:1px solid #a97a32;box-shadow:inset 0 0 0 3px #f7dfa5;border-radius:5px;color:#18283e;font-weight:700;text-decoration:none}
+.btn:hover{filter:brightness(1.05)}
+.icon{height:20px;width:20px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:2}
+.chapter{margin-top:36px;border-top:var(--rule);padding-top:32px;overflow-wrap:anywhere}
+.chapter h3{margin-top:26px}
+.chapter p,ol{max-width:80ch}
+ol{padding-left:24px}
+li{padding-left:5px;margin-bottom:8px}
+li::marker{color:var(--ochre);font-weight:700}
+code,kbd{font:600 .88em/1.6 monospace;background:#eee4ce;color:#513919;padding:3px 6px;border-radius:3px}
+kbd{border:1px solid #c4ae84;border-bottom-width:2px}
+.note{background:#efe3c8;padding:16px 20px;border-left:3px solid #9e4625}
+.fine,[data-build],footer{font-size:.9em;color:#415568}
+footer{padding-bottom:36px}
+footer p{border-top:var(--rule);padding-top:18px;margin:0}
+.previews{margin:32px 0 0}
+.previews div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,2.5vw,28px);max-width:840px;margin:auto}
+.previews img{display:block;width:100%;height:auto;border:1px solid #957340;border-radius:5px;box-shadow:0 4px 12px #14283c1f}
+.previews figcaption{font-size:.88em;text-align:center;color:#415568;margin-top:14px}
+#downloads[data-standalone] #xifo-3ds-status{margin:18px 0 0;background:#efe6d2;color:#65451b;padding:14px 18px;border-left:3px solid #ac7d38}
+@media(max-width:560px){.previews div{grid-template-columns:1fr;max-width:400px}}
+@media(max-width:780px){
+  .platform-content{grid-template-columns:1fr}
+  .requirements{border-left:0;border-top:var(--rule);padding:28px 0 0}
+}
+@media(max-width:430px){
+  body{font-size:16px}
+  .choices{align-items:stretch;flex-direction:column;text-align:center}
+  .specs div{grid-template-columns:1fr;gap:3px}
+}
+
+#xifo-3ds-panel .choices { margin-top: 16px; gap: 12px 18px }
+#xifo-3ds-panel .choices .read { font-size: .9em; text-decoration: underline; text-underline-offset: 3px }
+#xifo-3ds-panel h2 + div, #xifo-3ds-panel h2 + div[hidden] + div { margin-top: 16px }
+#xifo-3ds-companion:not([hidden]) + #xifo-3ds-game { border-top: var(--rule); margin-top: 22px; padding-top: 18px }
+#xifo-3ds-panel [data-build] { margin-top: 10px; font-size: .88em; overflow-wrap: anywhere }
+#xifo-3ds-status { margin: 0 0 32px; color: var(--ochre) }
+@media (max-width: 540px) {
+  #downloads .platform-switch:has(#xifo-3ds-tab:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 2px;
+  }
+  #downloads .platform-switch:has(#xifo-3ds-tab:not([hidden])) a {
+    justify-content: center;
+    text-align: center;
+    line-height: 1.2;
+    margin-bottom: 0;
+  }
+}

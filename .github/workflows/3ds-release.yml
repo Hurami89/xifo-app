@@ -41,6 +41,16 @@ jobs:
           mkdir -p 3ds/companion/build
           node 3ds/companion/tests/fishing_art.cjs "$PWD" 3ds/companion/build/fishing_art.hpp
           CXX=clang++ python3 3ds/companion/tests/test.py --app "$PWD" --parity --art
+      - name: Verify the 3DS guide ships with the normal web export
+        if: github.event_name == 'push' && github.ref_type == 'branch'
+        env:
+          EXPO_NO_TELEMETRY: '1'
+        run: |
+          node scripts/bundle-wiki.js
+          npx --no-install expo export --platform web --output-dir dist-web
+          for file in index.html xifo-3ds.css xifo-3ds.js; do
+            cmp "public/3ds/$file" "dist-web/3ds/$file"
+          done
       - name: Cross-compile with devkitARM
         env:
           SDK: ${{ vars.FOXI_3DS_SDK || 'devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5' }}
