@@ -25,7 +25,7 @@ BLOBS = {
 }
 ADD = ("fox_core.h", "fox_core.c", "fox_http.c", "fox_http.h",
        "fox_title.inc", "fox_orders.inc", "fox_crystal.inc", "fox_gambits.inc",
-       "fox_field.inc")
+       "fox_field.inc", "fox_window.inc", "fox_badges.h")
 
 
 def config(env):
@@ -106,7 +106,39 @@ def zone(s):
                 "\t\t\t\thotbar_page(g_main)\t? hotbar_rows() :")
     s = replace(s, "g_main == MAIN_PICK || g_main >= MAIN_QUESTS) {",
                 "g_main == MAIN_PICK || xifo_page(g_main) || g_main >= MAIN_QUESTS) {")
-    return theme(gambits.customize(squad(s)))
+    return lacquer(theme(gambits.customize(squad(s))))
+
+
+def lacquer(s):
+    """Decorate the title menus without changing their hit tests."""
+    tag = 'static void backdrop(const char *title, const char *corner)'
+    s = replace(s, tag, '#include "fox_window.inc"\n\n' + tag)
+    s = block(s, '\t\tpol_gradient(0, 0, UI_W, UI_H, POL_DEEP, POL_LOW);',
+              '\t\tui_print(12, 4, title, UI_WHITE);',
+              '''		pol_gradient(0, 0, UI_W, UI_H, 0x0B1741FFu, 0x060F27FFu);
+		pol_gradient(0, 0, UI_W, POL_BAR_H, 0x425F9DFFu, 0x13275BFFu);
+		ui_fill(0, 1, UI_W, 2, 0xB8C8E2FFu);
+		ui_fill(0, POL_BAR_H - 1, UI_W, POL_BAR_H, 0xC89D5BFFu);
+		ui_fill(12, POL_BAR_H - 2, 58, POL_BAR_H - 1, 0xFFE0A3FFu);
+		pol_gradient(0, POL_KEYS_Y, UI_W, UI_H, 0x1F3464FFu, 0x07112BFFu);
+		ui_fill(0, POL_KEYS_Y, UI_W, POL_KEYS_Y + 1, 0x697EA7FFu);
+		ui_print(13, 5, title, 0x06102CFFu);
+''')
+    s = block(s, '\t\tui_fill(LIST_X, LIST_Y, LIST_X + LIST_W,',
+              '\t} else {\n\t\tui_frame(LIST_X, LIST_Y, LIST_W,',
+              '''		int height = PAGE_ROWS * ROW_H + 8;
+		pol_gradient(LIST_X + 1, LIST_Y + 1, LIST_X + LIST_W - 1,
+			     LIST_Y + height - 1, 0x1D346DFFu, 0x050C29FFu);
+		fox_bezel(LIST_X, LIST_Y, LIST_W, height, 0);
+		for (int i = 1; i < n && i < PAGE_ROWS; i++) {
+			int yy = LIST_Y + 3 + i * ROW_H;
+			ui_fill(LIST_X + 12, yy, LIST_X + LIST_W - 12, yy + 1, 0x7B99D933u);
+		}
+''')
+    return block(s, '\t\tif (k == at && g_pol) {', '\t\t} else if (k == at) {',
+                 '\t\tif (k == at && g_pol) {\n'
+                 '\t\t\tfox_band(LIST_X + 4, (int)y, LIST_W - 14, ROW_H);\n'
+                 '\t\t\tc = 0xFFF1C0FFu;\n')
 
 
 def theme(s):

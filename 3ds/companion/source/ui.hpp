@@ -1,4 +1,5 @@
 #pragma once
+#include "fox_badges.h"
 #include "pixels.hpp"
 #include "weather.hpp"
 #include "armory.hpp"
@@ -271,7 +272,19 @@ struct View {
             const int mid=(left+right)/2;
             const bool on=i==tab;
             s.panel(left+1,3,right-left-2,40,on?focus:navy,on?gold:line);
-            s.gemMark(mid,15,7,on?0xffedaf:0x9beaff,on?0xda8837:0x3e88d6);
+            static constexpr int marks[]={5,6,0,2,7,8};
+            static constexpr Color hues[]={0x95dcff,0xc4b3ff,0x95eabb,0xf6d1a0,0x63e3eb,0xffae9a};
+            for(int j=0;j<15;++j) {
+                const unsigned mask=fox_badges[marks[i]][j];
+                for(int k=0;k<15;++k) if(mask & (1u<<k)) {
+                    s.dot(mid-7+k,10+j,0x020929);
+                    s.dot(mid-7+k,9+j,on?(j<7?0xfff1bc:gold):(j<4?ivory:hues[i]));
+                }
+            }
+            if (on) {
+                s.sparkle(mid-13,16,2,gold);
+                s.sparkle(mid+13,16,2,gold);
+            }
             s.center(mid,29,labels[i],on?gold:ivory);
             if (on) s.box(left+8,44,right-left-16,1,gold);
         }

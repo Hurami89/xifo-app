@@ -525,7 +525,8 @@ static void gb_draw(void)
 
 	ui_screen(UI_BOTTOM);
 	ui_clear();
-	pol_gradient(0, 0, UI_W, UI_H, 0x0A1834FFu, 0x163962FFu);
+	pol_gradient(0, 0, UI_W, UI_H, 0x233E7EFFu, 0x07102CFFu);
+	pol_gradient(0, 0, UI_W, 27, 0x334F8FFFu, 0x09183BFFu);
 	for (int y = -9; y <= 9; y++) {
 		int w = 1 + (9 - abs(y)) * 2 / 3;
 
@@ -545,7 +546,8 @@ static void gb_draw(void)
 		snprintf(label, sizeof(label), "%s / %s", p->name, p->job);
 	fit_small(label, sizeof(label), 154);
 	ui_print_small(304 - ui_small_width(label), 8, label, ice);
-	ui_fill(8, 30, 312, 211, 0x061227C0u);
+	pol_gradient(8, 30, 312, 211, 0x182E61FFu, 0x060D2BFFu);
+	fox_bezel(7, 28, 306, 186, 0);
 	for (int y = 28; y <= 210; y += 182) {
 		ui_fill(6, y, 314, y + 4, 0x926638FFu);
 		ui_fill(6, y + 1, 314, y + 2, gold);
@@ -560,15 +562,16 @@ static void gb_draw(void)
 
 		gb_row(k, &r);
 		if (on) {
-			ui_fill(12, y, 308, y + 21, 0x295F93FFu);
-			ui_fill(12, y, 15, y + 21, ice);
+			fox_band(12, y, 296, 21);
 			ui_hand(33, y, ROW_H);
+		} else if (i > 0) {
+			ui_fill(21, y - 1, 299, y, 0x2A416BFFu);
 		}
 		fit_small(r.right, sizeof(r.right), 110);
 		width = ui_small_width(r.right);
-		fit_small(r.left, sizeof(r.left), 256 - width);
+		fit_small(r.left, sizeof(r.left), 250 - width);
 		ui_print_small(39, (float)y + 4, r.left, on ? UI_GOLD : UI_WHITE);
-		ui_print_small(302 - width, (float)y + 4, r.right, ice);
+		ui_print_small(295 - width, (float)y + 4, r.right, ice);
 	}
 	if (gb.page == GB_STATUS) {
 		int start[6], length[6];

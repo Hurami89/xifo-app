@@ -48,16 +48,50 @@ struct Screen {
     void box(int x,int y,int w,int h,Color c) const {
         for (int i=0;i<w;++i) for (int j=0;j<h;++j) dot(x+i,y+j,c);
     }
+    static Color tint(Color a,Color b,unsigned amount) {
+        const unsigned back=256-amount;
+        return ((((a&0xff00ff)*back+(b&0xff00ff)*amount)>>8)&0xff00ff) |
+               ((((a&0xff00)*back+(b&0xff00)*amount)>>8)&0xff00);
+    }
     void panel(int x,int y,int w,int h,Color c=pane,Color edge=line) const {
-        box(x+2,y,w-4,h,edge); box(x,y+2,w,h-4,edge);
-        box(x+1,y+2,w-2,h-4,c); box(x+2,y+1,w-4,h-2,c);
+        if (w<12 || h<12) {
+            box(x+2,y,w-4,h,edge); box(x,y+2,w,h-4,edge);
+            box(x+1,y+2,w-2,h-4,c); box(x+2,y+1,w-4,h-2,c);
+            return;
+        }
+        const bool lit=edge==gold || c==focus;
+        const Color high=tint(c,lit?0x467ace:0x344e98,lit?178:127);
+        const Color low=tint(c,0x040921,lit?68:146);
+        const Color silver=lit?0xffdf95:tint(edge,0xd5e0ff,104);
+        for(int j=1;j<h-1;++j) {
+            const Color band=tint(high,low,unsigned(256*j/h));
+            box(x+1,y+j,w-2,1,band);
+        }
+        box(x+2,y,w-4,1,silver);box(x+3,y+1,w-6,1,tint(c,silver,75));
+        box(x+2,y+h-1,w-4,1,lit?0xcc9141:edge);
+        box(x+3,y+h-2,w-6,1,tint(low,silver,77));
+        box(x,y+2,1,h-4,silver);box(x+w-1,y+2,1,h-4,edge);
+        for(int j=0;j<4;++j) {
+            int u=(j&1)?x+w-2:x+1,v=(j&2)?y+h-2:y+1;
+            dot(u,v,silver);
+            if(w>=75 && h>=24) {
+                box((j&1)?u-6:u+1,(j&2)?v-1:v+1,6,1,lit?gold:0xb4a482);
+                box((j&1)?u-1:u+1,(j&2)?v-4:v+1,1,4,lit?gold:0xb4a482);
+                dot(u,v,0xffe9ad);
+            }
+        }
     }
     void gemMark(int x,int y,int n,Color a,Color b) const {
         for (int j=-n;j<=n;++j) {
-            const int d=(n-(j<0 ? -j : j))*2/3;
-            box(x-d,y+j,d,1,j<0 ? a : b);
-            box(x,y+j,d+1,1,j<0 ? b : 0x405fb2);
-            dot(x-d/3,y+j,j<0 ? ivory : a);
+            const int depth=n-(j<0 ? -j : j);
+            const int d=depth*2/3;
+            const int w=n<8?d:(d>n/2?n/2+(d-n/2)/3:d);
+            const int seam=w/3;
+            box(x-w,y+j,w-seam,1,j<0 ? a : b);
+            box(x-seam,y+j,w+seam+1,1,j<-n/3?tint(a,b,90):j<n/3?b:tint(b,0x273b8d,140));
+            if (w>=2) box(x+w-w/3,y+j,w/3+1,1,tint(b,0x151657,93));
+            dot(x-seam,y+j,j<0 ? ivory : a);
+            if (n>8) dot(x-w,y+j,a);
         }
     }
     void sparkle(int x,int y,int r,Color a) const {
@@ -134,12 +168,13 @@ struct Screen {
     void button(int x,int y,int w,int h,const char *s,bool active=false) const {
         panel(x,y,w,h,active ? focus : navy,active ? gold : line);
         if (w>=85 && h>=27) {
-            box(x+3,y+2,w-6,1,active ? 0x759ecd : 0x27466e);
+            if(active)box(x+9,y+2,w-18,1,0x739edd);
             if (int(strlen(s))*6 < w-42) {
                 gemMark(x+11,y+h/2,4,active?gold:blue,0x477bd2);
                 gemMark(x+w-12,y+h/2,4,active?gold:blue,0x477bd2);
             }
         }
+        center(x+w/2+1,y+(h-7)/2+1,s,0x060a23);
         center(x+w/2,y+(h-7)/2,s,active ? gold : ivory);
     }
 };

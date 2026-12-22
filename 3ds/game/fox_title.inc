@@ -290,7 +290,7 @@ static void fox_row(int i, struct row *r)
 		break;
 	case FO_LINK:
 		left = "Enter a visit code";
-		right = "12 digits";
+		right = "12 chars";
 		break;
 	case FO_TRIP:
 		if (i == 0)
@@ -410,15 +410,14 @@ static void fox_show(void)
 	g_new = saved;
 	ui_screen(UI_TOP);
 	ui_clear();
-	pol_gradient(0, 0, UI_TOP_W, UI_H, 0x071330FFu, 0x194E7CFFu);
-	pol_frame(8, 8, 384, 224);
-	ui_fill(22, 26, 26, 39, FOX_ACCENT);
-	ui_print_spaced(34, 26, "THE HUB", 0.95f, 1.4f, FOX_ACCENT);
-	ui_print_small(370 - ui_small_width(FOX_VERSION), 26, FOX_VERSION, FOX_LIGHT);
-	ui_print_spaced(24, 53, "XI FOREVER", 1.85f, 1.5f, UI_WHITE);
-	ui_print_spaced(24, 82, "OFFLINE", 1.85f, 1.5f, UI_GOLD);
-	ui_fill(24, 119, 238, 120, 0x8CBEF0AAu);
 	fox_seal(model);
+	fox_star(29, 33, 3, FOX_ACCENT);
+	ui_print_spaced(40, 26, "THE HUB", 0.95f, 2.1f, FOX_ACCENT);
+	ui_print_small(370 - ui_small_width(FOX_VERSION), 24, FOX_VERSION, FOX_LIGHT);
+	ui_print_spaced(26, 53, "XI FOREVER", 1.85f, 1.9f, 0x020F2FFFu);
+	ui_print_spaced(25, 51, "XI FOREVER", 1.85f, 1.9f, UI_WHITE);
+	ui_print_spaced(26, 82, "OFFLINE", 1.85f, 3.0f, 0x020F2FFFu);
+	ui_print_spaced(25, 80, "OFFLINE", 1.85f, 3.0f, 0xFFE19FFFu);
 	snprintf(note, sizeof(note), "%s", info);
 	fit_small(note, sizeof(note), model ? 255 : 238);
 	ui_print_small(24, 137, note, UI_WHITE);

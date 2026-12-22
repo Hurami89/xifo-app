@@ -90,13 +90,57 @@ static void field_type(struct field_screen s, int x, int y, const char *t, int z
 	}
 }
 
+static void field_glint(struct field_screen s, int x, int y, int radius)
+{
+	field_box(s, x-radius, y, radius*2+1, 1, 0xffdb77);
+	field_box(s, x, y-radius, 1, radius*2+1, 0xffdb77);
+	field_box(s, x-1, y-1, 3, 3, 0xffefb0);
+	field_box(s, x, y, 1, 1, 0xffffff);
+}
+
+static void field_trim(struct field_screen s, int x, int y, int w, int h, int on)
+{
+	/* A rolled metal rim, capped with little stepped brass flourishes. */
+	for (int i=0; i<2; ++i) {
+		int edge = i ? h-1 : 0, d = i ? -1 : 1;
+		u32 high = on ? 0xffffbc : 0xeee5d2;
+		u32 low = on ? 0xb67936 : 0x666979;
+		field_box(s,x+4,y+edge,w-8,1,i ? low : high);
+		field_box(s,x+3,y+edge+d,w-6,1,on ? 0xeeb357 : 0xbab5af);
+		field_box(s,x+3,y+edge+d*2,w-6,1,i ? high : low);
+		field_box(s,x+(i ? w-1 : 0),y+4,1,h-8,i ? low : high);
+		field_box(s,x+(i ? w-2 : 1),y+3,1,h-6,on ? 0xf4c764 : 0xaaa7a3);
+		field_box(s,x+(i ? w-3 : 2),y+3,1,h-6,i ? high : low);
+		for (int j=0; j<2; ++j) {
+			int xx=x+(j?w-1:0), dx=j?-1:1, yy=y+edge;
+			for (int k=0; k<=4; ++k)
+				field_box(s,xx+dx*k,yy+d*(4-k),1,1,0xffdf99);
+			field_box(s,xx+dx*3-1,yy+d*3-1,3,3,0xd39748);
+			field_box(s,xx+dx*3,yy+d*3,1,1,0xfff6c6);
+			for (int k=6; k<13; ++k)
+				field_box(s,xx+dx*k,yy+d*(k==12?5:4),1,1,0xb78e57);
+			field_box(s,xx+dx*5,yy+d*6,1,1,0xe7bd75);
+			field_box(s,xx+dx*4,yy+d*8,1,1,0xb78e57);
+		}
+	}
+}
+
 static void field_stone(struct field_screen s, int x, int y, int n, u32 a, u32 b)
 {
 	for (int j = -n; j <= n; j++) {
-		int w = 1 + (n - abs(j)) * 2 / 3;
-		field_box(s, x-w, y+j, w-w/3, 1, j < 0 ? a : 0x388dc9);
-		field_box(s, x-w/3, y+j, w+w/3, 1, j < 0 ? b : 0x294689);
-		field_box(s, x-w/3, y+j, 1, 1, j < 0 ? 0xffffff : a);
+		int depth=n-abs(j), w=depth*5/6, bevel=n*3/5;
+		if (w>bevel) w=bevel;
+		int cut=depth*2/7;
+		u32 shade=((b & 0xfefefe)>>1)+((b & 0xfcfcfc)>>2);
+		field_box(s,x-w-1,y+j,w*2+3,1,0x09132b);
+		field_box(s,x-w,y+j,w*2+1,1,j<0 ? b : shade);
+		field_box(s,x-w,y+j,w-cut+1,1,j<0 ? a : b);
+		field_box(s,x-cut,y+j,cut*2+1,1,j<-n/3 ? 0xffffff : j<n/3 ? a : b);
+		field_box(s,x-cut,y+j,1,1,j<0 ? 0xffffff : a);
+		if (j<0)
+			field_box(s,x+w,y+j,1,1,a);
+		if (j>0)
+			field_box(s,x-w,y+j,1,1,a);
 	}
 }
 
@@ -131,13 +175,12 @@ static void field_top(struct field_screen s, int tab, const int *check, int read
 	field_stone(s, 341, 41+bob, 33, 0xacf6ff, 0x459bee);
 	field_box(s, 326, 29+bob, 9, 1, 0xffffff);
 	field_box(s, 330, 25+bob, 1, 9, 0xffffff);
-	field_box(s, 11, 92, 378, 115, 0x112747);
-	for (int i = 91; i <= 206; i += 115) {
-		field_box(s, 8, i, 384, 4, 0x926239);
-		field_box(s, 8, i+1, 384, 1, gold);
-		for (int x = 11; x < 390; x += 372)
-			field_box(s, x, i-2, 5, 8, 0xe4b573);
-	}
+	for (int j=2; j<117; ++j)
+		field_box(s,10,91+j,380,1,0x0c1637+((117-j)/6)*0x010204);
+	field_trim(s,8,91,384,119,0);
+	field_box(s,21,125,358,1,0x536594);
+	field_box(s,21,126,358,1,0x192755);
+	field_glint(s,38+tick%322,92,3);
 	if (tab == 5) {
 		field_type(s, 24, 105, ready ? "SD files found" : "SD setup needed", 2, gold);
 		field_type(s, 292, 109, "SDMC / 3DS /", 1, 0x93d6fc);
@@ -162,10 +205,17 @@ static void field_top(struct field_screen s, int tab, const int *check, int read
 		"Exit before changing the SD card, then restart the game.", 1, snow);
 }
 
-static void field_bottom(struct field_screen s, int tab, int ready)
+static void field_bottom(struct field_screen s, int tab, int ready, int tick)
 {
 	const u32 gold = 0xffd887, snow = 0xe1f0ff;
-	field_box(s, 0, 0, 320, 240, 0x08152f);
+	static const u32 gems[][2] = {
+		{0x9effff,0x337ed8}, {0xa3ffda,0x26987c}, {0xffebb6,0xda9533},
+		{0xffabb5,0xe04456}, {0xe5c5ff,0x9061dc}, {0xacebff,0x428cb6}
+	};
+	field_box(s, 0, 0, 320, 240, 0x070d26);
+	for (int j=0; j<27; ++j)
+		field_box(s,0,j,320,1,0x0b1531+(26-j)*0x010102);
+	field_box(s,10,26,300,1,0x796447);
 	field_type(s, 11, 9, "Controls tour", 2, gold);
 	field_type(s, 205, 13, "Touch or D-pad", 1, snow);
 	for (int i = 0; i < 6; i++) {
@@ -180,17 +230,32 @@ static void field_bottom(struct field_screen s, int tab, int ready)
 			}
 			field_type(s, x+26, y+12, "SD check", 2, 0x402718);
 			field_type(s, x+29, y+33, ready ? "Files found" : "Setup needed", 1, 0x402718);
-			if (on)
-				field_stone(s, x+14, y+24, 8, 0x81efff, 0x1f6cb9);
+			field_stone(s,x+14,y+24,8,gems[i][0],gems[i][1]);
+			for (int j=0; j<2; ++j) {
+				int yy=y+(j?45:0);
+				field_box(s,x+4,yy,3,7,0xbc8039);
+				field_box(s,x+139,yy,3,7,0xbc8039);
+				field_box(s,x+5,yy,1,7,0xffdf89);
+				field_box(s,x+140,yy,1,7,0xffdf89);
+			}
+			if (on) {
+				field_box(s,x,y+6,2,39,0xffdd87);
+				field_box(s,x+144,y+6,2,39,0xffdd87);
+				field_glint(s,x+116-tick%86,y+2,4);
+			}
 			continue;
 		}
-		field_box(s, x, y, 146, 52, on ? gold : 0x7c9ec9);
-		for (int j = 1; j < 51; j++)
-			field_box(s, x+1, y+j, 144, 1, (on ? 0x163765 : 0x0d1c39) +
-				(51-j)/3 * 0x010203);
-		field_box(s, x+2, y+2, 142, 1, on ? gold : 0x5476a1);
-		field_stone(s, x+17, y+25, 11, on ? 0xfff5ae : 0xa3f0ff,
-			on ? 0xc78633 : 0x3e77cf);
+		for (int j = 2; j < 50; j++)
+			field_box(s, x+2, y+j, 142, 1, (on ? 0x172456 : 0x0b1339) +
+				(51-j)/2 * 0x010103);
+		field_trim(s,x,y,146,52,on);
+		field_box(s,x+31,y+9,1,34,on ? 0x9c824d : 0x485689);
+		field_stone(s,x+17,y+25,13,gems[i][0],gems[i][1]);
+		if (on) {
+			field_glint(s,x+116-tick%86,y+1,4);
+			field_glint(s,x+12,y+20,2);
+		}
+		field_type(s,x+35,y+11,field_guide[i].title,2,0x050923);
 		field_type(s, x+34, y+10, field_guide[i].title, 2, on ? gold : snow);
 		field_type(s, x+34, y+33, field_guide[i].note, 1, 0xcde3ff);
 	}
@@ -242,7 +307,7 @@ static int fox_field(void)
 			struct field_screen top = { gfxGetFramebuffer(GFX_TOP, GFX_LEFT, NULL, NULL), 400 };
 			struct field_screen lower = { gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, NULL, NULL), 320 };
 			field_top(top, tab, check, ready, tick/6);
-			field_bottom(lower, tab, ready);
+			field_bottom(lower, tab, ready, tick/6);
 			gfxFlushBuffers();
 			gfxSwapBuffers();
 		}
