@@ -1,0 +1,28 @@
+name: 3DS hardware test
+on:
+  push:
+    branches: ['test/3ds-hub-xifo-20261221']
+permissions:
+  contents: read
+concurrency:
+  group: 3ds-standalone-test
+  cancel-in-progress: false
+jobs:
+  devkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Identify the New 3DS build environment
+        run: |
+          docker pull devkitpro/devkitarm:latest
+          docker image inspect devkitpro/devkitarm:latest --format '{{index .RepoDigests 0}}'
+          docker run --rm --network none devkitpro/devkitarm:latest bash -eu -c '
+            echo "$DEVKITPRO"
+            "$DEVKITARM/bin/arm-none-eabi-gcc" --version
+            python3 --version
+            test -x "$DEVKITPRO/tools/bin/3dsxtool"
+            test -e "$DEVKITPRO/libctru/lib/libctru.a"
+            test -e "$DEVKITPRO/libctru/lib/libcitro3d.a"
+            ls "$DEVKITPRO/portlibs/3ds/bin"
+            bash "$DEVKITPRO/portlibs/3ds/bin/arm-none-eabi-pkg-config" --libs libcurl
+          '
