@@ -214,18 +214,18 @@ struct Ventures {
             const int lv=enemy.lo+draw(enemy.hi-enemy.lo+1);
             if (enemy.beast) r.gil+=cap((lv*(50+draw(51))/100)/(where.solo ? 1 : 6),1,200)*data.size;
             for (int mate=0;mate<data.size;mate++) {
-            for (int a=0;a<enemy.count;a++) {
-                auto &drop=venture_data::drops[enemy.first+a];
-                const int chance=where.solo ? 20 : drop.rate==1000 ? 60 : 45;
-                if (draw(100000)<drop.rate*chance && (where.solo || draw(6)==0)) {
-                    r.lastItem=drop.item;
-                    ++r.items;
+                for (int a=0;a<enemy.count;a++) {
+                    auto &drop=venture_data::drops[enemy.first+a];
+                    const int chance=where.solo ? 20 : drop.rate==1000 ? 60 : 45;
+                    if (draw(100000)<drop.rate*chance && (where.solo || draw(6)==0)) {
+                        r.lastItem=drop.item;
+                        ++r.items;
+                    }
                 }
-            }
-            if (lv>1 && draw(1000)<(where.solo ? 80 : 67)) {
-                ++r.crystals;
-                r.element=enemy.element;
-            }
+                if (lv>1 && draw(1000)<(where.solo ? 80 : 67)) {
+                    ++r.crystals;
+                    r.element=enemy.element;
+                }
             }
             if (!where.solo && i>=2 && draw(100)<12) ++r.sk;
         }
@@ -404,6 +404,62 @@ struct Ventures {
         for (int i=0;i<14;++i) s.box(6+i*31,152,12,1,gold);
     }
     static int absdiff(int a,int b) { return a>b ? a-b : b-a; }
+    static void enemySprite(Screen s,int kind,int tick) {
+        // Eight original silhouettes, keyed to the camp's encounter families.
+        constexpr Color body[]={0xc6a382,0xefad5f,0x7daf63,0xd46c57,0x69a0c9,0x9cbe5a,0x957cc9,0x9f634a};
+        const int lift=tick%6<3 ? 1 : 0;
+        const int x=325-((tick%11==3)?5:0), y=137-lift-((kind==1 || kind==6)?8+lift*2:0);
+        const Color c=body[kind], pale=0xffe5bc;
+        s.box(307,149,38,3,0x111626);
+        auto oval=[&](int a,int b,int w,int h,Color col) {
+            for (int row=-h;row<=h;row++) {
+                int half=w;
+                while (half>0 && (half*half*h*h+row*row*w*w)>w*w*h*h) --half;
+                s.box(x+a-half,y+b+row,2*half+1,1,col);
+            }
+        };
+        if (kind==0) {
+            oval(17,-5,5,6,ivory);
+            for (int i=0;i<2;i++) {
+                oval(-12+i*7,-21,3,10,c); oval(-12+i*7,-20,1,8,0xe58e85);
+                oval(-10+i*18,11,6,3,pale);
+            }
+        } else if (kind==1) {
+            for (int a=-1;a<=1;a+=2) oval(a*13,-11+lift*5,9,9,0xd0e9fe);
+            oval(7,8,6,4,0x532d35);
+        } else if (kind==2) {
+            for (int i=0;i<20;i++) s.box(x+10+i,y-i/2,2,10-i/2,c);
+            for (int i=-6;i<12;i+=6) s.box(x+i,y-12,3,7,0xcee085);
+            oval(-5,11,7,3,c); oval(9,11,6,3,c);
+        } else if (kind==3) {
+            for (int a=-1;a<=1;a+=2) {
+                for (int i=0;i<3;i++) oval(a*(13+2*i),12-i*3,6,2,c);
+                oval(a*18,-5,5,9,c); oval(a*24,-10,5,6,0xf99c72);
+            }
+        } else if (kind==4) {
+            for (int k=0;k<4;k++) {
+                oval(20-k*5,8-k*3+lift*(k%2),7,6,navy);
+                oval(20-k*5,8-k*3+lift*(k%2),6,5,c);
+            }
+        } else if (kind==5) {
+            oval(-10,-15,9,5,0x769449); oval(5,-17,10,7,0x899e4a);
+            oval(-3,-12,8,4,0xe6b25a);
+            oval(6,11,6,3,c); oval(-6,11,6,3,c);
+        } else if (kind==6) {
+            for (int k=0;k<4;k++) gem(s,x+18-k*13,y-9-lift*3,6,tick);
+        } else {
+            s.box(x-12,y+3,8,10,ink); s.box(x+5,y+3,8,10,ink);
+            oval(9,-13,8,7,c); s.box(x-20,y-24,3,36,0x683e2e);
+            s.box(x-25,y-25,9,8,0xb4d6db);
+        }
+        oval(2,0,14,11,ink); oval(2,0,13,10,c);
+        oval(-11,-5,10,9,ink); oval(-11,-5,9,8,c);
+        oval(-12,0,8,4,pale); oval(-19,-2,3,2,ink);
+        s.box(x-15,y-8,4,5,ink); s.dot(x-14,y-8,ivory);
+        if (kind==6) gem(s,x+5,y,8,tick);
+        else if (kind==1) for (int i=2;i<12;i+=6) s.box(x+i,y-8,3,15,0x5e3939);
+        else s.box(x+1,y-7,7,2,pale);
+    }
     static void unit(Screen s,int x,int y,int role,bool attack) {
         static constexpr Color cloaks[]={0xb6645c,0x4487a2,0x55a59d,0x8670b8,0xa98a4d,0x627eac};
         auto fill=cloaks[(role-1)%6];
@@ -414,10 +470,33 @@ struct Ventures {
         s.box(x-7,y-11,14,2,gold);
         s.box(x-6,y-28,12,10,0x372335); s.box(x-4,y-25,10,7,0xffc18b);
         s.box(x+2,y-24,2,3,ink);
-        s.box(x-6,y-30,9,3,gold);
+        int style=(role-1)%6;
+        if (style==0) {
+            s.box(x-6,y-31,11,4,0xbad5e6); s.box(x-6,y-28,3,7,0xd5f0ff);
+            s.box(x-10,y-16,8,11,0xe9b566); s.box(x-9,y-15,6,8,0x92472a);
+        } else if (style==1) {
+            s.box(x-8,y-28,15,2,rose); s.box(x-12,y-26,7,2,rose); s.box(x-8,y-30,9,2,ink);
+        } else if (style==2) {
+            s.box(x-7,y-31,12,6,ivory); s.box(x-7,y-28,3,9,ivory);
+            s.box(x-8,y-14,14,6,ivory); s.box(x-8,y-9,14,2,rose);
+        } else if (style==3) {
+            for (int j=0;j<11;j++) s.box(x-5-j/2,y-37+j,j+4,1,0x463462);
+            s.box(x-11,y-28,20,3,gold);
+        } else if (style==4) {
+            s.box(x-9,y-33,14,5,0xab3840); s.box(x-9,y-29,17,3,0xef6453);
+            s.box(x-11,y-35,5,7,ivory);
+        } else {
+            s.box(x-8,y-31,13,5,0x377851); s.box(x-5,y-21,11,3,0x244a30);
+        }
         s.box(x-9,y-28,3,7,fill);
         s.box(x+6,y-16,5,4,0xffc18b);
-        if (attack) {
+        if (style==2 || style==3) {
+            s.box(x+10,y-27,2,25,0xe3ad6e);
+            gem(s,x+11,y-30,6,attack?4:0);
+        } else if (style==1) {
+            s.box(x+8,y-(attack?17:21),6,6,0xcd713f);
+            s.box(x+8,y-(attack?17:21),6,2,0xfedb8a);
+        } else if (attack) {
             s.box(x+10,y-17,2,7,gold);
             s.box(x+12,y-14,18,2,ivory);
         } else {
@@ -449,10 +528,13 @@ struct Ventures {
             unit(s,x+(attack?7:0),149-((tick+actor)%6<2?1:0),away?data.team[i].job:member(c,i).job,attack);
             ++actor;
         }
-        gem(s,324,122+(tick%10<5 ? 1 : -1),28,tick);
-        gem(s,296,138,14,tick); gem(s,343,140,12,tick+3);
+        if (!away || r.done) {
+            gem(s,324,122+(tick%10<5 ? 1 : -1),28,tick);
+            gem(s,296,138,14,tick); gem(s,343,140,12,tick+3);
+        }
         if (away && !r.done) {
             const auto &foe=venture_data::foes[r.foe];
+            enemySprite(s,foe.kind,tick);
             s.panel(222,72,171,27,ink,line);
             s.center(307,78,foe.name,ivory);
             s.box(232,90,150,4,0x413152);

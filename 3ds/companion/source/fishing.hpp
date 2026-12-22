@@ -105,9 +105,10 @@ struct Fight {
     int maxHp=0, hp=0, hit=0, heal=0, regen=0, every=0, window=0;
     void configure(const Fish &f,const Rod &r,int skill,bool crit) {
         maxHp=hp=(f.skill+36)/2*100;
-        int power=f.diff*r.attack/5;
+        // Keep the app's evaluation order before flooring fractional damage.
+        int power=int(f.diff*(r.attack/100.0)*20);
         hit=power*(crit?13:10)/10;
-        heal=power*r.recovery/2000*(crit?7:10);
+        heal=int((power/20.0)*(r.recovery/100.0))*(crit?7:10);
         int drift=f.large?1:0;
         if(!f.item && f.skill<=skill-12) drift-=1+(skill-12-f.skill)*2/3;
         if(!f.item && f.skill>=skill+24) drift+=1+(f.skill-skill-24)/2;
@@ -513,8 +514,15 @@ struct Renderer : Session {
             scroll(s,11,191,53,39);
             icon(s,last,37,211);
             s.text(72,193,fish[last].name,gold,2);
-            snprintf(b,sizeof b,"Count %u    Best %d ilms    Skill +0.%d",
-                     unsigned(book.catches[last]),int(book.best[last]),gain);
+            snprintf(b,sizeof b,"Count %u",unsigned(book.catches[last]));
+            if(book.best[last]) {
+                size_t n=strlen(b);
+                snprintf(b+n,sizeof b-n,"    Best %d ilms",int(book.best[last]));
+            }
+            if(gain) {
+                size_t n=strlen(b);
+                snprintf(b+n,sizeof b-n,"    Skill +0.%d",gain);
+            }
             s.text(72,218,b,ivory);
             return;
         } else {
@@ -571,7 +579,7 @@ struct Renderer : Session {
             s.button(103,183,114,39,"A  CAST",true);
             s.button(222,183,89,39,"X  LOG");
         }
-        const char *hint=casting && !book.automatic?"Match the lit arrow with Left or Right":"SD ONLY    /    L + R   TABS";
+        const char *hint=casting && !book.automatic?"Match the lit arrow with Left or Right":"SD ONLY    /    L OR R   TABS";
         s.center(160,228,diskError?"JOURNAL SAVE FAILED":hint,diskError?rose:blue);
     }
 };

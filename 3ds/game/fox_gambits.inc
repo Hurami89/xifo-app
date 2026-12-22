@@ -567,8 +567,8 @@ static void gb_draw(void)
 		fit_small(r.right, sizeof(r.right), 110);
 		width = ui_small_width(r.right);
 		fit_small(r.left, sizeof(r.left), 256 - width);
-		ui_print_small(39, y + 4, r.left, on ? UI_GOLD : UI_WHITE);
-		ui_print_small(302 - width, y + 4, r.right, ice);
+		ui_print_small(39, (float)y + 4, r.left, on ? UI_GOLD : UI_WHITE);
+		ui_print_small(302 - width, (float)y + 4, r.right, ice);
 	}
 	if (gb.page == GB_STATUS) {
 		int start[6], length[6];
@@ -576,7 +576,7 @@ static void gb_draw(void)
 
 		for (int i = 0; i < lines; i++) {
 			snprintf(label, sizeof(label), "%.*s", length[i], gb.message + start[i]);
-			ui_print_small(22, 93 + i * 16, label, ice);
+			ui_print_small(22, 93 + (float)i * 16, label, ice);
 		}
 	}
 	if (n > PAGE_ROWS)

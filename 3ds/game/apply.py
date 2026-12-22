@@ -214,9 +214,11 @@ def main():
                                   text=True).strip()
     if rev != REVISION:
         raise SystemExit(f"Expected {REVISION} in the separate 3DS checkout")
+    # Limit the worktree check to files we write. Other upstream paths
+    # may have checkout filters. prepare also checks their exact blob IDs.
     if subprocess.check_output(["git", "-C", str(args.repo), "status",
-                                "--porcelain", "--untracked-files=no"]):
-        raise SystemExit("Use a clean 3DS checkout")
+                                "--porcelain", "--untracked-files=no", "--", *BLOBS]):
+        raise SystemExit("Use a clean copy of the four 3DS overlay inputs")
     changes = prepare(args.repo, os.environ)
     for path, contents in changes.items():
         (args.repo / path).write_bytes(contents.encode("utf-8"))
