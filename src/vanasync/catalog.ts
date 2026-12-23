@@ -8,7 +8,8 @@ export type Track = {
   sourceId?: string;
 };
 
-const album = 'また、ヴァナ・ディールで。｜See You Again in Vana’diel – NOX【FFXI Forever Offline】';
+// (2026-12-22) One album, A006. From track 05 the artist is spelled NØX; NOX (01-04) is the same artist.
+const album = 'また、ヴァナ・ディールで。｜See You Again in Vana’diel';
 const cover = require('../../assets/vanasync/A006/cover.png');
 const nox: Track[] = [
   { no: 1, id: '2a387f0e825feff9fa43374e7c6fa514', aliases: ["J-NULL", "jnull", "THANK YOU VANA'DIEL!"], title: 'HELLO, FOREVER!',
@@ -17,7 +18,13 @@ const nox: Track[] = [
     art: require('../../assets/vanasync/A006/02.png'), source: require('../../assets/vanasync/A006/02.mp3') },
   { no: 3, id: '9167618fa4e4e8b21f7402c52dc4785d', aliases: ["J-NULL", "jnull", "Link Heart"], title: 'LINK//HEART',
     art: cover, source: require('../../assets/vanasync/A006/03.mp3') },
-].map(t => ({ ...t, album, albumId: 'A006', artist: 'NOX', role: 'song', radio: true }));
+  { no: 4, id: 'bc73b7568819cd4a5724d552c0a8d8ce', aliases: ["J-NULL", "jnull", "The Road We Walked Together"], title: '君と歩いた道 (The Road We Walked Together)',
+    art: cover, source: require('../../assets/vanasync/A006/04.mp3') },
+  { no: 5, id: '3b50b306462fdf3ce701f9d8dc874a49', aliases: ["J-NULL", "jnull", "CHASE THE WIND", "NOX"], title: '風を追いかけて (CHASE THE WIND!)', artist: 'NØX',
+    art: require('../../assets/vanasync/A006/05.png'), source: require('../../assets/vanasync/A006/05.mp3') },
+  { no: 6, id: 'e7120f7cf29ab3810cfafacf41eaf9a3', aliases: ["J-NULL", "jnull", "クリスタルライン", "NOX"], title: 'CRYSTAL LINE', artist: 'NØX',
+    art: require('../../assets/vanasync/A006/06.png'), source: require('../../assets/vanasync/A006/06.mp3') },
+].map(t => ({ artist: 'NOX', ...t, album, albumId: 'A006', role: 'song', radio: true, aliases: [...(t.aliases || []), 'NØX'] }));
 const empire: Track[] = gilded.map(t => ({ ...t, role: 'song', aliases: ['jnull'] }));
 
 // Each source must be a literal require for Metro to package offline media.
@@ -32,7 +39,7 @@ function release(albumId: string, album: string, art: Track['art'], rows: Song[]
 // Preserve the two original choices and listening history. New albums keep their own track order.
 export const albums = [
   { info: empire[0], tracks: empire },
-  { info: { ...nox[0], art: cover }, tracks: nox },
+  { info: { ...nox[0], art: cover, artist: 'NØX' }, tracks: nox },
   release('A001', "Resonance of Vana'diel", require('../../assets/vanasync/A001/cover.jpg'), [
     { no: 1, id: "08956e3bb33d4af5fd4d0236f78c1e17", title: "A World Unwritten", artist: "J-NULL × NOX",
       source: require('../../assets/vanasync/A001/01.mp3') },
