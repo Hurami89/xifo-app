@@ -11,7 +11,8 @@ import { FRAME } from '../ventures/art';
 
 import { useSceneryMotion } from '../scenery';
 import { Rig, Cane, Tide } from './Tide';
-import { castPosition, prizePose, sceneryRandom } from './lineMotion';
+import { HOOKS } from './attachments';
+import { castPosition, hookPosition, prizePose, sceneryRandom } from './lineMotion';
 import { Swimmer, hasSwimmer } from './swimmers';
 
 export type Phase = 'idle' | 'cast' | 'wait' | 'bite' | 'fight' | 'caught' | 'lost';
@@ -62,14 +63,14 @@ export type Fisher = { race: number; face: number; job: number };
 const ANGLER = { x: 30, feet: GH - 7 };            // where the character stands (its feet), on the near shore at the left
 
 export type SceneProps = {
-  active?: boolean; hideTag?: boolean;
+  active?: boolean; hideTag?: boolean; pool?:readonly (readonly [number,number])[];
   phase: Phase; arrow: 'L' | 'R' | null; hitTick: number; missTick?: number; stamina?: number; catchName?: string; catchSize?: number;
   isItem?: boolean; critical?: boolean; large?: boolean; hour?: number; zoneId?: number | null; fishId?: number | null; fisher?: Fisher | null;
 };
 export default function Scene(props:SceneProps) {
   return <LakeScene key={props.zoneId ?? 100} {...props}/>;
 }
-function LakeScene({ phase, arrow, hitTick, missTick=0, stamina=100, catchName, catchSize, isItem, critical, large, hour, zoneId, fishId, fisher, active=true, hideTag=false }: SceneProps) {
+function LakeScene({ pool, phase, arrow, hitTick, missTick=0, stamina=100, catchName, catchSize, isItem, critical, large, hour, zoneId, fishId, fisher, active=true, hideTag=false }: SceneProps) {
   const {visible,motion} = useSceneryMotion(active);
   const rnd = useMemo(()=>sceneryRandom((zoneId??100)*19073+827),[zoneId]);
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -86,6 +87,7 @@ function LakeScene({ phase, arrow, hitTick, missTick=0, stamina=100, catchName, 
   const escaped = phase==='lost' && fishId==null;
   const big=escaped ? remembered.current.large : !!large;
   const item = !hasSwimmer(id) && (escaped ? remembered.current.item : !!isItem);
+  const residents=useMemo(()=>pool?.map(row=>row[0]).filter(hasSwimmer)??[],[pool]);
   const ready=box.w>0;
   useLayoutEffect(()=>{
     if(phase==='cast')remembered.current={id:4401,large:false,item:false};
@@ -93,8 +95,8 @@ function LakeScene({ phase, arrow, hitTick, missTick=0, stamina=100, catchName, 
   },[phase,fishId,large,isItem]);
   const resumed = useRef(false);
   const prev = useRef<Phase>('idle');
-  const live = useRef({ phase, arrow, stamina, hz, cave, item, big });
-  live.current = { phase, arrow, stamina, hz, cave, item, big };
+  const live = useRef({ phase, arrow, stamina, hz, cave, item, big, id });
+  live.current = { phase, arrow, stamina, hz, cave, item, big, id };
   const state = useRef<Sim|null>(null);
   if (!state.current) state.current={
     t: 0, swim:0, bend: 0.04, bendV: 0, castT: 1, landed: true, bx: 103, by: hz+24, fx: 103, fy: hz+24, fvx: 0, fvy: 0, face: -1, surf: 0,
@@ -222,7 +224,8 @@ function LakeScene({ phase, arrow, hitTick, missTick=0, stamina=100, catchName, 
   }, [missTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function leapPos() {
-    return prizePose(sim.leapT,{x:sim.lx,y:sim.ly},live.current.item,live.current.big,!!fisher,!motion);
+    return prizePose(sim.leapT,{x:sim.lx,y:sim.ly},live.current.item,live.current.big,!!fisher,!motion,
+      !live.current.item && sim.face===1,HOOKS[live.current.id]);
   }
   function homePos() {
     const u = sim.homeT;
@@ -273,7 +276,7 @@ function LakeScene({ phase, arrow, hitTick, missTick=0, stamina=100, catchName, 
         sim.fvx += ((tx - sim.fx) * k - sim.fvx * c) * dt;
         sim.fvy += ((ty - sim.fy) * k - sim.fvy * c) * dt;
         sim.fvx = clamp(sim.fvx, -240, 240);
-        sim.fx = clamp(sim.fx + sim.fvx * dt, 24, GW - 25);
+        sim.fx = clamp(sim.fx + sim.fvx * dt, 29, GW - 29);
         sim.fy += sim.fvy * dt;
         if (sim.fvx < -8) sim.face = -1;
         if (sim.fvx > 8) sim.face = 1;
@@ -359,23 +362,37 @@ function LakeScene({ phase, arrow, hitTick, missTick=0, stamina=100, catchName, 
       }
     }
 
+    // A slow pass from the selected spot's own species. This is scenery, independent
+    // of the bait, the next roll and the fish currently on the hook.
+    if(residents.length && (phase==='idle'||phase==='cast'||phase==='wait')){
+      const pass=t/13+.32, lap=Math.floor(pass), u=pass-lap, flip=lap%2===0;
+      const resident=residents[lap%residents.length];
+      // Pass above the cast target so the bobber doesn't cover the fins.
+      const x=lerp(-22,GW+22,flip?u:1-u), y=hz+Math.max(10,(GH-hz)*.16)+1.4*Math.sin(t*1.17);
+      const a=.66+.07*Math.sin(t*1.5);
+      out.push(<Swimmer key="distant" fishId={resident} x={x} y={y} w={36} h={18} P={P}
+        flip={flip} cycle={motion?t*.98:0} opacity={a} angle={motion?3*Math.cos(t*1.17):0}/>);
+    }
+
     // Momentum advances the tail cycle continuously. The fish only changes direction
     // on a real turn. Surface flashes follow the player's successful pulls.
     const tired = 1-clamp(stamina,0,100)/100;
-    const fw=(big?34:25)*(1+.32*tired), fh=fw*.5;
+    const fw=(item?25:big?44:35)*(1+.20*tired), fh=fw*.5;
+    const swimCycle=item||!motion?0:sim.swim;
+    const pitch=item||!motion?0:Math.round(sim.face*(-sim.surf*18+3*Math.sin(6*t)));
     if (phase === 'fight' || (phase === 'lost' && sim.lost==='snap' && sim.snapT<1)) {
       const fade=phase==='lost'?1-sim.snapT:1;
       const speed=Math.min(1,Math.abs(sim.fvx)/100);
       const depth=clamp(sim.surf,0,1);
-      const prop={fishId:id,w:fw,h:fh,x:sim.fx,flip:sim.face===1,P,cycle:item||!motion?0:sim.swim};
-      out.push(<Swimmer key="under" {...prop} y={sim.fy+1.5} opacity={fade*(.46+.31*tired)*(1-depth*.46)} shadow/>);
+      const prop={fishId:id,w:fw,h:fh,x:sim.fx,flip:sim.face===1,P,cycle:swimCycle};
+      out.push(<Swimmer key="under" {...prop} y={sim.fy+1.5} angle={pitch} opacity={fade*(.46+.18*tired)*(1-depth*.46)} shadow/>);
       if(!item&&motion&&speed>.19&&phase==='fight'){
         out.push(<Rig key="wake" frame={45+Math.floor(9*t)%3} x={sim.fx-sim.face*fw*.28} y={sim.fy+1} P={P} opacity={.4+speed*.55} k={fw/34}/>);
       }
-      if (phase==='fight') {
-        out.push(<Swimmer key="surface-fish" {...prop} y={sim.fy-depth*5} opacity={.13+.20*tired+.67*depth}
-          angle={item?0:Math.round(sim.face*(-depth*18+2*Math.sin(9*t)))}/>);
-        if(critical)out.push(<Rig key="keen" frame={35+Math.floor(t*10)%8} x={sim.fx+Math.sin(t*4)*8} y={sim.fy-fh*.8} k={.62} P={P}/>);
+      if (fade>0) {
+        out.push(<Swimmer key="surface-fish" {...prop} y={sim.fy-depth*5} opacity={fade*Math.min(1,item?.35+.4*tired+.45*depth:.72+.15*tired+.36*depth)}
+          angle={pitch}/>);
+        if(critical&&phase==='fight')out.push(<Rig key="keen" frame={35+Math.floor(t*10)%8} x={sim.fx+Math.sin(t*4)*8} y={sim.fy-fh*.8} k={.62} P={P}/>);
       }
     }
 
@@ -426,7 +443,8 @@ function LakeScene({ phase, arrow, hitTick, missTick=0, stamina=100, catchName, 
       end = { x: sim.bx + Math.round(Math.sin(t * 31)), y: sim.by + 3 + Math.round(Math.sin(t * 22)) };
       slack = 0.05; lineO = 0.95;
     } else if (phase === 'fight') {
-      end = { x: sim.fx + sim.face * fw * (item?0:.41), y: sim.fy - sim.surf*5 };
+      const centre={x:sim.fx,y:sim.fy-sim.surf*5};
+      end = item ? centre : hookPosition(centre,fw,fh,swimCycle,pitch,sim.face===1,HOOKS[id]);
       slack = 0; lineO = 1;
     } else if (phase === 'caught') {
       const p = leapPos();
@@ -482,7 +500,7 @@ function LakeScene({ phase, arrow, hitTick, missTick=0, stamina=100, catchName, 
     }
     if(phase==='caught'){
       const p=leapPos();
-      out.push(<Swimmer key="prize" fishId={id} x={p.x} y={p.y} w={p.w} h={p.h} cycle={p.cycle} P={P} angle={p.angle} flip={false}/>);
+      out.push(<Swimmer key="prize" fishId={id} x={p.x} y={p.y} w={p.w} h={p.h} cycle={p.cycle} P={P} angle={p.angle} flip={!item&&sim.face===1}/>);
       if(motion&&sim.leapT>1.2)out.push(<Rig key="sheen" frame={35+Math.floor(t*7)%8} x={p.x+11} y={p.y-p.h*.64} P={P} k={.7}/>);
     }
     cane = <Cane rod={rod} P={P} reel={sim.reel}/>;

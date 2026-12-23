@@ -17,9 +17,10 @@ function load(name, imports = {}) {
   new Function('require', 'exports', js)(resolve, out);
   return out;
 }
+const { HOOKS } = load('attachments.ts');
 const sprites = load('sprites.ts');
 const { LAKES } = load('lakes.ts');
-const { castPosition, prizePose, sceneryRandom } = load('lineMotion.ts');
+const { castPosition, hookPosition, prizePose, sceneryRandom } = load('lineMotion.ts');
 const { SWIM_IDS, hasSwimmer, swimCell, Swimmer } = load('swimmers.tsx', {
   './sprites': sprites, 'react-native': { Platform: { OS: 'web' }, Image: 'img', View: 'div' },
 });
@@ -53,7 +54,7 @@ test('95 zones and 109 catches have art, including both item-class jellyfish', (
 
 test('all eight poses wrap correctly and have matching underwater silhouettes', () => {
   const atlas = PNG.sync.read(fs.readFileSync(path.join(root, 'assets/angler/swimmers.png')));
-  const w = 72, h = 36;
+  const w = 64, h = 32;
   assert.ok(atlas.width <= 2048 && atlas.height <= 2048);
   const seen = new Set();
   for (const id of SWIM_IDS) for (let i = 0; i < 8; i++) {
@@ -76,6 +77,14 @@ test('all eight poses wrap correctly and have matching underwater silhouettes', 
       assert.equal(img.style.top, -row * box.height);
       const offset = row * h * atlas.width + col * w;
       assert.ok(!seen.has(offset), 'reused cell for ' + id);
+      const [x,y]=HOOKS[id].slice(2*i,2*i+2);
+      const a=atlas.data[(offset+y*atlas.width+x)*4+3];
+      assert.ok(a>=172, 'line misses visible art for '+id+' frame '+i);
+      for(const flip of [true,false]){
+        const p=hookPosition({x:0,y:0},w,h,cycle,90,flip,HOOKS[id]);
+        near(p.x,h/2-y-.5);
+        near(p.y,(x+.5-w/2)*(flip?-1:1));
+      }
       seen.add(offset);
       return offset;
     });

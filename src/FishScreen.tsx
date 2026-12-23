@@ -726,7 +726,7 @@ export default function FishScreen({ cardsHint, goMe, active = true, visualsActi
             {entries.length ? entries.map((e) => (
               <View key={e.f.id} style={[st.row, st.place]} accessible>
                 <View style={st.portrait}>
-                  <Swimmer fishId={e.f.id} x={29} y={18} w={52} h={26} flip={false} P={1} cycle={0} />
+                  <Swimmer fishId={e.f.id} x={29} y={18} w={54} h={27} flip={false} P={1} cycle={0} />
                 </View>
                 <View style={st.details}>
                   <T style={st.catchName}>{e.f.name}</T>
@@ -751,7 +751,7 @@ export default function FishScreen({ cardsHint, goMe, active = true, visualsActi
     <ScrollView contentContainerStyle={st.wrap}>
       {head}
       <Win title="" bodyStyle={{ padding: 0 }}>
-        <FishingStation active={visualsActive} phase={phase} arrow={show?.arrow ?? null} hitTick={hitTick} missTick={missTick}
+        <FishingStation pool={spot?.pool} active={visualsActive} phase={phase} arrow={show?.arrow ?? null} hitTick={hitTick} missTick={missTick}
           stamina={show?.stamina ?? 100} zoneId={zone?.id} fishId={show?.fish.id ?? landedFish?.id ?? (onLine ? bite.id : undefined)}
           critical={onLine && bite.critical}
           large={show?.fish.large ?? landedFish?.large ?? (onLine && bite.large)}
