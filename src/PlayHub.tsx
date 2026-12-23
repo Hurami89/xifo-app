@@ -1,145 +1,139 @@
-// Play keeps the original cards available alongside the screenshot set.
 import React from 'react';
 import { Animated, Easing, Image, ImageStyle, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { C, F, T } from './ui';
-import { gameViews, useSceneryMotion } from './scenery';
-import { StationMark } from './vanasync/StationMark';
+import { F, T } from './ui';
+import { useSceneryMotion } from './scenery';
 
 export type Game = 'fish' | 'craft' | 'vent' | 'tm' | 'cb' | 'gb' | 'wx';
-export const GAMES: { id: Game; label: string; sub: string; art: any }[] = [
-  { id: 'fish', label: 'Fishing', sub: 'Bring your catch home', art: require('../assets/art/tile_fish.png') },
-  { id: 'craft', label: 'Craftzilla', sub: 'Craft with Biscuit', art: require('../assets/art/tile_craft.png') },
-  { id: 'vent', label: 'Ventures', sub: 'Send your squad out', art: require('../assets/art/tile_vent.png') },
-  { id: 'tm', label: 'Cards', sub: 'Play Tetra Master', art: require('../assets/art/tile_tm.png') },
-  { id: 'cb', label: 'Crystal Boy', sub: 'Play handheld games', art: require('../assets/art/tile_cb.png') },
-  { id: 'gb', label: 'Gambits', sub: "Set your squad's rules", art: null },
-  { id: 'wx', label: 'Weather', sub: "Check the forecast", art: require('../assets/art/tile_wx.png') },
+type Activity = { id: Game; label: string; sub: string; frame: number; color: string };
+export const GAMES: Activity[] = [
+  { id: 'vent', label: 'Ventures', sub: 'Send your squad out', frame: 2, color: '#FFDB8C' },
+  { id: 'fish', label: 'Fishing', sub: 'Bring your catch home', frame: 0, color: '#70EEE1' },
+  { id: 'craft', label: 'Craftzilla', sub: 'Craft with Biscuit', frame: 1, color: '#FFB37C' },
+  { id: 'tm', label: 'Cards', sub: 'Play Tetra Master', frame: 3, color: '#DBA6FF' },
+  { id: 'cb', label: 'Crystal Boy', sub: 'Play handheld games', frame: 4, color: '#86DEFF' },
+  { id: 'gb', label: 'Gambits', sub: "Set your squad's rules", frame: 5, color: '#FFA290' },
+  { id: 'wx', label: 'Weather', sub: 'Check the forecast', frame: 6, color: '#BFB5FF' },
 ];
 
-// The original 150 x 130 cards include their own lettering. Clip to the painting, leaving
-// titles and descriptions to native text at the player's preferred font size.
-const pixels = Platform.OS === 'web' ? ({ imageRendering: 'pixelated' } as ImageStyle) : undefined;
-
-// Use the first frame of the existing six-by-two squad sheets for Gambits.
-function Formation() {
-  return <View style={StyleSheet.absoluteFill} accessible={false}>
-    <Image source={require('../assets/ventures/bg/ronfaure.png')} resizeMode="cover" style={[st.full, pixels]} />
-    <LinearGradient colors={['rgba(3,13,35,.08)','rgba(3,13,35,.42)']} style={StyleSheet.absoluteFill} />
-    {[require('../assets/ventures/gm/BLM_5.png'), require('../assets/ventures/gm/WHM_2.png'),
-      require('../assets/ventures/gm/PLD_1.png')].map((src,i) => (
-      <View key={i} style={[st.sprite,{height:i === 0 ? '85%' : i === 1 ? '113%' : '120%',
-        left:i === 0 ? '-12%' : i === 1 ? '12%' : '37%', bottom:i === 1 ? '-6%' : '-13%'}]}>
-        <Image source={src} resizeMode="stretch" style={[{width:'600%',height:'200%'},pixels]} />
-      </View>
-    ))}
-  </View>;
+// Two columns, four rows. Share one decoded image. Inset every crop by half
+// a percent of the tile so fractional device pixels cannot show the next scene.
+const atlas = require('../assets/art/adventure-deck.png');
+const pixels = Platform.OS === 'web' ? ({ imageRendering:'pixelated' } as ImageStyle) : undefined;
+function Scene({ frame, landscape }: { frame:number; landscape:boolean }) {
+  return (
+    <View pointerEvents="none" style={[st.frame, landscape && st.landscape]}>
+      <Image accessible={false} fadeDuration={0} source={atlas} resizeMode="stretch" resizeMethod="scale"
+        style={[st.sheet, pixels, {
+          left: `${-.5 - (frame % 2) * 101}%`, top: `${-.5 - Math.floor(frame / 2) * 101}%`,
+        }]} />
+      {landscape && <LinearGradient colors={['#0E223B', '#0E223B00']} start={{x:0,y:0}} end={{x:1,y:0}}
+        style={st.blend} />}
+    </View>
+  );
 }
 
-const station = {id:'vs',label:'VanaSync',sub:'Radio, albums and podcasts',art:null} as const;
-const tiles = [GAMES[0], station, ...GAMES.slice(1)];
-
-export default function PlayHub({ open, listening, openRadio, wide=false, gallery = C.name === 'dark', active = true }: {
-  wide?: boolean; gallery?: boolean; active?: boolean;
-  open: (g: Game) => void; listening?: boolean; openRadio: () => void;
+function ActivityCard({ item, open, landscape, wide, motion }: {
+  item:Activity; open:(g:Game)=>void; landscape:boolean; wide:boolean; motion:boolean;
 }) {
-  const { width, fontScale } = useWindowDimensions();
-  const two = Math.min(width, 560) >= 340 * Math.max(1, fontScale / 1.12);
-  const four = wide && width >= 1010 && fontScale<=1.16;
-  const [viewport, measure]=React.useState(0);
-  const short = two && !wide && width<460 && fontScale<=1.12;
-  const compactHeight = viewport ? Math.min(194,Math.max(148,Math.floor((viewport-74)/4))) : 160;
-  const [focus, setFocus] = React.useState('');
-  const { motion } = useSceneryMotion(active);
+  const [focus, setFocus] = React.useState(false);
+  const [hover, setHover] = React.useState(false);
+  const glow = focus || hover;
+  const {color, label, sub, frame, id} = item;
+  return (
+    <Pressable onPress={() => open(id)} accessibilityRole="button"
+      accessibilityLabel={label + '. ' + sub + (id === 'gb' ? '. Test' : '')}
+      onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
+      onHoverIn={() => setHover(true)} onHoverOut={() => setHover(false)}
+      style={({pressed}) => [st.card, landscape && st.hero, (glow || pressed) && {borderColor:color},
+        pressed && (motion ? {transform:[{scale:.976}]} : {opacity:.75})]}>
+      <LinearGradient colors={landscape ? ['#183A5A','#0D1D37'] : ['#1D3857','#0A192E']} style={StyleSheet.absoluteFill}/>
+      <Scene frame={frame} landscape={landscape} />
+      {!landscape && <View style={[st.rule, {backgroundColor:color}]} />}
+      {id === 'gb' && <View style={st.tag}><T style={st.tagText}>Test</T></View>}
+      <View style={[st.copy,landscape && st.heroCopy,wide && st.roomy]}>
+        {landscape && <View style={st.constellation}>
+          <View style={st.gem} /><View style={st.thread} /><View style={st.star} />
+        </View>}
+        <View style={st.name}>
+          <T style={[st.title,{fontSize:landscape ? (wide ? 34 : 23) : wide ? 23 : 19, color:glow ? color : '#FFF2D2'}]}>{label}</T>
+          {!landscape && <View style={[st.cursor, {borderLeftColor:color}]}/>}
+        </View>
+        <T style={[st.sub,wide && st.subWide]}>{sub}</T>
+      </View>
+    </Pressable>
+  );
+}
+
+export default function PlayHub({open, wide=false, active=true}: {
+  wide?:boolean; active?:boolean; open:(g:Game)=>void;
+}) {
+  const {width,fontScale} = useWindowDimensions();
+  const columns = width < 340 || fontScale > 1.28 ? 1 : wide ? 3 : 2;
+  const {motion} = useSceneryMotion(active);
   const sweep = React.useRef(new Animated.Value(1)).current;
-  const cards = React.useMemo(() => tiles.map((_, i) => {
-    const start = i * .058;
+  const cards = React.useMemo(() => GAMES.map((_, i) => {
+    const start = i * .06;
     const reveal = (from:number, to:number) => sweep.interpolate({
-      inputRange: [start, start + .58], outputRange:[from, to], extrapolate:'clamp',
+      inputRange:[start,start+.62],outputRange:[from,to],extrapolate:'clamp',
     });
-    return {opacity:reveal(.82, 1), transform:[{translateY:reveal(6, 0)}]};
+    return {opacity:reveal(.8,1),transform:[{translateY:reveal(9,0)}]};
   }),[sweep]);
   React.useEffect(() => {
     if (!motion) { sweep.setValue(1); return; }
     sweep.setValue(0);
     const show = Animated.timing(sweep, {
-      toValue:1, duration:410, easing:Easing.out(Easing.quad), isInteraction:false, useNativeDriver:Platform.OS !== 'web',
+      toValue:1, duration:430, easing:Easing.out(Easing.quad), isInteraction:false, useNativeDriver:Platform.OS !== 'web',
     });
     show.start();
     return () => show.stop();
-  },[motion, sweep, gallery]);
+  },[motion,sweep]);
+
+  const tile = (item:Activity, i:number) => (
+    <Animated.View key={item.id} style={[i > 0 && st.cell,cards[i]]}>
+      <ActivityCard item={item} open={open} wide={wide} motion={motion} landscape={i===0 && columns>1}/>
+    </Animated.View>
+  );
+  const rows = [];
+  for (let i=1; i<GAMES.length; i+=columns) {
+    rows.push(<View key={GAMES[i].id} style={st.row}>
+      {GAMES.slice(i,i+columns).map((g,j)=>tile(g,i+j))}
+    </View>);
+  }
   return (
-    <ScrollView onLayout={e=>measure(e.nativeEvent.layout.height)} contentContainerStyle={[st.wrap,wide && {padding:22}]}>
-      <View style={[st.grid,wide && {rowGap:18}]}>
-        {tiles.map((g, i) => {
-          const shot = gallery ? gameViews[g.id] : undefined;
-          const active = g.id === 'vs' && listening;
-          const tag = active ? 'Playing' : g.id === 'gb' ? 'Test' : '';
-          return (
-            <Animated.View key={g.id} style={[{width:four ? '23.8%' : two ? '48.5%' : '100%'}, cards[i]]}>
-            <Pressable onPress={() => g.id === 'vs' ? openRadio() : open(g.id)} accessibilityRole="button"
-              onFocus={() => setFocus(g.id)} onBlur={() => setFocus('')}
-              accessibilityLabel={g.label + '. ' + g.sub + (tag ? '. ' + tag : '')}
-              style={({pressed,hovered}:any) => [st.tile,!!shot && {minHeight:wide?Math.min(254, width*.2):short?compactHeight:two?182:166},
-                (active || hovered) && st.active,focus === g.id && st.focus,pressed && st.pressed]}>
-              {shot ? <>
-                <Image source={shot} accessible={false} style={st.full} resizeMode="cover" />
-                <LinearGradient pointerEvents="none" colors={['rgba(3,13,23,.02)','rgba(3,13,23,.12)','rgba(4,14,29,.92)','#060F20']}
-                  locations={[0,.36,.81,1]} style={StyleSheet.absoluteFill} />
-                <View style={{flex:1,minHeight:68}}/>
-                <View style={[st.legend,wide && {padding:16}]}>
-                  <T style={[st.title,{fontSize:wide ? 20 : 16,color:'#FFE4AD'}]}>{g.label}</T>
-                  <T style={[st.sub,wide && {fontSize:15,lineHeight:21}]}>{short && g.id==='vs' ? 'Music & podcasts' : short && g.id==='cb' ? 'Handheld games' : g.sub}</T>
-                </View>
-                {tag ? <View style={st.marker}><T style={st.tag}>{tag}</T></View> : null}
-              </> : <>
-              <View style={st.art}>
-                {g.id === 'vs' ? <>
-                  <Image source={require('../assets/art/vista_moon.png')} style={[st.full,pixels]} resizeMode="cover" accessible={false} />
-                  <LinearGradient colors={['rgba(11,17,52,.08)','rgba(8,11,34,.57)']} style={StyleSheet.absoluteFill} />
-                  <StationMark diameter={two && width < 412 ? 68 : 79} />
-                </> : g.id === 'gb' ? <Formation /> :
-                  <Image source={g.art} accessible={false} style={[st.painting,pixels]} resizeMode="stretch" />}
-                {!shot && g.id === 'craft' && <View pointerEvents="none" style={st.artisan}>
-                  <Image source={require('../assets/craft/biscuit.png')} accessible={false} resizeMode="stretch" style={[st.holdPose,pixels]} />
-                </View>}
-                <LinearGradient pointerEvents="none" colors={['transparent','rgba(4,10,31,.42)']} style={st.rim} />
-                {tag ? <View style={st.marker}><T style={st.tag}>{tag}</T></View> : null}
-              </View>
-              <LinearGradient colors={C.name === 'aero' ? ['#175FAD','#123C7B'] : C.titleGrad as any} style={st.caption}>
-                <T style={st.title}>{g.label}</T>
-                <T style={st.sub}>{g.sub}</T>
-              </LinearGradient>
-              </>}
-            </Pressable>
-            </Animated.View>
-          );
-        })}
-      </View>
+    <ScrollView style={st.scroll} contentContainerStyle={[st.grid,wide && st.gridWide]}>
+      {tile(GAMES[0],0)}
+      {rows}
     </ScrollView>
   );
 }
 
 const st = StyleSheet.create({
-  wrap: { padding: 13, paddingBottom: 24 },
-  legend:{paddingHorizontal:12,paddingTop:6,paddingBottom:13},
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
-  full: { ...StyleSheet.absoluteFill, width:'100%',height:'100%' },
-  sprite: {position:'absolute', aspectRatio:144/100, overflow:'hidden'},
-  active: { borderColor:'#F9D68B' },
-  focus: { borderColor:'#8CE9FF' },
-  rim: {position:'absolute',left:0,right:0,bottom:0,height:'28%'},
-  tile: { flexGrow:1, borderRadius: 13, borderWidth: 1, borderColor: C.heroEdge, overflow: 'hidden', backgroundColor: C.winBg },
-  pressed: { opacity: .85, transform: [{ scale: .98 }] },
-  art: { width: '100%', alignItems:'center', justifyContent:'center', aspectRatio: 138 / 76, overflow: 'hidden', backgroundColor: C.winOuter },
-  painting: { position: 'absolute', width: '108.7%', height: '171.06%', top: '-8%', left: '-4.35%' },
-  // First 64 × 80 frame of the workshop sheet on the 138 × 76 visible tile.
-  artisan: { position: 'absolute', top: '-7.9%', left: 0, width: '46.38%', height: '105.26%', overflow: 'hidden' },
-  holdPose: { width: '700%', height: '100%' },
-  caption: { flexGrow: 1, paddingHorizontal: 10, paddingTop: 7, paddingBottom: 9, borderTopColor: C.heroEdge, borderTopWidth: 1 },
-  title: { fontFamily: C.titleFont, color: C.titleText, fontSize: 16, letterSpacing: .3 },
-  sub: { fontFamily: F.reg, color: '#E1ECFF', marginTop: 2, fontSize: 13.5, lineHeight: 17, opacity: .96 },
-  marker: { position:'absolute',top:6,right:6,backgroundColor:'#0B1333ED',borderRadius:4,
-    paddingHorizontal:6,paddingVertical:3,borderWidth:1,borderColor:'#DDB775' },
-  tag: {fontFamily:F.bold,color:'#FFE6A8',fontSize:11,letterSpacing:.6,textTransform:'uppercase'},
+  scroll:{flex:1},
+  grid:{width:'100%',maxWidth:990,alignSelf:'center',gap:10,padding:11,paddingBottom:19},
+  gridWide:{gap:14,padding:16,paddingBottom:26},
+  row:{flexDirection:'row',gap:10},
+  cell:{flex:1,minWidth:0},
+  card:{flexGrow:1,borderRadius:8,borderWidth:1.5,borderColor:'#526C88',overflow:'hidden',backgroundColor:'#0E223B'},
+  hero:{borderColor:'#C7A265',flexDirection:'row-reverse',alignItems:'center'},
+  frame:{width:'100%',aspectRatio:2,overflow:'hidden',backgroundColor:'#102844'},
+  landscape:{width:'60%'},
+  sheet:{position:'absolute',width:'202%',height:'404%'},
+  blend:{position:'absolute',top:0,bottom:0,left:0,width:'20%'},
+  rule:{height:1,opacity:.8},
+  copy:{flexGrow:1,paddingHorizontal:10,paddingTop:7,paddingBottom:9,justifyContent:'center',gap:2},
+  heroCopy:{width:'40%',paddingHorizontal:13,paddingVertical:11},
+  roomy:{paddingHorizontal:16,paddingVertical:12},
+  constellation:{flexDirection:'row',gap:7,alignItems:'center',marginVertical:6,marginLeft:2},
+  gem:{width:8,height:8,backgroundColor:'#FFDB8C',transform:[{rotate:'45deg'}]},
+  thread:{height:1,width:'46%',backgroundColor:'#CC995E'},
+  star:{width:4,height:4,backgroundColor:'#FFDB8C',transform:[{rotate:'45deg'}]},
+  name:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:3},
+  title:{fontFamily:'Pixel-Bold',flexShrink:1,textShadowRadius:1,textShadowOffset:{width:0,height:2},textShadowColor:'#00102B'},
+  sub:{fontFamily:F.reg,color:'#C6D9EC',fontSize:13,lineHeight:17},
+  subWide:{fontSize:15,lineHeight:19},
+  cursor:{width:0,height:0,borderTopWidth:4,borderBottomWidth:4,borderLeftWidth:6,borderColor:'transparent'},
+  tag:{position:'absolute',left:7,top:7,paddingHorizontal:6,paddingVertical:2,borderWidth:1,borderColor:'#D2AD68',
+    borderRadius:4,backgroundColor:'#101D38'},
+  tagText:{fontFamily:F.bold,fontSize:11,textTransform:'uppercase',letterSpacing:.6,color:'#FFE2A0'},
 });

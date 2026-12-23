@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Image, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { ART, Btn, C, F, Field, T, Win } from './ui';
 import { LinearGradient } from 'expo-linear-gradient';
-import { gameViews } from './scenery';
+import { profileScene } from './scenery';
 import { faceOf } from './faces';
 import { Card, claim, ERA_JOBS, JOBS, jobLine, modeName, NATIONS, Pending, RACES, siteUrl } from './armory';
 import { LINKS, setJSON } from './store';
@@ -128,7 +128,7 @@ export function Profile({ c, pending, wide=false, gallery=false }: { c: Card; pe
     <>
       <Win title="" style={{ marginBottom: 12 }} bodyStyle={{ padding:wide?20:13 }}>
         {scene && <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Image source={gameViews.vs} accessible={false} style={[StyleSheet.absoluteFill,{width:'100%',height:'100%'}]} resizeMode="cover"/>
+          <Image source={profileScene} accessible={false} style={[StyleSheet.absoluteFill,{width:'100%',height:'100%'}]} resizeMode="cover"/>
           <LinearGradient colors={['rgba(6,17,37,.68)','rgba(6,17,37,.57)','#0C1C31']} style={StyleSheet.absoluteFill}/>
         </View>}
         <View style={{ flexDirection: 'row',alignItems:'center',gap: wide?19:12 }}>

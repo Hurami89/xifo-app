@@ -1,11 +1,9 @@
-// HOME (2026-11-26, before: NEWS as a 2004 web portal): the rotating banner, the newest version with the start of its
-// patch notes, who is in the chat room, The Hub, the hardcore hall when it has news, a few links, and a note when a
-// newer version of this app is out.
+// Home keeps the world clock and news together. Activities live in Play.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import Constants from 'expo-constants';
-import {Almanac, Shortcut, Shortcuts} from './Compass';
-import Vista from './Vista';
+import { Almanac } from './Compass';
+import HomeBanner from './HomeBanner';
 import { ART, Btn, C, F, Icon, Pic, T, Win } from './ui';
 import Markdown from './Markdown';
 import { announcements, health, Line } from './stink';
@@ -45,9 +43,9 @@ const newer = (a: string, b: string) => {
   return false;
 };
 
-export default function NewsScreen({ goChat, goWiki, top, wide=false, recent, launch, all, active = true, gallery = C.name === 'dark' }: {
-  wide?:boolean; recent?:Shortcut[]; launch?:(id:Shortcut)=>void; all?:()=>void;
-  goChat: () => void; goWiki: () => void; top?: React.ReactNode; active?: boolean; gallery?: boolean;
+export default function NewsScreen({ goChat, goWiki, goForecast, top, wide = false, active = true }: {
+  goChat: () => void; goWiki: () => void; goForecast: () => void;
+  top?: React.ReactNode; wide?: boolean; active?: boolean;
 }) {
   const [release, setRelease] = useState<Release | null>(null);
   const [notes, setNotes] = useState<{ title: string; body: string } | null>(null);
@@ -99,8 +97,8 @@ export default function NewsScreen({ goChat, goWiki, top, wide=false, recent, la
   return (
     <ScrollView contentContainerStyle={[st.wrap,wide && {padding:22,paddingBottom:40}]} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.onWall} />}>
       <View style={st.panorama}>
-        <Vista active={active} gallery={gallery} wide={wide} />
-        {launch && <Almanac active={active} wide={wide} forecast={()=>launch('wx')}/>}
+        <HomeBanner wide={wide} />
+        <Almanac active={active} wide={wide} forecast={goForecast} />
       </View>
       {!wide && top}
       {appUpdate && (
@@ -112,7 +110,6 @@ export default function NewsScreen({ goChat, goWiki, top, wide=false, recent, la
 
       <View style={wide && st.columns}>
         <View style={wide && st.main}>
-          {gallery && launch && recent && all && <Shortcuts wide={wide} items={recent} open={launch} all={all}/>}
           <Win title="What's new" style={st.box} bodyStyle={st.notesBody}>
             <View style={st.relRow}>
               <View style={st.version}>

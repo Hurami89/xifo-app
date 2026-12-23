@@ -1,67 +1,72 @@
-// Render the actual Play grid without mounting navigation, timers or a music session.
+// Render the real Play grid and invoke its game callbacks. No timers or audio session.
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const React = require('react'), RN = require('react-native-web');
 const {renderToStaticMarkup} = require('react-dom/server');
-const base = path.resolve(__dirname, '..');
-const modules = new Map();
-const asset = name => {
-  const file = path.resolve(base, 'src', name);
-  assert.ok(fs.statSync(file).size > 0, name);
-  return {uri:path.relative(base,file).split(path.sep).join('/')};
-};
-let images, width;
+const src = path.resolve(__dirname, '../src');
+const deck = '../assets/art/adventure-deck.png';
+const images=[],buttons=[],opened=[];
+let width,fontScale;
 const stubs = {
-  'react-native': {...RN, useWindowDimensions:()=>({width,fontScale:1}),
-    Image:props=>{images.push(props);return null;}},
+  'react-native': {...RN, useWindowDimensions:()=>({width,fontScale}),
+    Image:p=>{images.push(p);return null},
+    Pressable:p=>{buttons.push(p);return React.createElement(RN.Pressable,p)}},
   'expo-linear-gradient': {LinearGradient:({children})=>children},
-  './ui': {C:{name:'dark',titleGrad:['navy','blue']},F:{},T:RN.Text},
-  './ventures/playback': {useVentureFocus:()=>false},
-  './vanasync/StationMark': {StationMark:()=>React.createElement('span',null,'Station logo')},
+  './ui': {F:{},T:RN.Text},
+  './scenery': {useSceneryMotion:active=>({motion:active})},
+  [deck]:{uri:deck},
 };
-function load(file) {
-  if (modules.has(file)) return modules.get(file);
-  const js = ts.transpileModule(fs.readFileSync(path.join(base,'src',file),'utf8'),{
-    fileName:file,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
-      jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true},
-  }).outputText;
-  const output={};
-  new Function('require','exports',js)(id=>{
-    if (id.startsWith('../assets/')) return asset(id);
-    if (id==='./scenery') return load('scenery.ts');
-    return stubs[id] ?? require(id);
-  },output);
-  modules.set(file,output);
-  return output;
-}
-const {default:PlayHub, GAMES}=load('PlayHub.tsx');
-const {gameViews}=load('scenery.ts');
-function render(gallery,listening=false) {
-  images=[];
-  return renderToStaticMarkup(React.createElement(PlayHub,{gallery,listening,active:false,open(){},openRadio(){}}));
+const fileName=path.join(src,'PlayHub.tsx');
+const js=ts.transpileModule(fs.readFileSync(fileName,'utf8'),{
+  fileName,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
+    jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true},
+}).outputText;
+const app={};
+new Function('require','exports',js)(id=>stubs[id]??require(id),app);
+function render(w,scale=1,active=false) {
+  width=w;fontScale=scale;
+  images.length=buttons.length=opened.length=0;
+  return renderToStaticMarkup(React.createElement(app.default,{wide:w>=940,active,open:id=>opened.push(id)}));
 }
 
-test('Every Play activity has a distinct full-bleed screenshot, including Cards, Crystal Boy and VanaSync',()=>{
-  const activities=[GAMES[0].id,'vs',...GAMES.slice(1).map(g=>g.id)];
-  const expected=activities.map(id=>gameViews[id].uri);
-  assert.equal(new Set(expected).size,activities.length);
-  for(const file of expected)assert.match(file,/^assets\/scenery\/[\w-]+\.jpg$/);
-  for(width of [320,390,560]){
-    const markup=render(true,true);
-    assert.deepEqual(images.map(image=>image.source.uri),expected);
-    assert.ok(images.every(image=>image.resizeMode==='cover' && image.accessible===false));
-    assert.match(markup,/VanaSync\. Radio, albums and podcasts\. Playing/);
-    assert.doesNotMatch(markup,/Station logo/);
+test('All seven activities open their own games. Gambits keeps Test and VanaSync lives elsewhere',()=>{
+  const ids=['vent','fish','craft','tm','cb','gb','wx'];
+  assert.deepEqual(app.GAMES.map(g=>g.id),ids);
+  for(const [w,scale] of [[320,1],[390,1],[560,1.4],[1100,1]]){
+    const html=render(w,scale);
+    assert.ok(!html.includes('VanaSync'));
+    assert.deepEqual(buttons.map(b=>b.accessibilityRole),ids.map(()=>'button'));
+    assert.deepEqual(buttons.map(b=>b.accessibilityLabel),
+      app.GAMES.map(g=>g.label+'. '+g.sub+(g.id==='gb'?'. Test':'')));
+    for(const b of buttons)b.onPress();
+    assert.deepEqual(opened,ids);
   }
 });
-
-test('Classic art and the station record remain available without image overlap',()=>{
-  width=390;
-  const classic=render(false);
-  assert.match(classic,/Station logo/);
-  assert.ok(images.some(image=>image.source.uri.endsWith('tile_tm.png')));
-  assert.ok(images.some(image=>image.source.uri.endsWith('tile_cb.png')));
-  assert.ok(images.every(image=>!image.source.uri.includes('/scenery/')));
-  assert.doesNotMatch(render(true),/Station logo/);
+test('Each activity renders its assigned pixel-art crop from one packaged atlas',()=>{
+  assert.ok(fs.statSync(path.join(src,deck)).size>0);
+  for(const w of [320,390,1100]){
+    render(w);
+    assert.equal(images.length,7);
+    // Infer the column and row from each actual crop, allowing a small bleed inset.
+    const frames=images.map(image=>{
+      assert.equal(image.source.uri,deck);
+      assert.equal(image.accessible,false);
+      const s=RN.StyleSheet.flatten(image.style);
+      assert.equal(s.imageRendering,'pixelated');
+      const col=-parseFloat(s.left)*2/parseFloat(s.width);
+      const row=-parseFloat(s.top)*4/parseFloat(s.height);
+      assert.ok(Math.abs(col-Math.round(col))<.02 && Math.abs(row-Math.round(row))<.02);
+      return 2*Math.round(row)+Math.round(col);
+    });
+    assert.deepEqual(frames,[2,0,1,3,4,5,6]);
+  }
+});
+test('Reduced motion keeps press feedback without moving the card',()=>{
+  for(const active of [false,true]){
+    render(390,1,active);
+    const pressed=RN.StyleSheet.flatten(buttons[0].style({pressed:true}));
+    if(active)assert.ok(pressed.transform.some(t=>t.scale<1));
+    else {assert.equal(pressed.transform,undefined);assert.ok(pressed.opacity<1)}
+  }
 });

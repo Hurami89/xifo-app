@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const path=require('node:path'),fs=require('node:fs'),ts=require('typescript');
 const RN=require('react-native-web'), React=require('react');
-const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const {renderToStaticMarkup}=require('react-dom/server');
 const source=p=>fs.readFileSync(path.join(__dirname,'../src',p),'utf8');
 function compile(p,modules,fetch) {
   const js=ts.transpileModule(source(p),{fileName:p,compilerOptions:{
@@ -12,44 +12,127 @@ function compile(p,modules,fetch) {
   new Function('require','exports','fetch',js)(id=>modules[id]??require(id),exports,fetch);
   return exports;
 }
-function fixture() {
-  const written=[], finish=[], cells=[];
-  let pending, cursor, cleanup;
-  const wait=new Promise(resolve=>{pending=resolve});
-  const useState=v=>{
+// Drive actual Desktop callbacks without mounting network, persistence or audio effects.
+function desktop(width) {
+  const state=[];
+  let cursor;
+  function useState(value) {
     const i=cursor++;
-    if(!(i in cells))cells[i]=typeof v==='function'?v():v;
-    return [cells[i],next=>{cells[i]=next}];
+    if(!(i in state))state[i]=typeof value==='function'?value():value;
+    return [state[i],next=>{state[i]=typeof next==='function'?next(state[i]):next}];
+  }
+  const modules={
+    react:{...React,useState,useRef:value=>useState({current:value})[0],useEffect:()=>{},useCallback:fn=>fn},
+    'react-native':{...RN,useWindowDimensions:()=>({width,height:800,fontScale:1})},
+    'react-native-safe-area-context':{useSafeAreaInsets:()=>({left:0,right:0,top:0,bottom:0})},
+    'expo-linear-gradient':{LinearGradient:'gradient'},'expo-status-bar':{StatusBar:'status'},
+    './theme':{TH:{name:'dark',titleFont:'Cinzel'}},'./ui':{ART:{},F:{},T:'text',IconBtn:'IconBtn'},
+    './CrystalNav':{CrystalTab:'CrystalTab',CrystalSeg:'CrystalSeg'},
+    './sfx':{useSound:()=>({})},'./scenery':{useSceneryMotion:()=>({motion:false})},
+    './PlayHub':{GAMES:[{id:'wx',label:'Weather'}]},
+    './MarketScreen':{SIDES:[{id:'bags',label:'My bags'},{id:'ah',label:'Auction House'}]},
   };
-  const r={...React,useState,useRef:v=>useState({current:v})[0],useEffect:fn=>{if(!cleanup)cleanup=fn()}};
-  const exports=compile('Compass.tsx',{
-    'react':r,'react-native':RN, 'expo-linear-gradient':{LinearGradient:'gradient'},
-    './ui':{C:{name:'dark'},F:{}},'./PlayHub':{GAMES:['fish','craft','vent','tm','cb','gb','wx'].map(id=>({id}))},
-    './scenery':{},'./ventures/playback':{},'./weather/engine':{},
-    './store':{
-      getJSON:k=>{assert.equal(k,'app.recentPlay');return wait},
-      setJSON:(k,v)=>new Promise(resolve=>{assert.equal(k,'app.recentPlay');written.push(v);finish.push(resolve)})
-    }
-  });
-  return {quick:exports.quickList,render:()=>{cursor=0;return exports.useQuickPlay()},pending,written,finish};
+  // Leave child screens as named elements so their mounted instances and props are observable.
+  const Desktop=compile('Desktop.tsx',new Proxy(modules,{
+    get:(m,id)=>m[id]??(id.startsWith('.')?id:undefined)
+  })).default;
+  function nodes(n) {
+    if(Array.isArray(n))return n.flatMap(nodes);
+    return n?.props?[n,...nodes(n.props.children)]:[];
+  }
+  function draw(){
+    cursor=0;
+    const entries=nodes(Desktop());
+    const all=type=>entries.filter(n=>n.type===type).map(n=>n.props);
+    const one=type=>{const found=all(type);assert.equal(found.length,1,type);return found[0]};
+    const tabs=all('CrystalTab');
+    assert.deepEqual(tabs.map(t=>t.id),['home','play','market','chat','me']);
+    assert.ok(tabs.every(t=>t.wide===(width>=940) && t.motion===false));
+    assert.equal(tabs.filter(t=>t.selected).length,1);
+    return {all,one,selected:tabs.find(t=>t.selected).id,go:id=>tabs.find(t=>t.id===id).onPress()};
+  }
+  return draw;
 }
-test('Quick play shows three distinct valid destinations even after malformed storage',()=>{
-  const {quick}=fixture();
-  for(const input of [null,{},'tm',42,[],[true,12,'gone']])assert.deepEqual(quick(input),['vent','fish','craft']);
-  assert.deepEqual(quick(['vs','vs','wx',null,'tm','craft']),['vs','wx','tm']);
+test('Chat and VanaSync share the menu. Only an explicit visit starts a single player',()=>{
+  for(const width of [360,1100]){
+    const draw=desktop(width);
+    assert.equal(draw().all('./vanasync/VanaSync').length,0);
+    draw().one('./NewsScreen').goChat();
+    const chat=draw();
+    assert.equal(chat.selected,'chat');
+    chat.one('./ChatScreen');
+    const menu=chat.one('CrystalSeg');
+    assert.equal(menu.value,'chat');
+    assert.deepEqual(menu.items.map(i=>i.id),['chat','vs']);
+    assert.equal(chat.all('./vanasync/VanaSync').length,0);
+    menu.onChange('vs');
+    const radio=draw();
+    radio.one('./ChatScreen');
+    assert.equal(radio.selected,'chat');
+    assert.equal(radio.one('CrystalSeg').value,'vs');
+    assert.equal(radio.one('./vanasync/VanaSync').expanded,true);
+    assert.equal(radio.one('./vanasync/VanaSync').showBar,false);
+    radio.one('CrystalSeg').onChange('chat');
+    assert.equal(draw().one('CrystalSeg').value,'chat');
+    assert.equal(draw().one('./vanasync/VanaSync').expanded,false);
+    draw().one('CrystalSeg').onChange('vs');
+    draw().go('home');
+    assert.equal(draw().one('./vanasync/VanaSync').expanded,false);
+    assert.equal(draw().one('./NewsScreen').active,true);
+  }
 });
-test('Reopen a valid local list without automatically writing to storage',async()=>{
-  const f=fixture();f.render();f.pending(['cb','wx']);await tick();
-  assert.deepEqual(f.render().items,['cb','wx','vent']);assert.deepEqual(f.written,[]);
+test('Home and Market keep separate menu selections. Forecast still opens Weather in Play',()=>{
+  const draw=desktop(390);
+  const home=draw().one('CrystalSeg');
+  assert.deepEqual(home.items.map(x=>x.id),['home','wiki','world']);
+  home.onChange('wiki');
+  assert.equal(draw().one('./NewsScreen').active,false);
+  draw().go('market');
+  assert.equal(draw().one('CrystalSeg').value,'bags');
+  draw().one('CrystalSeg').onChange('ah');
+  assert.equal(draw().one('CrystalSeg').value,'ah');
+  draw().go('home');
+  assert.equal(draw().one('CrystalSeg').value,'wiki');
+  draw().go('home');
+  draw().one('./NewsScreen').goForecast();
+  const game=draw();
+  assert.equal(game.selected,'play');
+  assert.ok(game.all('text').some(t=>t.children==='Weather'));
+  game.all('IconBtn').find(b=>b.label==='Back to the games').onPress();
+  assert.ok(draw().all('text').some(t=>t.children==='Play'));
+  assert.equal(draw().all('./vanasync/VanaSync').length,0);
 });
-test('An early tap wins over delayed storage and consecutive game choices stay ordered',async()=>{
-  const f=fixture();
-  f.render().remember('tm');f.render().remember('vs');f.pending(['wx','gb']);await tick();
-  assert.deepEqual(f.render().items,['vs','tm','vent']);
-  assert.deepEqual(f.written,[['tm','vent','fish']]);
-  f.finish.shift()();await tick();
-  assert.deepEqual(f.written[1],['vs','tm','vent']);
-  f.finish.shift()();await tick();
+test('Crystal tabs and segments keep their labels, selection and reduced-motion behavior in all themes',()=>{
+  const TH={name:'dark'},buttons=[],events=[];
+  const animate=(_,options)=>({start:()=>events.push(options.toValue)});
+  const {CrystalSeg,CrystalTab}=compile('CrystalNav.tsx',{
+    'react-native':{...RN,Animated:{...RN.Animated,timing:animate,spring:animate},
+      Pressable:p=>{buttons.push(p);return React.createElement(RN.Pressable,p)}},
+    'expo-linear-gradient':{LinearGradient:({children})=>children},
+    './theme':{TH},'./ui':{F:{},Icon:()=>null,T:RN.Text},
+  });
+  const items=[{id:'chat',label:'Stinkshell'},{id:'vs',label:'VanaSync'}];
+  const h=React.createElement;
+  for(const name of ['dark','online','aero','vanadiel']){
+    TH.name=name;
+    for(const motion of [false,true]){
+      buttons.length=events.length=0;
+      const visits=[];
+      const html=renderToStaticMarkup(h(React.Fragment,null,
+        h(CrystalTab,{id:'chat',label:'Chat',icon:'chat',selected:true,live:true,wide:false,motion,onPress:()=>visits.push('tab')}),
+        h(CrystalSeg,{items,value:'chat',motion,onChange:id=>visits.push(id)})));
+      assert.ok(html.includes('role="tablist"'));
+      assert.deepEqual(buttons.map(b=>[b.accessibilityLabel,b['aria-selected']]),
+        [['Chat',true],['Stinkshell',true],['VanaSync',false]]);
+      for(const b of [buttons[0],buttons[2]]){
+        assert.equal(b.accessibilityRole,'tab');
+        b.onPressIn();b.onPressOut();b.onPress();
+      }
+      assert.deepEqual(visits,['tab','vs']);
+      if(motion)assert.ok(events[0]<1&&events[1]===1&&events[2]<1&&events[3]===1);
+      else assert.deepEqual(events,[]);
+    }
+  }
 });
 const update=(os,fetch,links)=>compile('update.ts',{
   'react-native':{Platform:{OS:os},Linking:{openURL:async url=>{links.push(url)}}},

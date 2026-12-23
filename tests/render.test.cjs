@@ -29,7 +29,7 @@ function source(p){
 }
 const load=n=>source(path.join(root,'src',n));
 const {Dock}=load('vanasync/VanaSync'),{Session}=load('vanasync/session');
-const {catalog,albums:records,episodes}=load('vanasync/catalog');
+const {catalog,albums:records,episodes,songs}=load('vanasync/catalog');
 const {default:PlayHub}=load('PlayHub'),{default:Craft}=load('CraftScreen');
 const h=React.createElement;
 let ev;
@@ -40,8 +40,9 @@ const card={name:'Testpilot',race:1,face:1,nation:1,mlvl:10,mjob:1,crafts:{},job
 const frame=(title,body)=>'<section><h2>'+title+'</h2><article inert>'+body+'</article></section>';
 const active=()=>ev.status({position:63,duration:240,playing:true,loading:false});
 test('Render the Play grid, crafting strip, full album, Radio, queue, podcast, error and narrow controls',()=>{
- const tile=render(h(PlayHub,{running:{},open:()=>{},openRadio:()=>{}}));
- assert.ok(tile.includes('VanaSync. Radio, albums and podcasts'));
+ const tile=render(h(PlayHub,{active:false,open:()=>{}}));
+ assert.ok(tile.includes('Ventures. Send your squad out')&&tile.includes('Cards. Play Tetra Master'));
+ assert.ok(!tile.includes('VanaSync'));
  assert.equal(render(h(Dock,{s,expanded:false,open(){}})),'');
  assert.equal(draw(false,false),'');
  const off=draw(true,false), on=draw(true,true);
@@ -51,7 +52,7 @@ test('Render the Play grid, crafting strip, full album, Radio, queue, podcast, e
  }
  const idle=draw(false);
  assert.ok(idle.includes('Play VanaSync Radio')&&idle.includes('Open VanaSync'));
- let parts=frame('Play  /  Open the station',tile+idle);
+ let parts=frame('Play  /  Pixel cards',tile)+frame('VanaSync  /  Pinned controls',idle);
  s.start('Radio');active();
  const crafting=render(h(Craft,{cardsHint:[card],active:true,goMe:()=>{}}));
  assert.ok(crafting.includes('Pick a recipe')&&crafting.includes('Testpilot'));
@@ -83,11 +84,12 @@ test('Render the Play grid, crafting strip, full album, Radio, queue, podcast, e
  assert.ok(queue.includes('Divine Machinery')&&queue.includes('Beyond the Gold')&&!queue.includes('LINK//HEART'));
  page='Albums';width=320;s.start('Album',records[1].tracks.map(t=>t.id),1);active();
  const nox=draw(true);
- assert.ok(nox.includes('また、ヴァナ・ディールで。｜See You Again in Vana’diel – NOX【FFXI Forever Offline】'));
- assert.ok(nox.includes('3 of 3 available') && !nox.includes('>ACT ') && !nox.includes('Divine Machinery'));
- for(const title of ['HELLO, FOREVER!','おはよう、世界！ (Good Morning, World!)','LINK//HEART'])assert.ok(nox.includes('aria-label="Play '+title+'"'));
- assert.ok(radio.includes('57 songs') && radio.includes('Gilded Empire') && radio.includes('NOX【FFXI Forever Offline】'));
- parts+=frame('NOX  /  Track 02',nox);
+ assert.ok(nox.includes('また、ヴァナ・ディールで。｜See You Again in Vana’diel') && nox.includes('NØX'));
+ const count=records[1].tracks.length;
+ assert.ok(nox.includes(count+' of '+count+' available') && !nox.includes('>ACT ') && !nox.includes('Divine Machinery'));
+ for(const {title} of records[1].tracks)assert.ok(nox.includes('aria-label="Play '+title+'"'),title);
+ assert.ok(radio.includes(songs.length+' songs') && radio.includes('Gilded Empire') && radio.includes('NØX'));
+ parts+=frame('NØX  /  Track 02',nox);
  page='Podcasts';s.start('Podcasts',episodes.map(e=>e.id));active();width=320;
  const podcast=draw(true);
  assert.ok(podcast.includes('Between the Notes')&&podcast.includes('Forward 15s')&&!podcast.includes('Station commercials'));

@@ -24,7 +24,7 @@ const rows = Object.fromEntries(albums.map(a => [a.info.albumId, a.tracks]));
 
 test('All six music releases and the independent Launcher Collection have art and ordered track numbers', () => {
   assert.deepEqual(Object.fromEntries(albums.map(a => [a.info.albumId, a.tracks.length])),
-    {A001:12, A002:10, A003:8, A004:1, A005:12, A006:3, L001:11});
+    {A001:12, A002:10, A003:8, A004:1, A005:12, A006:6, L001:11});
   assert.equal(new Set(albums.map(a => a.info.art)).size, 7);
   for (const {info,tracks} of albums) {
     assert.ok(info.art && fs.statSync(info.art).size > 0);
@@ -44,7 +44,7 @@ test('All six music releases and the independent Launcher Collection have art an
 
 test('Stable IDs, distinct MP3s and no duplicated launcher replacements', () => {
   const digests = new Set();
-  assert.equal(new Set(catalog.map(t => t.id)).size, 66);
+  assert.equal(new Set(catalog.map(t => t.id)).size, 69);
   for (const t of catalog) {
     const digest = hash(fs.readFileSync(t.source));
     assert.ok(!digests.has(digest), t.title);
@@ -64,7 +64,7 @@ test('Each collection reaches the end in order. Radio honors existing exclusions
   const old = rows.A006[0].id;
   s.restore({favorites:[old],exclude:[old]});
   assert.deepEqual(s.prefs.favorites,[old]);
-  assert.equal(songs.length,57);
+  assert.equal(songs.length,60);
   assert.equal(spots.length,8);
   assert.equal(episodes.length,1);
   assert.ok([...spots, ...episodes].every(t=>!t.radio));

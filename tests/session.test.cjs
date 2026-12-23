@@ -68,9 +68,9 @@ function setup(prefs = null, extra = [], reserve = () => {}) {
 test('Seven collections, one shared Radio identity per song, and retired previews remain inert', () => {
   const { player: s, loads } = setup(null, previews.map(id => ({ ...songs[0], id, source: null })));
   assert.equal(albums.length, 7);
-  assert.equal(songs.length, 57);
-  assert.equal(playable.length, 57);
-  assert.equal(new Set(playable).size, 57);
+  assert.equal(songs.length, 60);
+  assert.equal(playable.length, 60);
+  assert.equal(new Set(playable).size, 60);
   assert.equal(new Set(allRows).size, 12);
   assert.deepEqual(s.pool, playable);
   assert.equal(s.tracks.size, playable.length + spots.length + episodes.length);
@@ -84,7 +84,7 @@ test('Seven collections, one shared Radio identity per song, and retired preview
   assert.equal(loads.length, 0);
 });
 
-test('NOX plays in track order, stops after LINK//HEART, and preserves listener choices', () => {
+test('NØX plays in track order, stops after CRYSTAL LINE, and preserves listener choices', () => {
   const nox = albums.find(a => a.info.albumId === 'A006');
   const ids = nox.tracks.map(t => t.id);
   const { player: s, loads, finish } = setup({favorites:[ids[0]], playlist:[ids[1],ids[0]], exclude:[ids[0]], history:[ids[0]]});
@@ -92,14 +92,19 @@ test('NOX plays in track order, stops after LINK//HEART, and preserves listener 
   assert.deepEqual(s.prefs.playlist, [ids[1],ids[0]]);
   assert.deepEqual(s.prefs.history, [ids[0]]);
   assert.deepEqual(s.pool.filter(id => ids.includes(id)), ids.slice(1));
-  assert.deepEqual(nox.tracks.map(t => t.title), ['HELLO, FOREVER!', 'おはよう、世界！ (Good Morning, World!)', 'LINK//HEART']);
+  assert.equal(nox.info.artist, 'NØX');
+  assert.equal(nox.info.album, 'また、ヴァナ・ディールで。｜See You Again in Vana’diel');
+  assert.deepEqual(nox.tracks.map(t => t.title), [
+    'HELLO, FOREVER!', 'おはよう、世界！ (Good Morning, World!)', 'LINK//HEART',
+    '君と歩いた道 (The Road We Walked Together)', '風を追いかけて (CHASE THE WIND!)', 'CRYSTAL LINE',
+  ]);
   assert.equal(nox.info.art, nox.tracks[2].art);
   assert.notEqual(nox.info.art, nox.tracks[0].art);
   assert.notEqual(nox.info.art, nox.tracks[1].art);
   s.start('Album', ids);
-  for (const no of [1,2,3]) {
+  for (const no of [1,2,3,4,5,6]) {
     assert.equal(s.current.no, no);
-    assert.equal(s.current.artist, 'NOX');
+    assert.equal(s.current.artist, no <= 4 ? 'NOX' : 'NØX');
     finish();
   }
   assert.deepEqual(loads.map(item => item[0]), ids);
