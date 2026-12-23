@@ -6,7 +6,6 @@
 // launcher's next PLAY (delivery box, fishing skill, gil). Rules and data: src/fishing/engine.ts, src/fishData.json.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Image, Pressable, ScrollView, StyleSheet, Vibration, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Btn, C, F, Pane, Seg, T, Win } from './ui';
 import { faceOf } from './faces';
 import { Card, cachedMe, me, newId, Pending, Report, sendReport, siteUrl, spentElsewhere, tackleChange, tackleGet } from './armory';
@@ -16,10 +15,10 @@ import { ItemIcon, PairBox } from './MeScreen';
 import { getJSON, LINKS, setJSON } from './store';
 import * as E from './fishing/engine';
 import * as TK from './fishing/tackle';
-import Scene, { FISH_PIXELS, Phase, SCENE_RATIO } from './fishing/Scene';
+import { FISH_PIXELS, Phase } from './fishing/Scene';
+import FishingStation from './fishing/Station';
 import { LAKES } from './fishing/lakes';
-import { FISH_PX, PX_BOBBER } from './fishing/sprites';
-import { TH } from './theme';
+import { Swimmer } from './fishing/swimmers';
 import { sfx, useMusic } from './sfx';
 
 const RANKS = ['Amateur', 'Recruit', 'Initiate', 'Novice', 'Apprentice', 'Journeyman', 'Craftsman', 'Artisan', 'Adept', 'Veteran', 'Expert'];
@@ -50,7 +49,9 @@ type Line = { id: number; text: string; kind?: 'good' | 'bad' | 'skill' | 'info'
 type Show = { fish: E.Fish; stamina: number; arrow: 'L' | 'R' | null; started: number; seconds: number; won: boolean };
 type Status = { text: string; fish?: string };
 
-export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHint: Card[] | null; goMe: () => void; active?: boolean }) {
+export default function FishScreen({ cardsHint, goMe, active = true, visualsActive = active }: {
+  cardsHint: Card[] | null; goMe: () => void; active?: boolean; visualsActive?: boolean;
+}) {
   useMusic('fishing', active);   // (2026-11-25) the fishing music while this tab shows
   const [cards, setCards] = useState<Card[] | null>(cardsHint);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -74,7 +75,7 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
   const [phase, setPhase] = useState<Phase>('idle');
   const [hitTick, setHitTick] = useState(0);
   const [missTick, setMissTick] = useState(0);
-  const [critBite, setCritBite] = useState(false);
+  const [bite, setBite] = useState({ id: 0, critical: false, large: false, item: false });
   const [landedFish, setLandedFish] = useState<{ id: number; name: string; size: number; item: boolean; large?: boolean } | null>(null);
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -317,14 +318,17 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
     say(`${who} starts fishing (${baitSel.bait.name}, ${rod.name}).`, 'info');
     castOnce();
   };
-  const stopAuto = (why?: string) => {
-    autoRef.current = false;
-    setAuto(false);
-    quiet();
+  const clearScene = () => {
     setShow(null);
     setLandedFish(null);
     setPhase('idle');
     setStatus({ text: '' });
+  };
+  const stopAuto = (why?: string) => {
+    autoRef.current = false;
+    setAuto(false);
+    quiet();
+    clearScene();
     update((d) => { d.auto = null; });
     if (why) say(why, 'info');
     flush();
@@ -361,7 +365,7 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
       sfx(crit ? 'gold' : 'bite', 0.7);
       say(crit ? 'Your keen senses tell you: this one is hooked fast!' : r.fish.item ? 'Something heavy and lifeless pulls at your line...'
         : r.fish.large ? 'Something clamps onto your line ferociously!' : 'Something caught the hook!', crit ? 'good' : undefined);
-      setCritBite(crit);
+      setBite({ id: r.fish.id, critical: crit, large: r.fish.large, item: r.fish.item });
       setPhase('bite');
       setStatus({ text: 'Something bit!' });
       later(() => playFight(r), 900);
@@ -486,6 +490,7 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
     }
     checked.current[who] = true;
     quiet();
+    clearScene(); // The old fight and result timers were cancelled. Never display them over the resumed cast.
     catchUp(Math.min(away, E.CATCHUP_HOURS * 3600));
   }, [who, card, spot, rod, resume]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -721,8 +726,7 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
             {entries.length ? entries.map((e) => (
               <View key={e.f.id} style={[st.row, st.place]} accessible>
                 <View style={st.portrait}>
-                  <Image accessible={false} source={FISH_PX[e.f.id]?.img ?? PX_BOBBER.img} resizeMode="contain"
-                    style={FISH_PX[e.f.id] ? st.fishArt : st.bobberArt} />
+                  <Swimmer fishId={e.f.id} x={29} y={18} w={52} h={26} flip={false} P={1} cycle={0} />
                 </View>
                 <View style={st.details}>
                   <T style={st.catchName}>{e.f.name}</T>
@@ -742,37 +746,23 @@ export default function FishScreen({ cardsHint, goMe, active = true }: { cardsHi
   const rest = today ? E.restText(save.daily) : '';
   const leave = (to: 'where' | 'shop' | 'log') => { if (autoRef.current) stopAuto(); flush(); setView(to); };
   const rodOwned = (card.fishing.rods || []).length > 0;
+  const onLine = phase === 'bite' || phase === 'fight';
   return (
     <ScrollView contentContainerStyle={st.wrap}>
       {head}
       <Win title="" bodyStyle={{ padding: 0 }}>
-        <View style={st.water}>
-          <Scene phase={phase} arrow={show?.arrow || null} hitTick={hitTick} missTick={missTick} stamina={show?.stamina ?? 100}
-            critical={critBite} large={show?.fish.large ?? landedFish?.large} zoneId={zone?.id} fishId={show?.fish.id ?? landedFish?.id}
-            catchName={landedFish?.name} catchSize={landedFish?.size} isItem={landedFish?.item} />
-        </View>
-        <LinearGradient colors={['#D2DBEB', '#7588A7', '#23324C']} style={st.trim} pointerEvents="none" />
-        <View style={st.station}>
-          <View style={st.actions}>
-            <View style={st.location}>
-              <T style={st.sceneTitle} accessibilityRole="header">{zone?.name}</T>
-              <T style={st.rowSub}>{spot?.name}{zone?.city ? ' · town' : ''}</T>
-            </View>
-            <Btn primary={!auto} label={auto ? 'Stop' : 'Start fishing'} onPress={() => (auto ? stopAuto(`${who} stops fishing.`) : startAuto())}
-              disabled={!auto && (!baitSel || E.wornOut(today))} style={{ minWidth: 130 }} />
-          </View>
-          <View style={st.readout}>
-            <T style={st.autoTitle}>{auto ? (status.text || 'Fishing...') : !baitSel ? 'Choose bait' : E.wornOut(today) ? 'Resting' : 'Ready to fish'}</T>
-            <T style={st.rowSub}>{auto ? `${session.casts} ${session.casts === 1 ? 'cast' : 'casts'} · ${session.caught} caught` : 'Automatic fishing'}
-              {E.DAILY_CATCHES > 0 ? `  ·  ${today}/${E.DAILY_CATCHES} catches${rest ? ` (resets in ${rest})` : ''}` : ''}</T>
-          </View>
-          {show ? (
-            <View style={st.meter} accessibilityRole="progressbar" accessibilityLabel="Catch stamina"
-              accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.min(100, Math.max(0, show.stamina))) }}>
-              <LinearGradient colors={TH.staminaGrad as any} style={[st.meterFill, { width: `${Math.min(100, Math.max(0, show.stamina))}%` }]} />
-            </View>
-          ) : null}
-        </View>
+        <FishingStation active={visualsActive} phase={phase} arrow={show?.arrow ?? null} hitTick={hitTick} missTick={missTick}
+          stamina={show?.stamina ?? 100} zoneId={zone?.id} fishId={show?.fish.id ?? landedFish?.id ?? (onLine ? bite.id : undefined)}
+          critical={onLine && bite.critical}
+          large={show?.fish.large ?? landedFish?.large ?? (onLine && bite.large)}
+          isItem={show?.fish.item ?? landedFish?.item ?? (onLine && bite.item)}
+          catchName={landedFish?.name} catchSize={landedFish?.size}
+          zoneName={zone?.name ?? ''} spotName={`${spot?.name ?? ''}${zone?.city ? ' · town' : ''}`}
+          auto={auto} casts={session.casts} caught={session.caught}
+          status={auto ? (status.text || 'Fishing...') : !baitSel ? 'Choose bait' : E.wornOut(today) ? 'Resting' : 'Ready to fish'}
+          limitText={E.DAILY_CATCHES > 0 ? `${today}/${E.DAILY_CATCHES} catches${rest ? ` (resets in ${rest})` : ''}` : undefined}
+          disabled={!auto && (!baitSel || E.wornOut(today))}
+          onToggle={() => (auto ? stopAuto(`${who} stops fishing.`) : startAuto())} />
         <View style={{ padding: 10 }}>
           <View>
             <View style={st.gear}>
@@ -899,18 +889,9 @@ const st = StyleSheet.create({
   progress: { height: 5, marginBottom: 10, backgroundColor: C.line, borderRadius: 3, overflow: 'hidden' },
   portrait: { width: 60, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 4,
     backgroundColor: '#10213A', borderColor: C.heroEdge, borderWidth: 1 },
-  fishArt: { ...FISH_PIXELS, width: 52, height: 26 },
-  bobberArt: { ...FISH_PIXELS, width: 15, height: 24 },
   catchName: { fontFamily: F.semi, fontSize: 15, color: C.ink },
   best: { color: C.accent, fontFamily: F.semi },
   quantity: { color: C.ink, fontFamily: F.semi, fontSize: 14 },
-  water: { width: '100%', aspectRatio: SCENE_RATIO, overflow: 'hidden', backgroundColor: '#0A1A2C' },
-  trim: { height: 3 },
-  station: { backgroundColor: C.statBg, padding: 10, gap: 7, borderBottomWidth: 1, borderBottomColor: C.paneEdge },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
-  location: { flexGrow: 1, flexBasis: 112, gap: 2 },
-  sceneTitle: { color: C.accent, fontFamily: TH.titleFont, fontSize: 16 },
-  readout: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, rowGap: 2 },
   label: { fontFamily: F.semi, fontSize: 13, color: C.dim, marginBottom: 4 },
   feed: { marginTop: 10 },
   feedLine: { fontSize: 14, lineHeight: 20 },
@@ -928,7 +909,4 @@ const st = StyleSheet.create({
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: C.rowLine },
   pickOn: { backgroundColor: C.rowPressed },
   pickName: { flex: 1, fontFamily: F.semi, fontSize: 13.5, color: C.link },
-  autoTitle: { fontFamily: F.semi, fontSize: 14, color: C.ink },
-  meter: { height: 10, backgroundColor: C.meterBg, borderWidth: 1, borderColor: C.paneEdge, borderRadius: 5, overflow: 'hidden' },
-  meterFill: { height: '100%' },
 });
