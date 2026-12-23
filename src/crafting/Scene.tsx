@@ -1,9 +1,10 @@
-// Craftzilla's workshop, in pixel art (art/make_pixel_craft.py): Biscuit the crafter, his paws cupped round a crystal.
+// Craftzilla's workshop, in pixel art (art/make_biscuit.cjs): Biscuit the crafter, his paws cupped round a crystal.
 // While he works the crystal bobs, pulses and changes colour, faster and faster, goes white-hot at the end and bursts
 // into glitter; then the result's icon pops up and Biscuit cheers (or the crystal fizzles and his ears droop).
 // The workshop clock only redraws the artwork. CraftScreen owns the running craft and its outcome.
 import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, Image, ImageSourcePropType, LayoutChangeEvent, Platform, StyleSheet, Text, View } from 'react-native';
+import motionData from './motion.json';
 import { ELEMENT_COLORS } from './engine';
 import { useVentureFocus } from '../ventures/playback';
 
@@ -15,34 +16,40 @@ const PICS = {
   biscuit: require('../../assets/craft/biscuit.png'),
   crystal: require('../../assets/craft/crystal.png'),
 };
-const DOG = { w: 64, h: 80, x: 48, y: 34, frames: ['hold0', 'hold1', 'work0', 'work1', 'wow', 'cheer', 'oops'] };
+const DOG = { w: 64, h: 80, x: 48, y: 34, cols:8, rows:3 };
 const CRY = { w: 16, h: 24, x: DOG.x + 24, y: DOG.y + 50, rows: 9, white: 8 };
 const CX = CRY.x + CRY.w / 2, CY = CRY.y + CRY.h / 2;       // the crystal's middle: where the glitter starts
 const GLITTER = ['#FFFFFF', '#FFE27A', '#FFB3E6', '#9EE8FF'];
 const BURST_MS = 1700;
-const RESULT_MS = BURST_MS + 900;
+const RESULT_MS = motionData.nq.length * 1000 / motionData.fps;
 const TAU = Math.PI * 2;
 
 export type Phase = 'idle' | 'work' | 'done' | 'fail';
 export type Burst = { at: number; kind: 'nq' | 'hq' | 'fail'; icon?: string; label?: string } | null;
 
-// Integrate the speed over elapsed craft time. Multiplying an epoch timestamp by a changing
-// speed jumps between unrelated frames, even if the two draws are only milliseconds apart.
+// The addon reads the same samples in motion.lua. Only the drawing clock
+// uses these values. CraftScreen is still the sole owner of completion and rewards.
 export function workshopPose(elapsed: number, duration: number, element: number, reduced: boolean) {
-  const t = Math.max(0, Math.min(elapsed, duration));
-  const k = duration > 0 ? t / duration : 0;
-  const turns = t * (0.45 + k * 0.5);
-  const wave = Math.sin(TAU * turns);
-  const hot = Math.max(0, (100 * k - 85) / 15);
-  const gather = Math.max(0, (10 * k - 9));
+  const k = duration > 0 ? Math.min(1, Math.max(0, elapsed / duration)) : 0;
+  const index = k * (motionData.work.length - 1);
+  const i = Math.floor(index);
+  const [frame, , bob, shimmer, offset, blend, pulse, hot, gather, angle, glow] = motionData.work[i];
+  // Interpolate the orbit through missed ticks while the sprites stay on their pixel grid.
+  const turns = angle + (index-i) * ((motionData.work[i+1]?.[9] ?? angle) - angle);
   return {
-    k, turns, hot, gather,
-    pose: k >= 0.9 ? 'wow' : reduced || wave >= 0 ? 'work0' : 'work1',
-    other: (element + 1 + Math.floor(turns) % 7) % 8,
-    blend: reduced ? 0 : (0.5 - 0.5 * Math.cos(TAU * turns)) * (0.25 + 0.35 * k),
-    bob: reduced ? 0 : Math.round(wave * (1 + k) - 5 * gather),
-    pulse: reduced ? 1 : 1 + 0.06 * wave + 0.12 * hot,
+    k, turns, gather, hot: reduced ? 0 : hot,
+    pose:k >= .9 ? 'wow' : frame === 3 ? 'work1' : 'work0',
+    frame: reduced ? (k >= .9 ? 4 : 2) : frame,
+    other: (element + offset) % 8,
+    blend: reduced ? 0 : blend, bob: reduced ? 0 : bob,
+    pulse: reduced ? 1 : pulse, shimmer: reduced ? 0 : shimmer, glow: reduced ? .24 : glow,
   };
+}
+
+export function reaction(kind: NonNullable<Burst>['kind'], sinceMs: number, reduced: boolean) {
+  if (sinceMs < 0 || sinceMs >= RESULT_MS) return null;
+  if (reduced) return [kind === 'fail' ? 6 : 5, 0];
+  return motionData[kind][Math.floor(sinceMs * motionData.fps / 1000)];
 }
 
 function useWorkshopMotion(visible: boolean) {
@@ -66,7 +73,7 @@ function Frame({ src, fw, fh, col, row, cols, rows, x, y, P, opacity = 1, scale 
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: Math.round(x * P - (w - fw * P) / 2), top: Math.round(y * P - (h - fh * P) / 2),
       width: w, height: h, overflow: 'hidden', opacity }}>
-      <Image source={src} resizeMode="stretch" style={{ ...pixelArt, position: 'absolute', left: -col * w, top: -row * h, width: cols * w, height: rows * h }} />
+      <Image accessible={false} fadeDuration={0} source={src} resizeMode="stretch" style={{ ...pixelArt, position: 'absolute', left: -col * w, top: -row * h, width: cols * w, height: rows * h }} />
     </View>
   );
 }
@@ -80,8 +87,9 @@ export default function Scene({ phase, element, start, seconds, burst, active = 
   const [, draw] = useState(0);
   const now = Date.now();
   const since = burst ? now - burst.at : Infinity;
-  const result = since >= 0 && since < RESULT_MS;
-  const cadence = result ? 50 : phase === 'work' ? 1000 / 15 : 600;
+  const response = burst ? reaction(burst.kind, since, !motion) : null;
+  const result = response !== null;
+  const cadence = result || phase === 'work' ? 1000 / motionData.fps : 100;
   useEffect(() => {
     if (!visible) return;
     const redraw = () => draw(n => n + 1);
@@ -103,18 +111,19 @@ export default function Scene({ phase, element, start, seconds, burst, active = 
   const elapsed = work ? (now - start) / 1000 : 0;
   const pose = workshopPose(elapsed, seconds, element, !motion);
   const { k, other, blend, pulse, hot, gather, turns } = pose;
-  const bob = work ? pose.bob : motion ? Math.round(Math.sin(now / 700)) : 0;
-  const shimmer = motion ? Math.floor(work ? turns * 2 : now / 1200) % 2 : 0;
+  const idle = motionData.idle[Math.floor(now * motionData.fps / 1000) % motionData.idle.length];
+  const bob = work ? pose.bob : motion ? idle[2] : 0;
+  const shimmer = work ? pose.shimmer : motion ? idle[3] : 0;
   const showCrystal = !result && (work || phase === 'idle');
-  const glow = work ? 0.18 + 0.23 * k : 0.1;
+  const glow = work ? pose.glow : .1;
   const glowSize = (26 + 22 * k + 8 * hot) * P;
   const fail = result && burst?.kind === 'fail';
   const hq = result && burst?.kind === 'hq';
   const bursting = motion && result && since < BURST_MS;
-  const frame = result ? (fail ? 'oops' : 'cheer') : phase === 'fail' ? 'oops' : phase === 'done' ? 'cheer'
-    : work ? pose.pose : motion && Math.floor(now / 600) % 2 ? 'hold1' : 'hold0';
-  const hop = bursting && hq && since < 500 ? Math.round(4 * Math.sin(Math.PI * since / 500)) : 0;
-  const sparks: React.ReactNode[] = [];
+  const frame = response?.[0] ?? (phase === 'fail' ? 6 : phase === 'done' ? 5
+    : work ? pose.frame : motion ? idle[0] : 0);
+  const hop = response?.[1] ?? 0;
+  const far: React.ReactNode[] = [], near: React.ReactNode[] = [];
   if (showCrystal && work && motion) {
     // Crystal fragments travel in a shallow orbit, folding into the crystal in the final three seconds.
     const radius = (21 + 9 * k) * (1 - gather);
@@ -123,7 +132,7 @@ export default function Scene({ phase, element, start, seconds, burst, active = 
       const size = Math.sin(a) > 0 ? 2 : 1;
       const x = CX + radius * Math.cos(a);
       const y = CY + bob + radius * Math.sin(a) * 0.39;
-      sparks.push(<View key={i} pointerEvents="none" style={{ position: 'absolute',
+      (size === 2 ? near : far).push(<View key={i} pointerEvents="none" style={{ position: 'absolute',
         left: Math.round((x - size / 2) * P), top: Math.round((y - size / 2) * P), width: size * P, height: size * P,
         opacity: (0.4 + 0.6 * k) * (1 - gather), backgroundColor: i % 2 ? color : '#FFF9D7', transform: [{ rotate: '45deg' }] }} />);
     }
@@ -142,7 +151,7 @@ export default function Scene({ phase, element, start, seconds, burst, active = 
       const life = fail ? 1.1 : 1.0 + (i % 5) * 0.16;
       if (t > life) continue;
       const size = (fail ? 4 + (i % 3) : 2 + (i % 3)) * (1 - 0.4 * (t / life));
-      const twinkle = fail ? 1 : (Math.floor(now / 70 + i) % 3 === 0 ? 0.35 : 1);
+      const twinkle = fail ? 1 : (Math.floor(since / 70 + i) % 3 === 0 ? 0.35 : 1);
       bits.push(<View key={i} pointerEvents="none" style={{ position: 'absolute', left: (x - size / 2) * P, top: (y - size / 2) * P,
         width: size * P, height: size * P, borderRadius: fail ? size * P : 0, opacity: Math.min(1, 2.4 * (1 - t / life)) * twinkle,
         backgroundColor: fail ? '#B8B4C4' : (i % 3 === 0 ? color : burst.kind === 'hq' && i % 3 === 1 ? '#FFD24A' : GLITTER[i % GLITTER.length]),
@@ -159,11 +168,11 @@ export default function Scene({ phase, element, start, seconds, burst, active = 
         <>
           <Image source={PICS.workshop} resizeMode="stretch" style={{ ...pixelArt, position: 'absolute', left: 0, top: 0, width: GW * P, height: GH * P }} />
           <View pointerEvents="none" style={{ position: 'absolute', left: 56 * P, top: 109 * P, width: 48 * P, height: 7 * P,
-            backgroundColor: '#150B14', opacity: 0.4 - hop * 0.04, borderRadius: 4 * P }} />
+            backgroundColor: '#150B14', opacity: Math.max(.08, .4 - hop * .04), borderRadius: 4 * P }} />
           {showCrystal ? <View pointerEvents="none" style={{ position: 'absolute', left: CX * P - glowSize / 2, top: (CY + bob) * P - glowSize / 2,
             width: glowSize, height: glowSize, borderRadius: glowSize / 2, backgroundColor: hot > 0.5 ? '#FFFFFF' : color, opacity: glow }} /> : null}
-          <Frame src={PICS.biscuit} fw={DOG.w} fh={DOG.h} col={DOG.frames.indexOf(frame)} row={0} cols={DOG.frames.length} rows={1} x={DOG.x} y={DOG.y - hop} P={P} />
-          {sparks}
+          <Frame src={PICS.biscuit} fw={DOG.w} fh={DOG.h} col={frame % DOG.cols} row={Math.floor(frame / DOG.cols)} cols={DOG.cols} rows={DOG.rows} x={DOG.x} y={DOG.y - hop} P={P} />
+          {far}
           {showCrystal ? (
             <>
               <Frame src={PICS.crystal} fw={CRY.w} fh={CRY.h} col={shimmer} row={element} cols={2} rows={CRY.rows} x={CRY.x} y={CRY.y + bob} P={P}
@@ -174,6 +183,7 @@ export default function Scene({ phase, element, start, seconds, burst, active = 
                 P={P} scale={pulse} opacity={hot} /> : null}
             </>
           ) : null}
+          {near}
           {ring >= 0 ? <View pointerEvents="none" style={{ position: 'absolute', left: (CX - 8 - 44 * ring) * P, top: (CY - 8 - 44 * ring) * P,
             width: (16 + 88 * ring) * P, height: (16 + 88 * ring) * P, borderRadius: (8 + 44 * ring) * P, borderWidth: Math.max(1, 2 * P * (1 - ring)),
             borderColor: burst?.kind === 'hq' ? '#FFD24A' : '#FFFFFF', opacity: 0.9 * (1 - ring) }} /> : null}
@@ -182,7 +192,7 @@ export default function Scene({ phase, element, start, seconds, burst, active = 
             <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: 'absolute', left: 0, right: 0, top: 6 * P, alignItems: 'center', opacity: Math.min(1, pop * 2) }}>
               {burst.icon ? <Image source={{ uri: burst.icon }} resizeMode="contain"
                 style={{ width: 16 * P * popScale, height: 16 * P * popScale }} /> : null}
-              {burst.label ? <Text style={[st.pop, { fontSize: Math.max(11, 7 * P), color: fail ? '#FFD3C8' : hq ? '#FFE27A' : '#FFFFFF' }]}>{burst.label}</Text> : null}
+              {burst.label ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.75} style={[st.pop, { fontSize: Math.max(11, 7 * P), color: fail ? '#FFD3C8' : hq ? '#FFE27A' : '#FFFFFF' }]}>{burst.label}</Text> : null}
             </View>
           ) : null}
         </>
@@ -193,6 +203,6 @@ export default function Scene({ phase, element, start, seconds, burst, active = 
 
 const st = StyleSheet.create({
   box: { width: '100%', backgroundColor: '#4A382C', borderRadius: 8, overflow: 'hidden' },
-  pop: { fontFamily: 'Pixel-Bold', textAlign: 'center', backgroundColor: 'rgba(24,13,39,0.86)', borderRadius: 5, paddingHorizontal: 8,
+  pop: { maxWidth:'96%', fontFamily: 'Pixel-Bold', textAlign: 'center', backgroundColor: 'rgba(24,13,39,0.86)', borderRadius: 5, paddingHorizontal: 8,
     paddingVertical: 2, textShadowColor: '#2A1840', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 }, marginTop: 2 },
 });

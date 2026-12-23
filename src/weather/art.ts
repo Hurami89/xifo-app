@@ -1,6 +1,5 @@
 // Pixel artwork at 4x. Station centers use the map's 288 by 162 logical grid.
-export const MOG_W = 64, MOG_H = 80;
-export const MOG_FRAMES = ["idle0", "idle1", "talk0", "talk1", "point0", "point1", "cheer"] as const;
+export const DOG_W = 64, DOG_H = 80, DOG_COLS = 8, DOG_ROWS = 3;
 export const ICON = 16;
 export const MAP_W = 288, MAP_H = 162;
 export const INSET = { x0: 246, y0: 2, x1: 286, y1: 40 };
@@ -29,7 +28,7 @@ export const STATIONS: { key: string; zone: number; x: number; y: number }[] = [
   { key: 'ahturhgan', zone: 51, x: 266, y: 18 },
 ];
 export const PICS = {
-  moogle: require('../../assets/weather/moogle.png'),
+  presenter: require('../../assets/weather/newsdog.png'),
   icons: require('../../assets/weather/icons.png'),
   map: require('../../assets/weather/map.png'),
 };

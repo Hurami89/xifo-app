@@ -6,10 +6,10 @@ Biscuit is the pitbull from the Weather add-on (the kit's dev/weather/make_newsd
 a crafter's apron, his paws cupped round a crystal. The crystal itself is its own sheet (8 elements + white-hot, two
 shimmer frames each) so the screen can change its colour while he works. All original art, drawn at 1x, saved 4x.
 
-Writes  assets/craft/biscuit.png    7 frames of 64x80: hold0 hold1 work0 work1 wow cheer oops
+Legacy dog poses are preview only. Build shipping poses with node art/make_biscuit.cjs --kit PATH.
         assets/craft/crystal.png    2 frames x 9 colours of 16x24
         assets/craft/workshop.png   160x120
-With --addon FOLDER the same three pictures are also written there on power-of-two canvases (for the game's add-on)."""
+With --addon FOLDER the two scenery and crystal pictures are also written there on power-of-two canvases (for the game's add-on)."""
 import os
 import sys
 
@@ -314,11 +314,15 @@ def main(argv):
     made = sheets()
     os.makedirs(OUT, exist_ok=True)
     for name, sheet in made.items():
+        if name == "biscuit":  # The shared motion compiler owns the shipping atlas.
+            continue
         sheet.resize((sheet.width * UP, sheet.height * UP), Image.NEAREST).save(os.path.join(OUT, name + ".png"), optimize=True)
     if "--addon" in argv:
         folder = argv[argv.index("--addon") + 1]
         os.makedirs(folder, exist_ok=True)
         for name, sheet in made.items():
+            if name == "biscuit":  # The shared motion compiler owns the shipping atlas.
+                continue
             big = sheet.resize((sheet.width * UP, sheet.height * UP), Image.NEAREST)
             canvas = Image.new("RGBA", (pot(big.width), pot(big.height)), (0, 0, 0, 0))
             canvas.paste(big, (0, 0))

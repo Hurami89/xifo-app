@@ -342,7 +342,7 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
           {seen.craft && <View style={hide(playing('craft'))}><CraftScreen cardsHint={cards} goMe={() => go('me')} active={!settings && playing('craft')} /></View>}
           {seen.vent && <View style={hide(playing('vent'))}><VenturesScreen active={playing('vent')} /></View>}
           {seen.tm && <View style={hide(playing('tm'))}><TetraScreen active={playing('tm')} goMe={() => go('me')} /></View>}
-          {seen.wx && <View style={hide(playing('wx'))}><WeatherScreen active={playing('wx')} /></View>}
+          {seen.wx && <View style={hide(playing('wx'))}><WeatherScreen active={!settings && playing('wx')} /></View>}
           {seen.me && <View style={hide(tab === 'me')}><MeScreen gallery={gallery} wide={wide} view={meView} cards={cards} pending={pending} paired={paired} loading={loading} note={notice}
             selectedName={selectedName} select={select} reload={reload} clearCards={clearCards} /></View>}
         </View>

@@ -749,8 +749,7 @@ def main():
     ts = os.path.join(APP, 'src', 'weather', 'art.ts')
     with open(ts, 'w', encoding='utf-8', newline='\n') as f:
         f.write('// Made by art/make_pixel_weather.py. Every picture is drawn at 4x.\n')
-        f.write('export const MOG_W = %d, MOG_H = %d;\n' % (MW, MH))
-        f.write('export const MOG_FRAMES = %s as const;\n' % repr(MOGFRAMES).replace("'", '"'))
+        f.write('export const DOG_W = 64, DOG_H = 80, DOG_COLS = 8, DOG_ROWS = 3;\n')
         f.write('export const ICON = %d;\n' % IW)
         f.write('export const MAP_W = %d, MAP_H = %d;\n' % (MAPW, MAPH))
         f.write('export const INSET = { x0: %d, y0: %d, x1: %d, y1: %d };\n' % INSET)
@@ -758,7 +757,7 @@ def main():
         for k, z, x, y in STATIONS:
             f.write("  { key: '%s', zone: %d, x: %d, y: %d },\n" % (k, z, x, y))
         f.write('];\n')
-        f.write("export const PICS = {\n  moogle: require('../../assets/weather/moogle.png'),\n"
+        f.write("export const PICS = {\n  presenter: require('../../assets/weather/newsdog.png'),\n"
                 "  icons: require('../../assets/weather/icons.png'),\n  map: require('../../assets/weather/map.png'),\n};\n")
     if '--preview' in sys.argv:
         p = sys.argv[sys.argv.index('--preview') + 1]

@@ -9,7 +9,8 @@ const js = ts.transpileModule(fs.readFileSync(fileName, 'utf8'), {
   fileName, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 const scene = {};
-new Function('require', 'exports', js)(id => id === 'react-native'
+const data = require('../src/crafting/motion.json');
+new Function('require', 'exports', js)(id => id === './motion.json' ? {__esModule:true,default:data} : id === 'react-native'
   ? { Platform: { OS: 'web' }, StyleSheet: { create: s => s } } : {}, scene);
 const pose = (t, reduced = false) => scene.workshopPose(t, 30, 5, reduced);
 
@@ -35,4 +36,26 @@ test('each frame advances smoothly and reduced motion keeps a stationary single-
     assert.deepEqual([still.bob, still.pulse, still.blend], [0, 1, 0]);
     assert.equal(still.k, a.k);
   }
+});
+
+test('Biscuit follows the charge from 0 to 30s and does not replay missed celebrations', () => {
+  assert.equal(data.work.length,30*data.fps+1);
+  const moving=new Set();
+  for(let i=0;i<=600;i++){
+    const p=pose(Math.min(30,(i+.01)/20));
+    assert.equal(p.frame,data.work[i][0]);
+    assert.ok(p.frame>=0 && p.frame<24);
+    moving.add(p.frame);
+  }
+  assert.ok(moving.size>=8);
+  for(const name of ['nq','hq','fail']){
+    assert.equal(scene.reaction(name,-1,false),null);
+    assert.equal(scene.reaction(name,2600,false),null);
+    assert.deepEqual(scene.reaction(name,2599,true),[name==='fail'?6:5,0]);
+    assert.deepEqual(scene.reaction(name,0,false),data[name][0]);
+  }
+  const hops=name=>data[name].filter((row,i,clip)=>row[1]>0 && clip[i-1][1]===0).length;
+  assert.equal(hops('hq'),2);
+  assert.equal(hops('nq'),1);
+  assert.ok(Math.max(...data.fail.map(row=>row[1])) < Math.max(...data.nq.map(row=>row[1])));
 });

@@ -445,7 +445,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
     <View style={st.head}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
         {cards.map((c) => (
-          <Pressable key={c.name} onPress={() => { if (c.name !== who) { stop(); flush(); setWho(c.name); } }} style={[st.chip, c.name === who && st.chipOn]}>
+          <Pressable key={c.name} onPress={() => { if (c.name !== who) { stop(); flush(); setBurst(null); setWho(c.name); } }} style={[st.chip, c.name === who && st.chipOn]}>
             <Image source={faceOf(c.race, c.face)} style={st.chipFace} />
             <T style={[st.chipName, c.name === who && { color: C.chipOnText }]}>{c.name}</T>
           </Pressable>
@@ -542,7 +542,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
             const need = E.needOf(r);
             return (
               <Pressable key={r.id} accessibilityRole="button" accessibilityState={{ disabled: why === 'skill' }}
-                disabled={why === 'skill'} onPress={() => { stop(); update((d) => { d.recipe = r.id; }); setView('bench'); sfx('select'); }}
+                disabled={why === 'skill'} onPress={() => { stop(); setBurst(null); update((d) => { d.recipe = r.id; }); setView('bench'); sfx('select'); }}
                 style={({ pressed }) => [st.row, pressed && st.rowOn, why === 'skill' && { opacity: 0.45 }]}>
                 <View style={[st.dot, { backgroundColor: E.ELEMENT_COLORS[E.elementOf(r.crystal)] }]} />
                 <View style={{ flex: 1 }}>
