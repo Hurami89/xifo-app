@@ -12,7 +12,7 @@ These two previews run separately on New Nintendo 3DS, New Nintendo 3DS XL and N
 
 Start `3ds/XIFO/XIFO.3dsx` from the Homebrew Launcher. Pick your local UTC offset, then use L and R or the six tabs. Weather and the field guide work offline. Try Fishing and Ventures. Their journals live on this SD card. These activities do not deposit items or XP into live characters.
 
-On Me, use a private six-character Armory pairing code or press X to read a resident's saved roster on the same system. Never post codes, SD files or logs. The Armory link lasts for this session.
+On Me, use a private six-character Armory pairing code or press X to read a resident's saved roster on the same system. Never post codes, SD files or logs. The Armory link stays on this console until you forget it.
 
 - **Fishing** starts with a Willow Fishing Rod and Little Worms. Use the arrows to select a spot or tackle. Y changes Auto or Manual. A casts, B stops and X opens the catch log. Follow the lit direction in Manual. Auto catches up on elapsed time for up to seven days.
 - **Ventures** works with volunteers, a paired squad or a resident snapshot. Pick up to six mates. Use X to choose a camp, left or right to change it and up or down for duration. Choose the one-minute trial and press A twice to send. X triggers one skillchain at 55% enemy HP or less. A collects the report once the party returns. Close and reopen the app partway through another trip to check recovery.

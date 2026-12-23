@@ -26,7 +26,7 @@ inline constexpr Guide guides[]={
         "In launcher > Characters, make a new pairing code.",
         "Tap ME and enter the six letters or numbers.",
         "Use it within ten minutes. Keep the code private.",
-        "The device link lasts until you exit or forget it.",
+        "This console stays linked until you forget it.",
         "Revoke all devices in the launcher if needed."}},
     {"CHARACTERS AND SQUADS",{
         "Unpaired? Export in the 3DS game, then tap X in ME.",
@@ -119,11 +119,12 @@ struct View {
                 if (local!=Local::Closed) closeLocal();
                 return Action::Refresh;
             }
-            if (k==Key::X && !paired && !busy) {
+            if (k==Key::X && !busy) {
                 if (local==Local::Loaded) closeLocal();
+                else if (paired) askForget=true;
                 else return Action::OpenLocal;
             }
-            if (k==Key::X && paired && !busy) askForget=true;
+            if (k==Key::Y && paired && !busy && local!=Local::Loaded) return Action::OpenLocal;
         }
         return Action::None;
     }
@@ -142,7 +143,7 @@ struct View {
         else if (y>=50 && y<92) return key(x<160 ? Key::Left : Key::Right);
         else if (y>=94 && y<135 && (tab==0 || tab==2)) return key(x<160 ? Key::Up : Key::Down);
         else if (y>=141 && y<184) return key(tab==0 && x>=200 ? Key::Y : Key::A);
-        else if (y>=186 && y<219) return key(tab==0 ? Key::Select : Key::X);
+        else if (y>=186 && y<219) return key(tab==0 ? Key::Select : paired && local!=Local::Loaded && x>=160 ? Key::Y : Key::X);
         return Action::None;
     }
     void top(Screen s) const {
@@ -206,8 +207,8 @@ struct View {
             s.text(21,107,paired ? "YOUR ARMORY" : "LINK YOUR ARMORY",gold,2);
             s.text(21,141,paired ? "No characters in this view." : "In Characters, generate a six-character app code.");
             s.text(21,158,paired ? "Sync a character in the launcher, then refresh." : "Use the code within ten minutes.");
-            s.text(21,185,paired ? "This link ends when you exit the app." : "3DS only? Export a snapshot in the game.",blue);
-            s.text(21,204,paired ? "The Armory does not save data to SD." : "Press X to read the local SD file offline.",blue);
+            s.text(21,185,paired ? "This console stays linked until you forget it." : "3DS only? Export a snapshot in the game.",blue);
+            s.text(21,204,paired ? "Only the sealed link is on the SD card." : "Press X to read the local SD file offline.",blue);
         } else if (tab==1) {
             const Card &c=*card();
             s.text(21,107,c.name,gold,2,204);
@@ -281,7 +282,7 @@ struct View {
         }
         if (askForget) {
             s.center(160,41,"FORGET THIS LINK?",gold,2);
-            s.center(160,80,"Clear this session's key and characters.");
+            s.center(160,80,"Removes the saved link from this SD card.");
             s.center(160,96,"Your other devices will stay linked.",blue);
             s.button(8,124,148,50,"B   CANCEL",true);
             s.button(164,124,148,50,"A   FORGET");
@@ -346,7 +347,10 @@ struct View {
             } else s.center(160,71,"XIFOREVER.COM  /  ARMORY",ivory);
             if (tab==1 || !card()) s.center(160,110,busy ? "SYNC IN PROGRESS" : local!=Local::Closed ? localMessage(local) : status,blue);
             s.button(8,141,304,39,busy ? "CONNECTING..." : local==Local::Loaded ? "A   RELOAD SD FILE" : paired ? "A   REFRESH" : "A   ENTER PAIRING CODE",!busy);
-            if (!busy) s.button(8,187,304,30,paired ? "X   FORGET THIS SESSION" : local==Local::Loaded ? "X   CLOSE LOCAL FILE" : "X   OPEN 3DS SNAPSHOT");
+            if (!busy && paired && local!=Local::Loaded) {
+                s.button(8,187,148,30,"X   FORGET LINK");
+                s.button(164,187,148,30,"Y   3DS SNAPSHOT");
+            } else if (!busy) s.button(8,187,304,30,local==Local::Loaded ? "X   CLOSE LOCAL FILE" : "X   OPEN 3DS SNAPSHOT");
         }
         s.center(160,225,diskError ? "PREFERENCES NOT SAVED" : tab==2 && card() ? (busy ? "REFRESHING..." : local==Local::Loaded ? localMessage(local) : status) : "L / R   TABS         START   EXIT",diskError ? rose : blue);
     }

@@ -139,14 +139,84 @@ static void checkNetwork() {
     assert(n.poll(true) && n.status==State::TooLarge && n.roster.count==1);
     fake::status=403;
     n.start(nullptr);
+    assert(n.poll(true) && n.status==State::Offline && n.paired());    // not the Armory's own answer
+    fake::me=R"({"error":"unpaired"})";
+    n.start(nullptr);
     assert(n.poll(true) && n.status==State::Forgotten && !n.paired() && !n.roster.count);
     fake::status=200;
     fake::claim=R"({"error":"invalid"})";
     n.start(code);
     assert(n.poll(true) && n.status==State::Rejected && !n.paired());
-    assert(fake::posts==2 && fake::gets==5);
+    assert(fake::posts==2 && fake::gets==6);
     n.shutdown();
     puts("PASS: simulated transport, timeout, TLS settings, oversized body, refresh and revocation");
+}
+
+static bool there(const char *path) {
+    FILE *f=fopen(path,"rb");
+    if (f) fclose(f);
+    return f!=nullptr;
+}
+
+static void checkLink() {
+    const char *file="armory.key", *next="armory.key.new";
+    const char *key="abababababababababababababababab";
+    char code[]="ab2345", back[33]{};
+    const std::string cards=R"({"cards":[{"name":"Sample","mlvl":72,"mjob":1}]})";
+    fake::status=200; fake::result=CURLE_OK; fake::me=cards; fake::claim=R"({"ok":true})";
+    {
+        Network n;
+        assert(!n.recall(file) && !n.paired());
+        n.start(code);
+        assert(n.poll(true) && n.paired() && n.kept && there(file) && !there(next));
+        n.shutdown();                       // leaving the app keeps the link
+        assert(!n.paired() && there(file));
+    }
+    {
+        FILE *f=fopen(file,"rb"); assert(f);
+        char raw[128]{}; const size_t size=fread(raw,1,sizeof raw,f); fclose(f);
+        assert(size==68 && std::string(raw,size).find("abab")==std::string::npos);
+    }
+    {
+        Network n;                          // the next start needs no code
+        const int posts=fake::posts;
+        assert(n.recall(file) && n.paired() && n.status==State::Waiting && !n.roster.count);
+        n.start(nullptr);
+        assert(n.poll(true) && n.status==State::Loaded && n.roster.count==1 && fake::posts==posts);
+        fake::result=CURLE_SSL_CONNECT_ERROR;
+        n.start(nullptr);
+        assert(n.poll(true) && n.paired() && there(file));
+        fake::result=CURLE_OK;
+        n.shutdown();
+    }
+    const u64 own=fake::console;
+    fake::console=99;                       // the card in another console
+    { Network n; assert(!n.recall(file) && !n.paired() && there(file)); }
+    fake::console=0;                        // a console that gives no hash
+    assert(!SavedLink::load(file,back) && !SavedLink::save("other.key",key) && !there("other.key"));
+    fake::console=own;
+    assert(SavedLink::load(file,back) && !strcmp(back,key));
+    assert(!SavedLink::save(file,"short") && !SavedLink::save(file,"ABABABABABABABABABABABABABABABAB"));
+    assert(SavedLink::save(file,key));      // over an older one
+    for (int i=0;i<68;++i) {                // any changed byte
+        FILE *f=fopen(file,"rb"); assert(f);
+        unsigned char raw[68]; assert(fread(raw,1,68,f)==68); fclose(f);
+        raw[i]^=1;
+        f=fopen("bent.key","wb"); assert(f); fwrite(raw,1,68,f); fclose(f);
+        assert(!SavedLink::load("bent.key",back));
+    }
+    assert(!rename(file,next));             // stopped halfway through a save
+    { Network n; assert(n.recall(file) && n.paired()); n.forget(); assert(!n.paired() && !there(file) && !there(next)); }
+    assert(SavedLink::save(file,key));
+    {
+        Network n;                          // unlinked in the launcher
+        assert(n.recall(file));
+        fake::status=403; fake::me=R"({"error":"unpaired"})";
+        n.start(nullptr);
+        assert(n.poll(true) && n.status==State::Forgotten && !n.paired() && !there(file));
+        n.shutdown();
+    }
+    puts("PASS: saved link, other console, changed bytes, stopped save, forget and revocation");
 }
 
 static void render(View &view, int index, bool preview) {
@@ -170,11 +240,12 @@ int main(int argc,char **) {
     checkArmory();
     checkLocal();
     checkNetwork();
+    checkLink();
     View v;
     v.roster=&roster; v.paired=true; v.now=1730000000000LL;
     v.fishing.begin("test-fishing.sav");
     v.ventures.load("test-ventures.dat");
-    v.status="ARMORY SNAPSHOT  /  SESSION ONLY";
+    v.status="ARMORY SNAPSHOT  /  LINKED";
     v.openSettings();
     v.touch(6,95); v.touch(135,95);
     assert(v.prefs.offset==-5);
@@ -194,6 +265,7 @@ int main(int argc,char **) {
     v.touch(135,14); assert(v.tab==2 && v.pageCount()==4);
     render(v,2,preview);
     v.touch(4,99); assert(v.page==3);
+    assert(v.touch(240,200)==Action::OpenLocal && !v.askForget && v.key(Key::Y)==Action::OpenLocal);
     v.key(Key::X); assert(v.askForget && v.key(Key::B)==Action::None && !v.askForget);
     v.key(Key::Next); assert(v.tab==3);
     render(v,3,preview);

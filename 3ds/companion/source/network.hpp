@@ -4,13 +4,14 @@
 #include <malloc.h>
 #include <stdio.h>
 #include "armory.hpp"
+#include "link.hpp"
 
 namespace xifo {
 enum class State { Waiting, Loaded, Rejected, Forgotten, Tls, Offline, Unexpected, TooLarge };
 inline const char *message(State status) {
     switch (status) {
         case State::Waiting: return "PAIR FROM LAUNCHER > CHARACTERS";
-        case State::Loaded: return "ARMORY SNAPSHOT  /  SESSION ONLY";
+        case State::Loaded: return "ARMORY SNAPSHOT  /  LINKED";
         case State::Rejected: return "INVALID OR EXPIRED CODE";
         case State::Forgotten: return "DEVICE UNLINKED  /  PAIR AGAIN";
         case State::Tls: return "TLS FAILED  /  CHECK SYSTEM DATE";
@@ -34,6 +35,7 @@ class Network {
     } task;
     Thread worker=nullptr;
     char key[33]{};
+    const char *file=nullptr;
     u32 *socMemory=nullptr;
     bool ready=false;
 
@@ -85,7 +87,9 @@ class Network {
             curl_easy_getinfo(curl,CURLINFO_RESPONSE_CODE,&status);
             if (rc==CURLE_PEER_FAILED_VERIFICATION || rc==CURLE_SSL_CACERT_BADFILE || rc==CURLE_SSL_CONNECT_ERROR)
                 result=State::Tls;
-            else if (status==403) result=State::Forgotten;
+            // Only the Armory's own answer unlinks: a proxy or a blocked network
+            // may say 403 too, and the saved link must outlive those.
+            else if (status==403) result=reply.bytes && *reply.data=='{' ? State::Forgotten : State::Offline;
             else if (reply.overflow) result=State::TooLarge;
             else if (rc==CURLE_OK && status==200) {
                 Reader reader(reply.data,reply.bytes);
@@ -114,11 +118,26 @@ public:
     State status=State::Waiting;
     bool busy() const { return worker!=nullptr; }
     bool paired() const { return *key!=0; }
-    void forget() {
+    bool kept=false;    // the link in memory is also on the card
+    // The link from an earlier start. True when there is one to refresh with.
+    bool recall(const char *path) {
+        char next[96];
+        file=path;
+        snprintf(next,sizeof next,"%s.new",path);
+        kept=SavedLink::load(path,key) || SavedLink::load(next,key);
+        return kept;
+    }
+    void close() {
         if (busy()) return;
         wipe(key,sizeof key);
         wipe(&roster,sizeof roster);
         status=State::Waiting;
+        kept=false;
+    }
+    void forget() {
+        if (busy()) return;
+        close();
+        if (file) SavedLink::drop(file);
     }
     void start(char *input) {
         if (busy()) return;
@@ -147,7 +166,9 @@ public:
         threadFree(worker); worker=nullptr;
         if (task.result==State::Forgotten) forget();
         else {
+            const bool fresh=!paired() && *task.key;
             memcpy(key,task.key,sizeof key);
+            if (fresh) kept=file && SavedLink::save(file,key);
             if (task.result==State::Loaded) roster=task.next;
         }
         status=task.result;
@@ -156,7 +177,7 @@ public:
     }
     void shutdown() {
         poll(true);
-        forget();
+        close();
         if (ready) { curl_global_cleanup(); sslcExit(); socExit(); free(socMemory); }
     }
 };
