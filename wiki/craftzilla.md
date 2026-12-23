@@ -27,7 +27,7 @@ Results go to your character's delivery box at your next PLAY, from "Craftzilla"
 
 Switch **Results** to "keep here" to keep results on the shelf for more crafting, for example ingots you want to turn into sheets. **Send home** on the shelf sends them on their way.
 
-**Sell results** sells each result right away, to an NPC or on the auction house. It never sells a +1: a high quality result that is a different item from the normal one is kept or sent home as usual. An HQ that only makes more of the same item is sold.
+**Sell results** sells each result right away, to an NPC or on the auction house. By default it keeps a +1: a high quality result that is a different item from the normal one is kept or sent home as usual. An HQ that only makes more of the same item is sold. Tap the button once more for **auction house, everything** to sell the +1 results too. With **Results: keep here**, a kept +1 waits on the shelf with its own Sell and AH buttons.
 
 ## In the game
 

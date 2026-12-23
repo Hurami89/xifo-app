@@ -16,7 +16,7 @@ function load(name, modules) {
   return exports;
 }
 const E = load('crafting/engine.ts', { './data.json': require('../src/crafting/data.json') });
-const { recipePage, displayOdds } = load('CraftScreen.tsx', {
+const { recipePage, displayOdds, nextSell, sellLabel } = load('CraftScreen.tsx', {
   './crafting/engine': E, './ui': { C: {}, F: {} }, 'react-native': { StyleSheet: { create: s => s } },
 });
 
@@ -78,4 +78,39 @@ test('displayed chances are valid even with multiple impossible subcrafts', () =
   const r = { ...E.RECIPES[0], skills: [[0, 11]] };
   assert.equal(displayOdds(r, skills, E.DEFAULT_WORLD).success, 0);
   assert.equal(displayOdds(r, { ...skills, ring: [true] }, E.DEFAULT_WORLD).success, 1);
+});
+
+test('Sell results cycles off, NPC, auction house keeping +1, auction house everything', () => {
+  const seen = [];
+  let state = [null, false];
+  for (let i = 0; i < 4; i++) { seen.push(sellLabel(...state)); state = nextSell(state[0], state[1], true); }
+  assert.deepEqual(seen, ['off', 'to an NPC, +1 kept', 'auction house, +1 kept', 'auction house, everything']);
+  assert.deepEqual(state, [null, false]);
+  // no auction house (hardcore): off and NPC only, never "everything"
+  assert.deepEqual(nextSell(null, false, false), ['npc', false]);
+  assert.deepEqual(nextSell('npc', false, false), [null, false]);
+  assert.deepEqual(nextSell('ah', true, false), [null, false]);
+});
+
+test('a +1 result is kept unless the player chose to sell everything', () => {
+  const r = E.RECIPES.find((x) => !x.desynth && !x.ki && x.results.length > 1 && x.results[1] !== x.results[0]
+    && x.results.slice(1).every((id) => id !== x.results[0]) && x.results.slice(1).every((id) => E.sellPriceOf(id, E.DEFAULT_WORLD, 'ah') > 0)
+    && E.DEFAULT_WORLD.tags.includes(x.tag));
+  assert.ok(r, 'a recipe whose HQ results are other items');
+  const run = (sellPrized) => {
+    const bags = {};
+    for (const id of [...r.ingredients, r.crystal]) bags[id] = (bags[id] || 0) + 1;
+    const x = { world: E.DEFAULT_WORLD, skills: { skill: Array(8).fill(1100), rank: Array(8).fill(10) }, keys: [], bags, gil: 0,
+      bench: E.freshBench(), rebuy: false, keep: false, sellTo: 'ah', sellPrized };
+    const step = E.craftOnce(r, x, () => 0);       // every roll succeeds: an HQ
+    assert.ok(step.ok && step.outcome !== 'nq' && step.item !== r.results[0], 'an HQ that is another item');
+    return { step, x };
+  };
+  const kept = run(false);
+  assert.equal(kept.step.sold, 0);
+  assert.equal(kept.x.bench.made[kept.step.item], kept.step.qty);
+  const sold = run(true);
+  assert.ok(sold.step.sold > 0);
+  assert.equal(sold.x.gil, sold.step.sold);
+  assert.equal(sold.x.bench.made[sold.step.item] || 0, 0);
 });

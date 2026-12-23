@@ -37,6 +37,7 @@ type Save = {
   stopCap?: boolean;                     // (2026-12-06, Quaiton) auto-craft stops once the recipe gives no more skill-ups
   times?: number;                        // (2026-12-12) Auto-craft makes this many and stops (0 or not set: no limit)
   sellTo?: E.SellTo | null;              // (2026-12-06, notsensible) sell each result right away (NPC or auction house)
+  sellAll?: boolean;                     // (2026-12-22) with the auction house, sell +1 results too (off: they are kept)
   total: number; hq: number; breaks: number;
 };
 const fresh = (): Save => ({ bench: E.freshBench(), outbox: null, recipe: null, tab: 0, run: null, rebuy: false, keep: false, total: 0, hq: 0, breaks: 0 });
@@ -53,6 +54,16 @@ const partOf = (b: E.Bench): CraftPart => ({
 const hasWork = (b: E.Bench) => b.n > 0 || b.gil > 0 || (b.earned || 0) > 0 || Object.keys(b.made).length > 0 || Object.keys(b.used).length > 0 || b.skill.some((v) => v !== 0);
 
 // Name searches always span all skill levels, within the character's available content.
+// (2026-12-22) The Sell results button: off, to an NPC (+1 kept), auction house (+1 kept), auction house (everything).
+// +1 results are kept unless the player picks "everything", so a lucky synth is never sold by accident.
+export function nextSell(to: E.SellTo | null | undefined, all: boolean, ah: boolean): [E.SellTo | null, boolean] {
+  if (!to) return ['npc', false];
+  if (to === 'npc') return ah ? ['ah', false] : [null, false];
+  return all || !ah ? [null, false] : ['ah', true];
+}
+export const sellLabel = (to: E.SellTo | null | undefined, all: boolean) =>
+  to === 'npc' ? 'to an NPC, +1 kept' : to === 'ah' ? (all ? 'auction house, everything' : 'auction house, +1 kept') : 'off';
+
 export function recipePage(craft: number, tags: number[], mine: number, all: boolean, desynth: boolean, find: string, index: number) {
   const size = 30;
   const text = find.trim().toLowerCase();
@@ -196,7 +207,8 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
     const gil = Math.max(0, card.gil + earned - pendingFor.reduce((n, p) => n + p.gil, 0) - (outbox?.craft?.gil || 0) - s.bench.gil - fishGil);
     return { world, skills: { skill, rank, bonus: gear.craft, ring: gear.ring }, keys: card.craft.keys, bags, gil,
       bench: JSON.parse(JSON.stringify(s.bench)), rebuy: s.rebuy, keep: s.keep, stopAtCap: !!s.stopCap,
-      sellTo: s.sellTo === 'ah' && !world.ah ? null : s.sellTo || null };
+      sellTo: s.sellTo === 'ah' && !world.ah ? null : s.sellTo || null,
+      sellPrized: s.sellTo === 'ah' && !!world.ah && !!s.sellAll };
   }, [card, pendingFor, outbox, world, fishGil, gear]);
   const now = sessionOf(save);
   const recipe = save.recipe ? E.RECIPE[save.recipe] || null : null;
@@ -648,8 +660,8 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
             <View style={st.tools}>
               <Btn small active={save.rebuy} label={`Auto-rebuy: ${save.rebuy ? 'on' : 'off'}`} onPress={() => update((d) => { d.rebuy = !d.rebuy; })} wrap style={st.tool} />
               <Btn small active={save.keep} label={`Results: ${save.keep ? 'keep here' : 'send home'}`} onPress={() => update((d) => { d.keep = !d.keep; })} wrap style={st.tool} />
-              <Btn small active={!!save.sellTo} label={`Sell results: ${save.sellTo === 'npc' ? 'to an NPC, +1 kept' : save.sellTo === 'ah' ? 'auction house, +1 kept' : 'off'}`}
-                onPress={() => update((d) => { d.sellTo = !d.sellTo ? 'npc' : d.sellTo === 'npc' && x.world.ah ? 'ah' : null; })} wrap style={st.tool} />
+              <Btn small active={!!save.sellTo} label={`Sell results: ${sellLabel(save.sellTo, !!save.sellAll)}`}
+                onPress={() => update((d) => { [d.sellTo, d.sellAll] = nextSell(d.sellTo, !!d.sellAll, !!x.world.ah); })} wrap style={st.tool} />
               <Btn small active={!!save.stopCap} label={`Stop at skill cap: ${save.stopCap ? 'on' : 'off'}`} onPress={() => update((d) => { d.stopCap = !d.stopCap; })} wrap style={st.tool} />
             </View>
             <Strip title="Materials" right={short && short.missing.length && short.cost !== Infinity

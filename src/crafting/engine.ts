@@ -297,6 +297,7 @@ export type Session = {
   rebuy: boolean; keep: boolean;
   stopAtCap?: boolean;                 // (2026-12-06, Quaiton) auto-craft stops once the recipe gives no more skill-ups
   sellTo?: SellTo | null;              // (2026-12-06, notsensible) results are sold right away instead of kept or sent home
+  sellPrized?: boolean;                // (2026-12-22, Hurami: "yeah add it") with sellTo, also sell +1 results
 };
 export type SellTo = 'npc' | 'ah';
 export type Bought = { id: number; n: number; price: number; source: 'shop' | 'ah' };
@@ -392,7 +393,8 @@ export function craftOnce(r: Recipe, x: Session, rng: Rng = Math.random): Step {
     // (2026-12-18, Leith Valkyrian: "sells NQ results but keeps HQ"; Hurami: "we should make this the default it wont
     // sell +1") A high quality result that is another item than the normal one (the +1 piece) is never sold by "Sell
     // results": it is kept as results are with the switch off. An HQ that only makes more of the same item is sold.
-    const prized = outcome !== 'nq' && item !== r.results[0];
+    // (2026-12-22) "Sell results: auction house, everything" (sellPrized) sells those too.
+    const prized = outcome !== 'nq' && item !== r.results[0] && !x.sellPrized;
     if (x.sellTo && !prized && sellPriceOf(item, x.world, x.sellTo) > 0) {
       add(x.bench.stock, item, qty);
       sold = sell(x.bench, item, qty, x.world, x.sellTo);
