@@ -11,7 +11,7 @@ Extract the companion ZIP to the SD root with the file at `/3ds/XIFO/XIFO.3dsx`.
 | All | Select a tab | L and R change tabs, SELECT adjusts the clock, START exits |
 | Clock offset | Adjust by hours or 15 minutes, then save | Up and down change hours, left and right change minutes, A saves |
 | Weather | Tap left or right half of zone and day controls | Left and right choose a zone, up and down browse today plus six days, A searches by part of a name, Y returns to today |
-| Me | Pair, refresh, select a character or forget | A pairs or refreshes, left and right choose a character, X then A forgets this session |
+| Me | Pair, refresh, select a character or forget | A pairs or refreshes, left and right choose a character, X then A forgets the link, Y opens a 3DS snapshot |
 | Squad | Select a character and member page | Left and right choose a character, up and down page through five members at a time |
 | Guide | Select a topic | D-pad cycles topics |
 | Fishing | Select tackle, cast and tap directions | Y toggles Auto or Manual. A casts, B stops and X opens the journal |
@@ -21,7 +21,7 @@ The top screen shows the current Vana’diel clock and moon. Today’s weather o
 
 ## 3DS-only players
 
-Use the game's optional snapshot export for a Hub resident. On an unpaired **Me** or **Squad** screen press X or tap **Open 3DS snapshot**. A reloads the local file. X closes the view and leaves the file on the SD card. This path never requests a pairing code, uploads data or modifies the game.
+Use the game's optional snapshot export for a Hub resident. On **Me** or **Squad** press X, or Y when the app is paired, or tap the snapshot button. A reloads the local file. X closes the view and leaves the file on the SD card. This path never requests a pairing code, uploads data or modifies the game.
 
 The game writes a plain-text copy to /3ds/xinet/xifo-roster.txt. Keep it private and remove it before sharing the card. The companion opens it read-only and displays the selected character's name, main job, mode, fallen status and up to 18 squad names, jobs and levels. File age is approximate and depends on the console's clock and SD modification time. Re-export after changes. An invalid, missing or oversized file clears the previous local view.
 
@@ -29,11 +29,11 @@ The game writes a plain-text copy to /3ds/xinet/xifo-roster.txt. Keep it private
 
 In the regular game launcher, open **Characters** and generate an app pairing code. Enter that six-character code on **Me** within ten minutes. This is separate from a game save transfer code. Keep it private. Refresh after the launcher syncs another snapshot. The snapshot can include hidden characters. This client is read-only after pairing.
 
-The app keeps fishing.sav and fishing.sav.bak, ventures.dat and ventures.dat.alt in /3ds/XIFO. Back up the whole folder. Settings are in `/3ds/XIFO/preferences.txt`, containing a zone ID and the UTC offset in quarter hours. Pairing uses a random 16-byte identifier, retained in RAM for the session. Forgetting or exiting clears this device’s copy. The existing Armory API keeps the server record until you revoke devices in the launcher, which affects all linked devices. Each new session needs a fresh code.
+The app keeps fishing.sav and fishing.sav.bak, ventures.dat and ventures.dat.alt in /3ds/XIFO. Back up the whole folder. Settings are in `/3ds/XIFO/preferences.txt`, containing a zone ID and the UTC offset in quarter hours. Pairing uses a random 16-byte identifier, saved in `/3ds/XIFO/armory.key` and sealed to this console with AES-256-GCM, so a copied card opens nothing. The six-character code is never saved. The app refreshes once when you open **Me** or **Squad**. Forgetting deletes the file, and so does the Armory’s own answer that the device was unlinked. If the console cannot seal it, nothing is written and the link lasts until you exit. The existing Armory API keeps the server record until you revoke devices in the launcher, which affects all linked devices. A new code is only needed after forgetting, unlinking or changing consoles.
 
 The app uses the existing fixed HTTPS origin at xiforever.com. It sends the identifier in X-Armory-Phone to POST /armory/api/claim and GET /armory/api/me. TLS verifies the hostname and server certificate using the CA bundle embedded at build time. Redirects and proxies are disabled. There is no insecure fallback. Check Wi-Fi and the console date if TLS fails. A missing CA bundle prevents pairing.
 
-Responses are limited to 6 MiB after decompression, including the market snapshot the service returns. The first 32 characters and up to 18 squad members each are displayed. A failed refresh preserves the previous snapshot, while HTTP 403 clears the link. The compact font supports ASCII and substitutes unsupported glyphs. There is no automatic background polling.
+Responses are limited to 6 MiB after decompression, including the market snapshot the service returns. The first 32 characters and up to 18 squad members each are displayed. A failed refresh preserves the previous snapshot, while the Armory’s own HTTP 403 answer clears the link. The compact font supports ASCII and substitutes unsupported glyphs. There is no automatic background polling.
 
 ## Build and test
 

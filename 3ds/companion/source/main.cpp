@@ -5,6 +5,7 @@
 using namespace xifo;
 namespace {
 constexpr const char *preferences="sdmc:/3ds/XIFO/preferences.txt";
+constexpr const char *linkFile="sdmc:/3ds/XIFO/armory.key";
 constexpr const char *localFile="sdmc:/3ds/xinet/xifo-roster.txt";
 Network network;
 View view;
@@ -22,7 +23,7 @@ void action(Action a) {
     char buf[31]{};
     switch (a) {
         case Action::OpenLocal: {
-            if (network.busy() || network.paired()) break;
+            if (network.busy()) break;
             view.closeLocal();
             view.local=readSnapshot(localFile,view.snapshot);
             struct stat st{};
@@ -57,7 +58,8 @@ void input(u32 keys) {
     for (auto b:bindings) if (keys&b.bit) { action(view.key(b.key)); return; }
 }
 void render() {
-    view.status=message(network.status);
+    view.status=network.status==State::Waiting && network.paired() ? "LINKED  /  PRESS A TO REFRESH" :
+        network.status==State::Loaded && !network.kept ? "ARMORY SNAPSHOT  /  LINK NOT SAVED" : message(network.status);
     view.busy=network.busy();
     view.paired=network.paired();
     view.top({gfxGetFramebuffer(GFX_TOP,GFX_LEFT,nullptr,nullptr),400});
@@ -76,6 +78,7 @@ int main() {
     view.fishing.begin("sdmc:/3ds/XIFO/fishing.sav");
     view.ventures.load("sdmc:/3ds/XIFO/ventures.dat");
     view.roster=&network.roster;
+    bool linked=network.recall(linkFile);
     hidSetRepeatParameters(22,6);
     int frame=0, saveAfter=0;
     while (aptMainLoop()) {
@@ -89,6 +92,11 @@ int main() {
         const u32 keys=hidKeysDown() | (hidKeysDownRepeat() & (KEY_LEFT|KEY_RIGHT|KEY_UP|KEY_DOWN));
         if (keys&KEY_START) break;
         if (keys) input(keys);
+        // Ask the Armory once, and only when the player opens a page that shows it.
+        if (linked && !view.setting && (view.tab==1 || view.tab==2)) {
+            linked=false;
+            if (network.paired()) network.start(nullptr);
+        }
         if (view.save && keys) saveAfter=45;
         if (view.save && !view.setting && saveAfter && --saveAfter==0) {
             view.diskError=!view.prefs.write(preferences);
