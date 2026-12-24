@@ -86,7 +86,7 @@ test('Twelve collections, one shared Radio identity per song, and retired previe
 });
 
 test('NØX plays in track order, stops after 灯火 (EVERLIGHT), and preserves listener choices', () => {
-  const nox = albums.find(a => a.info.albumId === 'A006');
+  const nox = albums.find(a => a.info.albumId === 'A005');       // (2026-12-24) the LP is A005 (was A006)
   const ids = nox.tracks.map(t => t.id);
   const { player: s, loads, finish } = setup({favorites:[ids[0]], playlist:[ids[1],ids[0]], exclude:[ids[0]], history:[ids[0]]});
   assert.deepEqual(s.prefs.favorites, [ids[0]]);

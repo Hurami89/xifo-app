@@ -8,11 +8,19 @@ export type Track = {
   sourceId?: string;
 };
 
-// (2026-12-22) One album, A006. From track 05 the artist is spelled NØX; NOX (01-04) is the same artist.
+// (2026-12-24, J's Final Album Numbering handoff) The album ids run A001 to A006: Launcher Themes (the old A004) is
+// retired, Gilded Empire is A004 (was A005), the NØX LP is A005 (was A006), Holiday Specials is A006 (was A007).
+// Song ids and audio files did not change, and J asked for the audio to stay where it is. So an audio folder is
+// only where a recording was first packaged, NOT its album id:
+//   assets/vanasync/A005/NN.mp3 = Gilded Empire (album A004)     A006/NN.mp3 = the NØX LP (album A005)
+//   assets/vanasync/A004/01.mp3 = A Starlight to Remember (album A006, Holiday Specials)
+// A cover IS under its album's id: assets/vanasync/<album id>/cover.webp. tests/catalog.test.cjs pins all of this.
+// No saved preference names an album (session.ts keeps song ids only), so the app has nothing to move over.
+// (2026-12-22) One album. From track 05 the artist is spelled NØX; NOX (01-04) is the same artist.
 // (2026-12-23, J's Collection Artwork handoff) One square cover per collection (assets/vanasync/<id>/cover.webp),
 // shown for every one of its tracks. No track has a picture of its own. 07-08 complete the LP.
 const album = 'また、ヴァナ・ディールで。｜See You Again in Vana’diel';
-const cover = require('../../assets/vanasync/A006/cover.webp');
+const cover = require('../../assets/vanasync/A005/cover.webp');
 const nox: Track[] = [
   { no: 1, id: '2a387f0e825feff9fa43374e7c6fa514', aliases: ["J-NULL", "jnull", "THANK YOU VANA'DIEL!"], title: 'HELLO, FOREVER!',
     source: require('../../assets/vanasync/A006/01.mp3') },
@@ -30,7 +38,7 @@ const nox: Track[] = [
     source: require('../../assets/vanasync/A006/07.mp3') },
   { no: 8, id: '433a89f3698067c89bf33972f50b4326', aliases: ["J-NULL", "jnull", "EVERLIGHT", "Everlight", "NOX"], title: '灯火 (EVERLIGHT)', artist: 'NØX',
     source: require('../../assets/vanasync/A006/08.mp3') },
-].map(t => ({ artist: 'NOX', ...t, art: cover, album, albumId: 'A006', role: 'song', radio: true, aliases: [...(t.aliases || []), 'NØX'] }));
+].map(t => ({ artist: 'NOX', ...t, art: cover, album, albumId: 'A005', role: 'song', radio: true, aliases: [...(t.aliases || []), 'NØX'] }));
 const empire: Track[] = gilded.map(t => ({ ...t, role: 'song', aliases: ['jnull'] }));
 
 // Each source must be a literal require for Metro to package offline media.
@@ -49,7 +57,7 @@ const gameplay = (albumId: string, album: string, art: Track['art'], rows: Song[
 export const albums = [
   { info: empire[0], tracks: empire },
   { info: { ...nox[0], art: cover, artist: 'NØX' }, tracks: nox },
-  release('A001', "Resonance of Vana'diel", require('../../assets/vanasync/A001/cover.jpg'), [
+  release('A001', "Resonance of Vana'diel", require('../../assets/vanasync/A001/cover.webp'), [
     { no: 1, id: "08956e3bb33d4af5fd4d0236f78c1e17", title: "A World Unwritten", artist: "J-NULL × NOX",
       source: require('../../assets/vanasync/A001/01.mp3') },
     { no: 2, id: "90eea983b5b6b3c81e45f8f3feaecbbe", title: "The Weight of a Crown", artist: "J-NULL × NOX",
@@ -115,10 +123,10 @@ export const albums = [
     { no: 8, id: "ff4de6d86ed973212cdcde11951107a2", title: "Silence", artist: "DISSØNANCE", aliases: ["jnull"],
       source: require('../../assets/vanasync/A003/08.mp3') },
   ]),
-  // (2026-12-23) Seasonal launcher songs live in Holiday Specials (A007), apart from Launcher Themes (A004).
-  // A Starlight to Remember keeps its id and its file (still A004/01.mp3). A004 has no ordinary launcher song yet,
-  // so it is not listed; its cover (A004/cover.webp) is ready for the first one.
-  release('A007', "Holiday Specials", require('../../assets/vanasync/A007/cover.webp'), [
+  // (2026-12-23) Seasonal launcher songs live in Holiday Specials. (2026-12-24) Its id is A006, and the old
+  // Launcher Themes album is retired: ordinary launcher songs are the Launcher Collection's (L001).
+  // A Starlight to Remember keeps its id and its file, which is still A004/01.mp3 (see the top of this file).
+  release('A006', "Holiday Specials", require('../../assets/vanasync/A006/cover.webp'), [
     { no: 1, id: "e50fabfc73c43daa5fd49030cb49f165", title: "A Starlight to Remember", artist: "J-NULL × NOX", aliases: ["jnull", "Starlight", "Launcher Themes"],
       source: require('../../assets/vanasync/A004/01.mp3') },
   ]),
