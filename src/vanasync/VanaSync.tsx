@@ -373,7 +373,7 @@ function Radio({s}: Shared) {
       </View>
       {s.mode && s.mode !== 'Radio' && <Button label="Start Radio" primary disabled={!s.pool.length} on={() => s.start('Radio')} />}
     </View>
-    {albums.map(({ info, tracks }) => <View key={info.albumId} style={st.pane}>
+    {albums.filter(a => a.tracks.some(t => t.radio)).map(({ info, tracks }) => <View key={info.albumId} style={st.pane}>
       <View style={st.row}>
         <Cover t={info} size={60} />
         <View style={st.flex}>

@@ -1,5 +1,5 @@
 // Generated from the approved TRACKLIST.csv by release.py.
-const art = require('../../assets/vanasync/A005/cover.jpg');
+const art = require('../../assets/vanasync/A005/cover.webp');
 export const gilded = [
   {"id": "6f0cfb2c0e08f80f1f42b6d36116a58e", "albumId": "A005", "album": "Gilded Empire", "artist": "CANDESCENCE", "title": "East of Everything", "no": 1, "act": "I", "actName": "The Promise", "radio": true, art, source: require('../../assets/vanasync/A005/01.mp3')},
   {"id": "1201d77537cbbe4f7d8f2416960709fc", "albumId": "A005", "album": "Gilded Empire", "artist": "CANDESCENCE", "title": "Silk & Gold", "no": 2, "act": "I", "actName": "The Promise", "radio": true, art, source: require('../../assets/vanasync/A005/02.mp3')},

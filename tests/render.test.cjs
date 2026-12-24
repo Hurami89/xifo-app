@@ -88,7 +88,8 @@ test('Render the Play grid, crafting strip, full album, Radio, queue, podcast, e
  const count=records[1].tracks.length;
  assert.ok(nox.includes(count+' of '+count+' available') && !nox.includes('>ACT ') && !nox.includes('Divine Machinery'));
  for(const {title} of records[1].tracks)assert.ok(nox.includes('aria-label="Play '+title+'"'),title);
- assert.ok(radio.includes(songs.length+' songs') && radio.includes('Gilded Empire') && radio.includes('NØX'));
+ assert.ok(radio.includes(songs.filter(t=>t.radio).length+' songs') && radio.includes('Gilded Empire') && radio.includes('NØX'));
+ assert.ok(!radio.includes('Battle Themes') && !radio.includes('Melodies of Forever'));      // (2026-12-23) game music is never offered to Radio
  parts+=frame('NØX  /  Track 02',nox);
  page='Podcasts';s.start('Podcasts',episodes.map(e=>e.id));active();width=320;
  const podcast=draw(true);

@@ -24,7 +24,8 @@ function compile(moduleName) {
 const { Session } = compile('session');
 const { catalog, songs, spots, episodes, albums } = compile('catalog');
 const allRows = albums[0].tracks.map(t => t.id);
-const playable = songs.filter(t => t.source).map(t => t.id);
+// (2026-12-23) the Radio pool: the game's own music (G001-G005) is in the catalog but never in Radio
+const playable = songs.filter(t => t.source && t.radio).map(t => t.id);
 const episode = episodes[0].id;
 const previews = ['A005-11', 'A005-12'];
 
@@ -65,15 +66,15 @@ function setup(prefs = null, extra = [], reserve = () => {}) {
   return { player, events, loads, loops, calls, tick, finish, saved: () => saved };
 }
 
-test('Seven collections, one shared Radio identity per song, and retired previews remain inert', () => {
+test('Twelve collections, one shared Radio identity per song, and retired previews remain inert', () => {
   const { player: s, loads } = setup(null, previews.map(id => ({ ...songs[0], id, source: null })));
-  assert.equal(albums.length, 7);
-  assert.equal(songs.length, 60);
-  assert.equal(playable.length, 60);
-  assert.equal(new Set(playable).size, 60);
+  assert.equal(albums.length, 12);
+  assert.equal(songs.length, 86);
+  assert.equal(playable.length, 62);
+  assert.equal(new Set(playable).size, 62);
   assert.equal(new Set(allRows).size, 12);
   assert.deepEqual(s.pool, playable);
-  assert.equal(s.tracks.size, playable.length + spots.length + episodes.length);
+  assert.equal(s.tracks.size, songs.length + spots.length + episodes.length);
   for (const id of previews) {
     s.edit('playlist', id);
     s.edit('favorites', id);
@@ -84,7 +85,7 @@ test('Seven collections, one shared Radio identity per song, and retired preview
   assert.equal(loads.length, 0);
 });
 
-test('NØX plays in track order, stops after CRYSTAL LINE, and preserves listener choices', () => {
+test('NØX plays in track order, stops after 灯火 (EVERLIGHT), and preserves listener choices', () => {
   const nox = albums.find(a => a.info.albumId === 'A006');
   const ids = nox.tracks.map(t => t.id);
   const { player: s, loads, finish } = setup({favorites:[ids[0]], playlist:[ids[1],ids[0]], exclude:[ids[0]], history:[ids[0]]});
@@ -97,12 +98,12 @@ test('NØX plays in track order, stops after CRYSTAL LINE, and preserves listene
   assert.deepEqual(nox.tracks.map(t => t.title), [
     'HELLO, FOREVER!', 'おはよう、世界！ (Good Morning, World!)', 'LINK//HEART',
     '君と歩いた道 (The Road We Walked Together)', '風を追いかけて (CHASE THE WIND!)', 'CRYSTAL LINE',
+    'EMPTY MIRROR', '灯火 (EVERLIGHT)',
   ]);
-  assert.equal(nox.info.art, nox.tracks[2].art);
-  assert.notEqual(nox.info.art, nox.tracks[0].art);
-  assert.notEqual(nox.info.art, nox.tracks[1].art);
+  // (2026-12-23) every song shows the album's one cover
+  assert.ok(nox.tracks.every(t => t.art === nox.info.art));
   s.start('Album', ids);
-  for (const no of [1,2,3,4,5,6]) {
+  for (const no of [1,2,3,4,5,6,7,8]) {
     assert.equal(s.current.no, no);
     assert.equal(s.current.artist, no <= 4 ? 'NOX' : 'NØX');
     finish();
