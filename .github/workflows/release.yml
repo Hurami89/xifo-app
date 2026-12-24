@@ -26,6 +26,8 @@ jobs:
         run: |
           node scripts/bundle-wiki.js
           npx expo export --platform web --output-dir dist-web
+          # (2026-12-23) offline and install: sw.js, offline.json, manifest.json and the install icons
+          node scripts/make-offline.js dist-web
           tar czf xifo-web.tar.gz -C dist-web .
           sha256sum xifo-web.tar.gz > xifo-web.tar.gz.sha256
       - uses: actions/upload-artifact@v4

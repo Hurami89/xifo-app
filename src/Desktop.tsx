@@ -28,6 +28,7 @@ import { setFx, setMusic, useSound } from './sfx';
 import { CrystalSeg, CrystalTab } from './CrystalNav';
 import { useSceneryMotion } from './scenery';
 import VanaSync from './vanasync/VanaSync';
+import { InstallBanner, OfflineSettings } from './OfflinePanel';
 
 type Tab = 'home' | 'play' | 'market' | 'chat' | 'me';
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
@@ -100,6 +101,7 @@ function Settings({ close, update, setUpdate, gallery, onGallery, showBar, onSho
 
           {row('Profile and sidebar scenery', gallery, onGallery)}
           <T style={st.setText}>Show scenes from Vana’diel on your character profile and wide sidebar in the dark theme.</T>
+          {Platform.OS === 'web' ? <OfflineSettings head={st.setHead} text={st.setText} /> : null}
           <T style={st.setHead}>About</T>
           <T style={st.setText}>Game screenshots from WE ARE VANA’DIEL © SQUARE ENIX.</T>
           <T style={st.setText}>XIFO app {APP_VERSION}. Free and open source (GPL-3.0). An unofficial fan project, not affiliated with Square Enix.</T>
@@ -331,8 +333,8 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
           <View style={hide(tab === 'home' && lib === 'home')}>
             <NewsScreen wide={wide} goForecast={() => { go('play'); pick('wx'); }} active={tab === 'home' && lib === 'home' && !settings && !radio}
               goChat={() => go('chat')} goWiki={() => { setTab('home'); setLib('wiki'); }}
-              top={<SinceAway cards={cards} market={market} pending={pending} paired={paired} selectedName={selectedName}
-                onMarket={() => { setSide('ah'); go('market'); }} onMe={() => { setMeView('char'); go('me'); }} />} />
+              top={<><InstallBanner /><SinceAway cards={cards} market={market} pending={pending} paired={paired} selectedName={selectedName}
+                onMarket={() => { setSide('ah'); go('market'); }} onMe={() => { setMeView('char'); go('me'); }} /></>} />
           </View>
           {seen.hub && <View style={hide(tab === 'play' && !game)}><PlayHub wide={wide} active={tab === 'play' && !game && !settings && !radio} open={pick} /></View>}
           {seen.market && <View style={hide(tab === 'market')}><MarketScreen side={side} cards={cards} market={market} pending={pending} paired={paired} reload={reload} selectedName={selectedName} select={select} /></View>}

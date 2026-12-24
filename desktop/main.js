@@ -1,6 +1,7 @@
 // XI: Forever Offline for Windows and Linux: a window around the live web app (https://xiforever.com/app/), so it is
 // always the newest version without updating this program. Links to other sites open in your normal browser.
-// Offline: a small page that tries again. XIFO_APP_URL=... points it somewhere else (for testing).
+// Offline: the web app's service worker (scripts/sw.template.js) opens the copy it keeps, once it has opened online
+// one time; before that, a small page that tries again. XIFO_APP_URL=... points it somewhere else (for testing).
 const { app, screen, BrowserWindow, WebContentsView, ipcMain, shell, Menu } = require('electron');
 const path = require('path');
 const http = require('http');

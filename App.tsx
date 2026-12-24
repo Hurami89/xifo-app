@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { applyTheme, DEFAULT_THEME } from './src/theme';
 import { getJSON } from './src/store';
+import { startOffline } from './src/offline';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -19,6 +20,8 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
     '::-webkit-scrollbar-track{background:transparent}';
   document.head.appendChild(css);
 }
+// (2026-12-23) offline and install (src/offline.ts): the service worker that keeps the app on this device
+startOffline();
 
 export default function App() {
   const [fonts, fontError] = useFonts({
