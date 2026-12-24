@@ -206,7 +206,11 @@ kbd { font-size: .84em; padding: 1px 6px; border: 1px solid #b2c1ce; border-bott
 .practice h2 + p { margin-top: 14px; max-width: 76ch }
 .tips { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 30px }
 .tips h3 { font: 400 1.56rem/1.3 var(--serif); color: #155482; margin-bottom: 8px }
+.steps { margin-top: 46px; max-width: 76ch }
+.steps h2 { font-size: 1.9rem; letter-spacing: -.02em; margin-bottom: 26px }
+.steps ol + p { margin-top: 24px }
 .warning { background: #f6ebd2; color: #64451b; border-left: 3px solid #af7726; padding: 16px 22px; margin-top: 28px }
+.warning + .warning { margin-top: 14px }
 .reports { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 24px 50px; padding-block: 35px 44px; font-size: .94rem }
 .reports h2 { font-size: 1.6rem; letter-spacing: -.02em }
 footer .wrap { padding-block: 26px; justify-content: space-between; flex-wrap: wrap; color: var(--gold) }

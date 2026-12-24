@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#08162c">
   <meta name="description" content="Set up the experimental XI Forever Offline Companion or Hub game client on a New Nintendo 3DS, New Nintendo 3DS XL or New Nintendo 2DS XL.">
   <title>New 3DS Field Guide · XI Forever Offline</title>
-  <link rel="stylesheet" href="./xifo-3ds.css?v=ceae403d12fbab8e">
+  <link rel="stylesheet" href="./xifo-3ds.css?v=c18ed88f5dbdc0c6">
   <script src="./xifo-3ds.js?v=a1b7db563e14796e" defer></script>
 </head>
 <body>
@@ -124,7 +124,7 @@
           </div>
           <div id="game" class="test" data-app="game">
             <h2>Hub game client</h2>
-            <p>Try the Hub client’s five command tiles. The controls tour works without game data, sends no orders and doesn’t open a playable world.</p>
+            <p>Play on The Hub from a New 3DS. The controls tour works without game data and sends no orders. To enter the world, make your game data on a PC first: the steps are below.</p>
             <div id="xifo-3ds-game" hidden>
               <div class="choices">
                 <a class="btn" data-zip>Hub client ZIP <svg aria-hidden="true" class="icon"><use href="#arrow"/></svg></a>
@@ -212,14 +212,25 @@
             <p>Launch <code>3ds/XIFO-Hub/XIFO-Hub.3dsx</code>. The tour starts automatically without game data. If you have packs installed, hold <kbd>Y</kbd> during launch.</p>
             <div class="tips">
               <div><h3>Command tiles</h3><p>Tap Squad, Camp, Help, Orders and Gambits to read the controls. Tap the scroll to check for missing files. The tour sends no orders.</p></div>
-              <div><h3>Game data</h3><p>For the full launcher, prepare main and zone packs separately from your own game installation. Allow about 25 GB free on the PC and 20 GB on the SD card. Preserve <code>3ds/xinet</code> and <code>3ds/xizone</code>.</p></div>
+              <div><h3>Playing for real</h3><p>The world runs on The Hub, over Wi-Fi. Your 3DS needs the game’s areas, pictures and sounds on its SD card first. They are made once, on your PC, from your own game.</p></div>
             </div>
-            <p class="warning"><strong>Sign-up is open for testing.</strong> With your game data in place, choose <b>Register this system</b> to make a character on the Hub. To bring one from your PC, update the launcher to v0.5.6 or newer, pick the character and press <b>Play on 3DS</b> for a code. Use a new or spare Normal character for now, and leave Hardcore for later. Keep the SD card safe: a character made on the 3DS opens only with that card in that console.</p>
+            <div class="steps">
+              <h2 id="game-data">Make your game data</h2>
+              <ol>
+                <li><h3>Update the PC launcher</h3>You need XI Forever Offline set up on a Windows PC. The button in the next step arrived after v0.5.7, so update the launcher if you don’t see it.</li>
+                <li><h3>Press Set up my 3DS</h3>Open <b>Characters</b>, find <b>Play on another device</b> and press <b>Set up my 3DS</b>. Put the SD card in the PC and pick it when asked.</li>
+                <li><h3>Let it work</h3>The first run takes several hours. Allow about 25 GB free on the PC and 20 GB on the card. You can press Stop: the next press carries on from there.</li>
+                <li><h3>Open XIFO-Hub</h3>The same button puts the newest Hub client on the card and checks the files. Eject the card safely, put it in the 3DS and open XIFO-Hub from Homebrew Launcher.</li>
+              </ol>
+              <p>The data is your own game, so never share it. Keep <code>3ds/xinet</code> and <code>3ds/xizone</code> when you update the app, and press the button again after a game update. The older setup tool can’t read the December 2026 game: use the button.</p>
+            </div>
+            <p class="warning"><strong>Sign-up is open for testing.</strong> With your game data in place, choose <b>Register this system</b> to link the console to The Hub, then <b>Create character</b>. Every mode is offered, Hardcore included. A Hardcore death counts on the 3DS as it does on a PC and this is still a test build, so start with a character you can afford to lose. To bring a character from your PC instead, stop the game, pick the character under <b>Characters</b> in the launcher and press <b>Play on 3DS...</b> for a private code, then choose <b>Play on another device</b> on the 3DS.</p>
+            <p class="warning"><strong>Keep your characters safe.</strong> A character made on the 3DS opens only with that SD card in that console. Newer Hub clients have <b>Back up characters</b>: show the backup code, take a photo and keep it private. With it your characters come back on another card or console.</p>
           </section>
         </div>
         <section class="reports" aria-labelledby="report">
           <h2 id="report">Reporting a problem</h2>
-          <p>Include your system model, build version, screen, last button pressed and what happened. Leave out pairing codes, account details and SD files.</p>
+          <p>Include your system model, build version, screen, last button pressed and what happened. If sign-in fails, add the reason the title screen shows. Leave out pairing codes, backup codes, account details and SD files.</p>
         </section>
       </div>
     </div>
