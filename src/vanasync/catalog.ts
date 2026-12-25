@@ -15,10 +15,12 @@ export type Track = {
 //   assets/vanasync/A005/NN.mp3 = Gilded Empire (album A004)     A006/NN.mp3 = the NØX LP (album A005)
 //   assets/vanasync/A004/01.mp3 = A Starlight to Remember (album A006, Holiday Specials)
 // A cover IS under its album's id: assets/vanasync/<album id>/cover.webp. tests/catalog.test.cjs pins all of this.
+// (2026-12-25) Vana After Hours is A007, the next unused id; its audio is in its own folder, A007/.
 // No saved preference names an album (session.ts keeps song ids only), so the app has nothing to move over.
 // (2026-12-22) One album. From track 05 the artist is spelled NØX; NOX (01-04) is the same artist.
 // (2026-12-23, J's Collection Artwork handoff) One square cover per collection (assets/vanasync/<id>/cover.webp),
 // shown for every one of its tracks. No track has a picture of its own. 07-08 complete the LP.
+// (2026-12-25) One exception, J's: ROOTS (VANA AFTER HOURS) shows its own picture while it plays (ownArt, below).
 const album = 'また、ヴァナ・ディールで。｜See You Again in Vana’diel';
 const cover = require('../../assets/vanasync/A005/cover.webp');
 const nox: Track[] = [
@@ -43,10 +45,15 @@ const empire: Track[] = gilded.map(t => ({ ...t, role: 'song', aliases: ['jnull'
 
 // Each source must be a literal require for Metro to package offline media.
 // Swap only the cover of a release when a new sleeve is supplied.
-type Song = Pick<Track,'id'|'title'|'no'|'source'|'artist'|'aliases'|'version'|'bonus'|'sourceId'>;
+// (2026-12-25, J and NØX's VANA AFTER HOURS handoff) ownArt: a picture of the song's own, shown while that song
+// plays (the player's Cover is keyed by the song, so it changes with every song). The shelf, the album's page and
+// every other song show the album's cover. Named in the song's row, by its id; never found by a title.
+type Song = Pick<Track,'id'|'title'|'no'|'source'|'artist'|'aliases'|'version'|'bonus'|'sourceId'> & { ownArt?: Track['art'] };
 function release(albumId: string, album: string, art: Track['art'], rows: Song[], radio = true) {
-  const tracks: Track[] = rows.map(t => ({ ...t, albumId, album, art, role: 'song', radio }));
-  const info = albumId === 'L001' ? { ...tracks[0], artist: 'Various artists' } : tracks[0];
+  const tracks: Track[] = rows.map(({ ownArt, ...t }) => ({ ...t, albumId, album, art: ownArt ?? art, role: 'song', radio }));
+  // the album's own entry always shows the album's cover, whatever its first song shows
+  const first = tracks[0].art === art ? tracks[0] : { ...tracks[0], art };
+  const info = albumId === 'L001' ? { ...first, artist: 'Various artists' } : first;
   return { info, tracks };
 }
 // (2026-12-23) The game's own music (Melodies of Forever): the PC player's recordings under the same ids.
@@ -129,6 +136,41 @@ export const albums = [
   release('A006', "Holiday Specials", require('../../assets/vanasync/A006/cover.webp'), [
     { no: 1, id: "e50fabfc73c43daa5fd49030cb49f165", title: "A Starlight to Remember", artist: "J-NULL × NOX", aliases: ["jnull", "Starlight", "Launcher Themes"],
       source: require('../../assets/vanasync/A004/01.mp3') },
+  ]),
+  // (2026-12-25, J and NØX's VANA AFTER HOURS final album handoff) Vana After Hours, album A007: 14 songs under the PC
+  // player's ids (each is its audio's sha256). The audio is in assets/vanasync/A007/. All 14 are Radio songs.
+  // ROOTS (14) shows its own picture while it plays; the album and the other 13 show the album's cover.
+  // The PC player also offers 02, 03 and 04 as Game Sync themes; the app has no game triggers, so here they are songs.
+  release('A007', "Vana After Hours", require('../../assets/vanasync/A007/cover.webp'), [
+    { no: 1, id: "4a21965dcf1ca239ad77fda25ee0e964", title: "Across the Distance (VANA AFTER HOURS)", artist: "NØX", aliases: ["jnull", "NOX"],
+      source: require('../../assets/vanasync/A007/01.mp3') },
+    { no: 2, id: "94a5cbc975a77dfde2a15f8d9230583b", title: "Beyond the Next Hill (VANA AFTER HOURS)", artist: "NØX", aliases: ["jnull", "NOX"],
+      source: require('../../assets/vanasync/A007/02.mp3') },
+    { no: 3, id: "a6f8ad4b70a8d02188ab5bdf00df7d68", title: "Just One More Cast (VANA AFTER HOURS)", artist: "NØX", aliases: ["jnull", "NOX"],
+      source: require('../../assets/vanasync/A007/03.mp3') },
+    { no: 4, id: "b4af954373a9a81048d13cb0d5d88f30", title: "Plume de Chocobo (VANA AFTER HOURS)", artist: "NØX", aliases: ["jnull", "NOX"],
+      source: require('../../assets/vanasync/A007/04.mp3') },
+    { no: 5, id: "a1c6be6c1e8b720c329f7fbf458e5dfa", title: "Dolph-In (VANA AFTER HOURS)", artist: "NØX", aliases: ["jnull", "NOX"],
+      source: require('../../assets/vanasync/A007/05.mp3') },
+    { no: 6, id: "9044990c521c8423cbde91f6bd154bc6", title: "HELLO, FOREVER! (VANA AFTER HOURS)", artist: "NØX", aliases: ["jnull", "NOX"],
+      source: require('../../assets/vanasync/A007/06.mp3') },
+    { no: 7, id: "ceaa3fc96a9aad3f7b99913d3b962466", title: "LINK//HEART (VANA AFTER HOURS)", artist: "NØX", aliases: ["jnull", "NOX"],
+      source: require('../../assets/vanasync/A007/07.mp3') },
+    { no: 8, id: "8b4cdeeef286fa93b1afa09bf6ee9e96", title: "君と歩いた道 (The Road We Walked Together) (VANA AFTER HOURS)", artist: "NØX", aliases: ["jnull", "NOX"],
+      source: require('../../assets/vanasync/A007/08.mp3') },
+    { no: 9, id: "502a6075734ffb2a05b0c08958812702", title: "Loaded Dice (VANA AFTER HOURS)", artist: "NØX", aliases: ["jnull", "NOX"],
+      source: require('../../assets/vanasync/A007/09.mp3') },
+    { no: 10, id: "9dc2bb19be0b35d7d1bd7f200412247b", title: "A Different Tomorrow (VANA AFTER HOURS)", artist: "NØX", aliases: ["jnull", "NOX"],
+      source: require('../../assets/vanasync/A007/10.mp3') },
+    { no: 11, id: "4feac13299337b562038de54ba97f811", title: "Beyond the Gold (VANA AFTER HOURS)", artist: "NØX", aliases: ["jnull", "NOX"],
+      source: require('../../assets/vanasync/A007/11.mp3') },
+    { no: 12, id: "4245628ed3ddbdfe670c42cc2dc61e64", title: "EMPTY MIRROR (VANA AFTER HOURS)", artist: "NØX", aliases: ["jnull", "NOX"],
+      source: require('../../assets/vanasync/A007/12.mp3') },
+    { no: 13, id: "8d7c039b92a4ec98e78d50bd92cc908d", title: "灯火 (EVERLIGHT) (VANA AFTER HOURS)", artist: "NØX", aliases: ["jnull", "NOX"],
+      source: require('../../assets/vanasync/A007/13.mp3') },
+    { no: 14, id: "ee1fc0bc282b12c3ab856c543003e59b", title: "ROOTS (VANA AFTER HOURS)", artist: "JØ × NØX", aliases: ["jnull", "NOX", "JØ × NØX — Roots (VANA AFTER HOURS) [Duo Voice Edit]"],
+      ownArt: require('../../assets/vanasync/A007/ee1fc0bc282b12c3ab856c543003e59b.webp'),
+      source: require('../../assets/vanasync/A007/14.mp3') },
   ]),
   release('L001', "FFXI Forever Offline — Launcher Collection", require('../../assets/vanasync/L001/cover.jpg'), [
     { no: 1, id: "b5cb4f53b14795169ac161cfc001e82e", title: "Beyond the Veil (Launcher Version)", artist: "JØ", sourceId: "beyond_the_veil",

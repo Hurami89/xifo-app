@@ -66,12 +66,13 @@ function setup(prefs = null, extra = [], reserve = () => {}) {
   return { player, events, loads, loops, calls, tick, finish, saved: () => saved };
 }
 
-test('Twelve collections, one shared Radio identity per song, and retired previews remain inert', () => {
+// (2026-12-25) thirteen with Vana After Hours (A007): 14 more songs, all of them Radio songs
+test('Thirteen collections, one shared Radio identity per song, and retired previews remain inert', () => {
   const { player: s, loads } = setup(null, previews.map(id => ({ ...songs[0], id, source: null })));
-  assert.equal(albums.length, 12);
-  assert.equal(songs.length, 86);
-  assert.equal(playable.length, 62);
-  assert.equal(new Set(playable).size, 62);
+  assert.equal(albums.length, 13);
+  assert.equal(songs.length, 100);
+  assert.equal(playable.length, 76);
+  assert.equal(new Set(playable).size, 76);
   assert.equal(new Set(allRows).size, 12);
   assert.deepEqual(s.pool, playable);
   assert.equal(s.tracks.size, songs.length + spots.length + episodes.length);
