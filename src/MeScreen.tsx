@@ -46,6 +46,7 @@ export function PairBox({ onPaired, title = 'Pair with my launcher' }: { onPaire
       <T style={st.p}>1. In the launcher: Characters page, <T style={st.b}>PAIR APP</T>.</T>
       <T style={st.p}>2. Type the 6-character code here (it works for 10 minutes).</T>
       <T style={st.p}>3. Press <T style={st.b}>SYNC NOW</T> in the launcher, so your characters are on xiforever.com.</T>
+      <T style={st.p}>Characters made on a PS2, a New 3DS or a phone: type <T style={st.b}>!app</T> in the game, or open xiforever.com/my-hub, for the code.</T>
       <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
         <Field boxStyle={{ flex: 1 }} value={code} onChangeText={(t) => setCode(t.toUpperCase())} placeholder="ABC123"
           maxLength={8} autoCapitalize="characters" onSubmitEditing={go} style={{ letterSpacing: 4, fontFamily: F.bold, fontSize: 20 }} />
