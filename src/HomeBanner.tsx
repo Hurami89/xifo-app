@@ -23,9 +23,9 @@ export default function HomeBanner({ wide }: { wide: boolean }) {
         const { height } = e.nativeEvent.layout;
         if (height > 0) setHeight(height);
       }}
-      style={[st.frame, wide && { aspectRatio: 3.1 }]}>
+      style={[st.frame, wide && st.wide]}>
       <Image accessible={false} source={plateau} style={st.painting} resizeMode="cover" fadeDuration={0} />
-      <LinearGradient colors={['#03112699', '#04122491', '#081a3300']} locations={[0, 0.29, 0.54]}
+      <LinearGradient colors={['#031125D9', '#061529AD', '#081A3300']} locations={[0, 0.22, 0.57]}
         start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
       <View style={st.mark}>
         <View style={[st.line, { gap: h * 0.055 }]}>
@@ -46,6 +46,7 @@ export default function HomeBanner({ wide }: { wide: boolean }) {
 
 const st = StyleSheet.create({
   frame: { width: '100%', aspectRatio: 2027 / 776, justifyContent: 'center', backgroundColor: '#06152c', overflow: 'hidden' },
+  wide: { aspectRatio: 3.2, maxHeight: 273 },
   painting: { position: 'absolute', width: '100%', height: '100%' },
   mark: { position: 'absolute', width: '42%', alignItems: 'center' },
   line: { width: '88%', flexDirection: 'row', alignItems: 'center' },

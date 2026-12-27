@@ -273,16 +273,15 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
   const reading = wide && !radio && tab !== 'play';
   const hide = (shown: boolean) => [st.screen, !shown && st.hidden];
   const navigation = (
-        <LinearGradient accessibilityRole="tablist" colors={TH.taskGrad as any} style={[st.bar, wide && st.side, { paddingBottom: insets.bottom }]}>
+        <LinearGradient accessibilityRole="tablist" colors={TH.taskGrad as any} style={[st.bar, wide && st.side, { paddingBottom: Math.max(6, insets.bottom) }]}>
           {wide && gallery && cinzel && <View pointerEvents="none" style={st.vignette}>
             <Image source={require('../assets/scenery/islands.jpg')} accessible={false} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:'100%',height:'100%'}]}/>
             <LinearGradient style={StyleSheet.absoluteFill} colors={['#0F2135','rgba(15,33,53,.54)','rgba(9,21,36,.35)','#0C1A2D']}/>
           </View>}
           {wide && <>
             <View style={[st.brand,{paddingTop:Math.max(insets.top,22)}]}>
-              <View style={st.crestOuter}><View style={st.crestInner}><T allowFontScaling={false} style={st.crest}>XI</T></View></View>
+              <View style={st.crestOuter}><T allowFontScaling={false} style={st.crest}>XI</T></View>
               <T style={st.wordmark}>Forever Offline</T>
-              <View style={st.flourish}><View style={st.fine}/><View style={st.diamond}/><View style={st.fine}/></View>
             </View>
           </>}
           {TABS.map(t => <CrystalTab key={t.id} {...t} wide={wide} motion={motion}
@@ -300,7 +299,7 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
       <View style={[st.shell,wide && st.wideShell]}>
         {wide && navigation}
         <View style={[st.column,full && st.roomy, reading && !full && st.reading, wide && {alignSelf:'stretch'}, wide && !full && st.panel]}>
-        <LinearGradient colors={TH.titleGrad as any} style={[st.top, { paddingTop: insets.top, paddingLeft: Math.max(insets.left, 12), paddingRight: Math.max(insets.right, 2) }]}>
+        <LinearGradient colors={TH.titleGrad as any} style={[st.top, { paddingTop: insets.top, paddingLeft: Math.max(insets.left, wide ? 22 : 12), paddingRight: Math.max(insets.right, wide ? 14 : 6) }]}>
           <View style={st.topRow}>
             {!wide && cinzel && width>=360 && fontScale<=1.12 && !radio && tab==='home' &&
               <T style={st.stamp} allowFontScaling={false}>XI</T>}
@@ -308,21 +307,21 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
               {radio && tab !== 'chat' &&
                 <IconBtn name="back" label="Collapse VanaSync" color={TH.titleText} onPress={collapse} style={{marginLeft:-8}} />}
               <CrystalSeg motion={motion} items={CHANNELS} value={radio ? 'vs' : 'chat'} onChange={pickChannel}
-                style={{flex:1, marginRight:4}} />
+                style={{flex:1, maxWidth:wide ? 360 : undefined, marginRight:4}} />
             </> : <>
             {tab === 'play' && game ? (
               <IconBtn name="back" label="Back to the games" color={TH.titleText} onPress={() => pick(null)} style={{ marginLeft: -8 }} />
             ) : null}
-            {tab === 'home' ? <CrystalSeg motion={motion} items={LIBS} value={lib} onChange={pickLib} style={{ flex: 1, maxWidth: wide ? 350 : undefined, marginRight: 4 }} />
-              : tab === 'market' ? <CrystalSeg motion={motion} items={SIDES} value={side} onChange={setSide} style={{ flex: 1, marginRight: 4 }} />
-              : tab === 'me' ? <CrystalSeg motion={motion} items={MES} value={meView} onChange={setMeView} style={{ flex: 1, marginRight: 4 }} />
+            {tab === 'home' ? <CrystalSeg motion={motion} items={LIBS} value={lib} onChange={pickLib} style={{ flex: 1, maxWidth: wide ? 312 : undefined, marginRight: 4 }} />
+              : tab === 'market' ? <CrystalSeg motion={motion} items={SIDES} value={side} onChange={setSide} style={{ flex: 1, maxWidth: wide ? 360 : undefined, marginRight: 4 }} />
+              : tab === 'me' ? <CrystalSeg motion={motion} items={MES} value={meView} onChange={setMeView} style={{ flex: 1, maxWidth: wide ? 360 : undefined, marginRight: 4 }} />
               : <T style={st.topTitle} numberOfLines={1}>{tab === 'play' && game ? gameLabel : TITLE[tab]}</T>}
             {tab === 'play' ? (
               <IconBtn name={loud ? 'sound' : 'mute'} label={loud ? 'Mute game sounds' : 'Enable game sounds'} color={TH.titleText}
                 onPress={() => { setFx(!loud); setMusic(!loud); }} />
             ) : null}
             </>}
-            {wide && !radio && tab==='home' && <View style={{flex:1}}/>}
+            {wide && (radio || tab !== 'play') && <View style={{flex:1}}/>}
             <IconBtn name="gear" label="Settings" color={TH.titleText} dot={!!update} onPress={() => setSettings((v) => !v)} />
           </View>
         </LinearGradient>
@@ -333,8 +332,8 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
           <View style={hide(tab === 'home' && lib === 'home')}>
             <NewsScreen wide={wide} goForecast={() => { go('play'); pick('wx'); }} active={tab === 'home' && lib === 'home' && !settings && !radio}
               goChat={() => go('chat')} goWiki={() => { setTab('home'); setLib('wiki'); }}
-              top={<><InstallBanner /><SinceAway cards={cards} market={market} pending={pending} paired={paired} selectedName={selectedName}
-                onMarket={() => { setSide('ah'); go('market'); }} onMe={() => { setMeView('char'); go('me'); }} /></>} />
+              install={<InstallBanner />} top={<SinceAway cards={cards} market={market} pending={pending} paired={paired} selectedName={selectedName}
+                onMarket={() => { setSide('ah'); go('market'); }} onMe={() => { setMeView('char'); go('me'); }} />} />
           </View>
           {seen.hub && <View style={hide(tab === 'play' && !game)}><PlayHub wide={wide} active={tab === 'play' && !game && !settings && !radio} open={pick} /></View>}
           {seen.market && <View style={hide(tab === 'market')}><MarketScreen side={side} cards={cards} market={market} pending={pending} paired={paired} reload={reload} selectedName={selectedName} select={select} /></View>}
@@ -359,32 +358,29 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
 
 const cinzel = TH.titleFont === 'Cinzel';
 const st = StyleSheet.create({
-  shell:{flex:1,width:'100%',alignSelf:'center',maxWidth:750},
+  shell:{flex:1,width:'100%',alignSelf:'center',maxWidth:820},
   wideShell:{maxWidth:1360,flexDirection:'row',alignItems:'stretch',paddingHorizontal:14,gap:14},
-  column:{flex:1,width:'100%',alignSelf:'center',maxWidth:560,overflow:'hidden',backgroundColor:cinzel?'#091626':undefined},
+  column:{flex:1,width:'100%',alignSelf:'center',maxWidth:760,overflow:'hidden',backgroundColor:cinzel?'#091626':undefined},
   roomy:{maxWidth:1150},
   reading:{maxWidth:900},
   panel:{alignSelf:'stretch',marginHorizontal:'auto',borderLeftWidth:1,borderRightWidth:1,borderColor:TH.rowLine},
-  stamp:{fontFamily:'Cinzel',fontSize:24,color:TH.accent,paddingRight:10,letterSpacing:-1.5},
-  side:{width:206,flexDirection:'column',paddingHorizontal:12,gap:5,borderRightWidth:1,borderLeftWidth:1,borderTopWidth:0,borderColor:TH.rowLine},
+  stamp:{fontFamily:'Cinzel',fontSize:24,color:TH.titleText,paddingRight:12,letterSpacing:-1.5},
+  side:{width:188,flexDirection:'column',paddingHorizontal:10,paddingTop:0,gap:5,borderRightWidth:1,borderLeftWidth:1,borderTopWidth:0,borderColor:TH.rowLine},
   vignette:{position:'absolute',bottom:0,left:0,right:0,height:'42%',opacity:.45},
-  brand:{alignItems:'center',gap:12,marginBottom:14,paddingBottom:6},
-  crestOuter:{width:47,height:47,transform:[{rotate:'45deg'}],borderWidth:1,borderColor:TH.barOn,padding:3,marginVertical:11},
-  crestInner:{flex:1,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:TH.barOn,backgroundColor:TH.barOnBg},
-  crest:{transform:[{rotate:'-45deg'}],color:TH.barOn,fontSize:27,fontFamily:'Cinzel',letterSpacing:-1.5},
-  wordmark:{fontSize:15,letterSpacing:.7,fontFamily:'Cinzel',color:TH.barOn,textAlign:'center'},
-  flourish:{flexDirection:'row',alignItems:'center',gap:7,width:'84%'},
-  fine:{flex:1,height:1,backgroundColor:TH.barOn,opacity:.36},
-  diamond:{width:5,height:5,backgroundColor:TH.barOn,transform:[{rotate:'45deg'}]},
+  brand:{alignItems:'center',gap:11,marginHorizontal:4,marginBottom:9,paddingBottom:18,borderBottomWidth:1,borderColor:TH.rowLine},
+  crestOuter:{width:36,height:36,alignItems:'center',justifyContent:'center',transform:[{rotate:'45deg'}],
+    borderWidth:1,borderRadius:5,borderColor:TH.barOn,backgroundColor:TH.barOnBg,marginVertical:8},
+  crest:{transform:[{rotate:'-45deg'}],color:TH.barOn,fontSize:22,fontFamily:'Cinzel',letterSpacing:-1},
+  wordmark:{fontSize:14,letterSpacing:.5,fontFamily:'Cinzel',color:TH.barOn,textAlign:'center'},
   foot:{flexGrow:1,justifyContent:'flex-end',alignItems:'center',paddingBottom:21},
   build:{fontFamily:F.semi,fontSize:11.5,letterSpacing:1.6,color:TH.barIcon},
   screen: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   hidden: { display: 'none' },
   top: { borderBottomWidth: 1, borderBottomColor: TH.taskEdge },
-  topRow: { minHeight: 50, flexDirection: 'row', alignItems: 'center' },
+  topRow: { minHeight: 60, paddingVertical: 5, flexDirection: 'row', alignItems: 'center' },
   topTitle: { flex: 1, color: TH.titleText, fontFamily: TH.titleFont, fontSize: cinzel ? 17 : 18, letterSpacing: cinzel ? 0.6 : 0.2,
     textShadowColor: TH.titleTextShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
-  bar: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: TH.taskEdge },
+  bar: { flexDirection: 'row', paddingHorizontal: 6, paddingTop: 5, gap: 3, borderTopWidth: 1, borderTopColor: TH.taskEdge },
   shade: { backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end', zIndex: 10 },
   sheet: { alignSelf:'center',width:'100%',maxWidth:590,maxHeight: '86%', backgroundColor: TH.menuBg, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderWidth: 1, borderBottomWidth: 0,
     borderColor: TH.paneEdge },

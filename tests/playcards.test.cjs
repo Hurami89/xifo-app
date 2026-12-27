@@ -13,7 +13,7 @@ const stubs = {
     Image:p=>{images.push(p);return null},
     Pressable:p=>{buttons.push(p);return React.createElement(RN.Pressable,p)}},
   'expo-linear-gradient': {LinearGradient:({children})=>children},
-  './ui': {F:{},T:RN.Text},
+  './ui': {C:{name:'dark'},F:{},T:RN.Text},
   './scenery': {useSceneryMotion:active=>({motion:active})},
   [deck]:{uri:deck},
 };

@@ -2,9 +2,10 @@
 // (2026-11-26) The room's switches (sign out, sounds, filter, blocked) sit behind "More"; the rules fold away.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { createAudioPlayer, AudioPlayer } from 'expo-audio';
-import { ART, Btn, C, F, Field, Pane, T, Win } from './ui';
+import { ART, Btn, C, F, Field, Icon, Pane, T, Win } from './ui';
 import { TH } from './theme';
 import { Line, Room } from './stink';
 import { getJSON, setJSON } from './store';
@@ -48,6 +49,29 @@ function useSounds(enabled: boolean) {
     if (!p) return;
     try { p.seekTo(0); p.play(); } catch {}
   }, [enabled]);
+}
+
+function RoomHeader({ status }: { status?: Status }) {
+  const statusLabel = status === 'online' ? 'Online' : status === 'connecting' ? 'Connecting…' : 'Offline';
+  const dot = status === 'online' ? C.dotOn : status === 'connecting' ? C.gold : C.red;
+  return (
+    <View style={st.roomHeader}>
+      <LinearGradient colors={C.name === 'dark' ? ['#1A344E', '#12253A'] : [C.btnGrad[0], C.winBg]}
+        pointerEvents="none" style={StyleSheet.absoluteFill} />
+      <View style={st.roomIdentity}>
+        <View style={st.roomIcon} accessible={false} importantForAccessibility="no-hide-descendants">
+          <Icon name="chat" size={20} color={C.accent} />
+        </View>
+        <T accessibilityRole="header" style={st.roomTitle}>Stinkshell</T>
+      </View>
+      {status ? (
+        <View style={st.statusPill}>
+          <View style={[st.dot, { backgroundColor: dot }]} />
+          <T accessibilityLiveRegion="polite" style={st.roomStatus}>{statusLabel}</T>
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 export default function ChatScreen({ onCount }: { onCount?: (n: number | null) => void }) {
@@ -158,92 +182,97 @@ export default function ChatScreen({ onCount }: { onCount?: (n: number | null) =
   // ------------------------------------------------------------------ sign-in card
   if (!signedOn) {
     return (
-      <View style={st.wrap}>
-        <Win title="" style={{ alignSelf: 'stretch' }}>
-          <T style={st.signTitle}>Sign in to the room</T>
-          <T style={[st.hint, { marginBottom: 12 }]}>One room for everyone: players in game, on xiforever.com and on phones.</T>
-          <T style={st.label}>Screen name</T>
-          <Field value={name} onChangeText={setName} placeholder="YourName" maxLength={15} autoCapitalize="none"
-            onSubmitEditing={signOn} returnKeyType="go" />
-          <T style={st.hint}>You'll show as <T style={{ fontFamily: F.bold }}>{Platform.OS === 'web' ? 'website' : 'mobile'}: {name.trim() || 'YourName'}</T>, so nobody can take a character's name.</T>
-          {note ? <T style={st.err}>{note}</T> : null}
-          <View style={{ alignItems: 'center', marginTop: 12 }}>
-            <Btn primary label={busy ? 'Signing in...' : 'Sign In'} onPress={signOn} disabled={busy} style={{ minWidth: 160 }} />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={st.signScroll}>
+        <Win title="" style={st.signCard} bodyStyle={st.cardBody}>
+          <RoomHeader />
+          <View style={st.signContent}>
+            <T style={st.intro}>Chat with players in game, on xiforever.com and on phones.</T>
+            <View style={st.form}>
+              <T style={st.label}>Screen name</T>
+              <Field accessibilityLabel="Screen name" boxStyle={st.field} style={st.fieldText}
+                value={name} onChangeText={setName} placeholder="YourName" maxLength={15} autoCapitalize="none"
+                onSubmitEditing={signOn} returnKeyType="go" />
+              <T style={st.hint}>You'll show as <T style={st.screenPreview}>{Platform.OS === 'web' ? 'website' : 'mobile'}: {name.trim() || 'YourName'}</T>, so nobody can take a character's name.</T>
+              {note ? <T style={st.err} accessibilityLiveRegion="polite">{note}</T> : null}
+              <Btn primary wrap label={busy ? 'Signing in...' : 'Sign In'} onPress={signOn} disabled={busy} style={st.signButton} />
+            </View>
+            <Pressable onPress={() => setShowRules((v) => !v)} accessibilityRole="button" accessibilityLabel="Room rules"
+              accessibilityState={{ expanded: showRules }} style={st.rulesToggle}>
+              <T style={st.rulesLink}>Room rules {showRules ? '▴' : '▾'}</T>
+            </Pressable>
+            {showRules ? (
+              <T style={st.rules}>
+                {'• Be nice. No hate, no harassment, nothing gross.\n• Moderators can mute, kick and ban.\n• Long-press a name to block someone (only you stop seeing them).\n• Trouble with someone? Tell a moderator on the Discord.'}
+              </T>
+            ) : null}
           </View>
-          <Pressable onPress={() => setShowRules((v) => !v)} accessibilityRole="button" accessibilityLabel="Room rules" hitSlop={8}
-            style={{ alignSelf: 'center', marginTop: 14 }}>
-            <T style={st.rulesLink}>Room rules {showRules ? '▴' : '▾'}</T>
-          </Pressable>
-          {showRules ? (
-            <T style={st.rules}>
-              {'• Be nice. No hate, no harassment, nothing gross.\n• Moderators can mute, kick and ban.\n• Long-press a name to block someone (only you stop seeing them).\n• Trouble with someone? Tell a moderator on the Discord.'}
-            </T>
-          ) : null}
         </Win>
-      </View>
+      </ScrollView>
     );
   }
 
   // ------------------------------------------------------------------ the room
-  const dot = status === 'online' ? C.dotOn : status === 'connecting' ? '#E8B500' : C.red;
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+    <KeyboardAvoidingView behavior="padding" style={st.keyboard}>
       <View style={st.wrap}>
-        <Win title="" style={{ flex: 1, alignSelf: 'stretch' }}>
-          <View style={st.meRow}>
-            <Image source={buddyOf(screen)} style={{ width: 30, height: 30 }} />
-            <View style={{ flex: 1 }}>
-              <T style={st.meName} numberOfLines={1}>{screen}</T>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                <View style={[st.dot, { backgroundColor: dot }]} />
-                <T style={st.meStatus}>{status === 'online' ? 'Online' : status === 'connecting' ? 'Connecting...' : 'Offline'}</T>
+        <Win title="" style={st.roomCard} bodyStyle={st.cardBody}>
+          <RoomHeader status={status} />
+          <View style={st.roomContent}>
+            <View style={st.toolbar}>
+              <View style={st.meRow}>
+                <Image source={buddyOf(screen)} style={st.meAvatar} />
+                <T style={st.meName} numberOfLines={1}>{screen}</T>
+              </View>
+              <View style={st.toolbarActions}>
+                <Btn small wrap label={`People (${people.length})`} active={showPeople} onPress={() => setShowPeople((v) => !v)} />
+                <Btn small wrap label="More" active={showMore} onPress={() => setShowMore((v) => !v)} />
               </View>
             </View>
-            <Btn small label={`People (${people.length})`} active={showPeople} onPress={() => setShowPeople((v) => !v)} />
-            <Btn small label="More" active={showMore} onPress={() => setShowMore((v) => !v)} />
-          </View>
-          {showMore ? (
-            <View style={st.moreRow}>
-              <Btn small label="Sign Out" onPress={signOff} />
-              <Btn small label={sound ? 'Sounds: On' : 'Sounds: Off'} onPress={() => { setSound(!sound); setJSON('stink.sound', !sound); }} />
-              <Btn small label={clean ? 'Filter: On' : 'Filter: Off'} onPress={() => { setClean(!clean); setJSON('stink.clean', !clean); }} />
-              {blocked.length > 0 && <Btn small label={`Blocked (${blocked.length})`} onPress={() => {
-                if (Platform.OS === 'web') return saveBlocked([]);
-                Alert.alert('Blocked', blocked.join(', '), [{ text: 'Close' }, { text: 'Unblock all', onPress: () => saveBlocked([]) }]);
-              }} />}
-            </View>
-          ) : null}
-          {note ? <T style={st.err} numberOfLines={2}>{note}</T> : null}
-          {showPeople ? (
-            // who is here, as a few rows above the talk (beside it, the talk had half the phone's width)
-            <Pane style={st.people}>
-              <ScrollView contentContainerStyle={st.peopleIn}>
-                {people.map((item) => (
-                  <Pressable key={item} onLongPress={() => askBlock(item)} onPress={() => setText((t) => t + item.replace(/^(website|mobile): /, '') + ' ')} style={st.person}>
-                    <Image source={buddyOf(item)} style={{ width: 16, height: 16 }} />
-                    <T style={[st.personName, item === screen && { color: C.me }]} numberOfLines={1}>{item}</T>
-                  </Pressable>
-                ))}
-              </ScrollView>
+            {showMore ? (
+              <View style={st.moreRow}>
+                <Btn small wrap label="Sign Out" onPress={signOff} />
+                <Btn small wrap label={sound ? 'Sounds: On' : 'Sounds: Off'} onPress={() => { setSound(!sound); setJSON('stink.sound', !sound); }} />
+                <Btn small wrap label={clean ? 'Filter: On' : 'Filter: Off'} onPress={() => { setClean(!clean); setJSON('stink.clean', !clean); }} />
+                {blocked.length > 0 && <Btn small wrap label={`Blocked (${blocked.length})`} onPress={() => {
+                  if (Platform.OS === 'web') return saveBlocked([]);
+                  Alert.alert('Blocked', blocked.join(', '), [{ text: 'Close' }, { text: 'Unblock all', onPress: () => saveBlocked([]) }]);
+                }} />}
+              </View>
+            ) : null}
+            {note ? <T style={st.err} accessibilityLiveRegion="polite" numberOfLines={2}>{note}</T> : null}
+            {showPeople ? (
+              <Pane style={st.people}>
+                <ScrollView contentContainerStyle={st.peopleIn}>
+                  {people.map((item) => (
+                    <Pressable key={item} accessibilityRole="button" accessibilityLabel={item} accessibilityHint="Adds this name to your message"
+                      onLongPress={() => askBlock(item)} onPress={() => setText((t) => t + item.replace(/^(website|mobile): /, '') + ' ')}
+                      style={({ pressed }) => [st.person, pressed && st.personPressed]}>
+                      <Image source={buddyOf(item)} style={st.personAvatar} />
+                      <T style={[st.personName, item === screen && st.ownName]} numberOfLines={1}>{item}</T>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </Pane>
+            ) : null}
+            <Pane style={st.transcript}>
+              <FlatList
+                ref={list}
+                data={shown}
+                keyExtractor={(l) => String(l.seq)}
+                renderItem={({ item, index }) => (
+                  <ChatLine line={item} prev={shown[index - 1]} me={screen} clean={clean} onName={askBlock} />
+                )}
+                contentContainerStyle={st.transcriptContent}
+                onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
+                ListEmptyComponent={<T style={st.empty}>You have entered the room. Say hi!</T>}
+              />
             </Pane>
-          ) : null}
-          <Pane style={{ flex: 1 }}>
-            <FlatList
-              ref={list}
-              data={shown}
-              keyExtractor={(l) => String(l.seq)}
-              renderItem={({ item, index }) => (
-                <ChatLine line={item} prev={shown[index - 1]} me={screen} clean={clean} onName={askBlock} />
-              )}
-              contentContainerStyle={{ padding: 8 }}
-              onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
-              ListEmptyComponent={<T style={st.sys}>You have entered the room. Say hi!</T>}
-            />
-          </Pane>
-          <View style={st.inputRow}>
-            <Field boxStyle={{ flex: 1 }} value={text} onChangeText={setText} placeholder="Type a message... :)"
-              maxLength={200} onSubmitEditing={send} returnKeyType="send" submitBehavior="submit" />
-            <Btn primary label="Send" onPress={send} />
+            <View style={st.inputRow}>
+              <Field accessibilityLabel="Message" boxStyle={[st.field, st.composerField]} style={st.fieldText}
+                value={text} onChangeText={setText} placeholder="Type a message... :)"
+                maxLength={200} onSubmitEditing={send} returnKeyType="send" submitBehavior="submit" />
+              <Btn primary wrap label="Send" onPress={send} />
+            </View>
           </View>
         </Win>
       </View>
@@ -258,8 +287,8 @@ const ChatLine = React.memo(function ChatLine({ line, prev, me, clean, onName }:
   if (line.kind === 'say' && TH.chatMode === 'ffxi') {
     // Final Fantasy XI's linkshell chat: <Name> text, in the linkshell's green
     return (
-      <Text style={st.lsLine}>
-        <Text style={[st.lsName, line.screen === me && { color: C.me }]} onLongPress={() => onName(line.screen)}>{'<' + line.screen + '> '}</Text>
+      <Text style={[st.lsLine, line.screen === me && st.ownLine]}>
+        <Text style={[st.lsName, line.screen === me && st.ownName]} onLongPress={() => onName(line.screen)}>{'<' + line.screen + '> '}</Text>
         <Rich text={body} style={st.lsText} />
       </Text>
     );
@@ -267,7 +296,7 @@ const ChatLine = React.memo(function ChatLine({ line, prev, me, clean, onName }:
   if (line.kind === 'say' && TH.chatMode === 'online') {
     // the 2003 online-service chat room: ScreenName: text, your own name red, everyone else's blue
     return (
-      <Text style={st.olLine}>
+      <Text style={[st.olLine, line.screen === me && st.ownLine]}>
         <Text style={[st.olName, { color: line.screen === me ? C.me : C.other }]} onLongPress={() => onName(line.screen)}>{line.screen}: </Text>
         <Rich text={body} style={st.olText} />
       </Text>
@@ -276,11 +305,11 @@ const ChatLine = React.memo(function ChatLine({ line, prev, me, clean, onName }:
   if (line.kind === 'say') {
     const sameAsBefore = prev && prev.kind === 'say' && prev.screen === line.screen && line.t - prev.t < 120;
     return (
-      <View style={{ marginTop: sameAsBefore ? 0 : 6 }}>
+      <View style={[st.messageGroup, !sameAsBefore && st.newGroup, line.screen === me && st.ownLine]}>
         {!sameAsBefore && (
           <Pressable onLongPress={() => onName(line.screen)} style={st.saysRow}>
-            <Image source={buddyOf(line.screen)} style={{ width: 16, height: 16 }} />
-            <Text style={[st.says, { color: line.screen === me ? C.me : C.dim }]}>{line.screen} says:</Text>
+            <Image source={buddyOf(line.screen)} style={st.personAvatar} />
+            <Text style={[st.says, line.screen === me && st.ownName]}>{line.screen} says:</Text>
           </Pressable>
         )}
         <Rich text={body} style={st.msg} />
@@ -291,7 +320,7 @@ const ChatLine = React.memo(function ChatLine({ line, prev, me, clean, onName }:
     return (
       <View style={st.evRow}>
         <Image source={buddyOf(line.screen)} style={{ width: 14, height: 14, opacity: line.kind === 'leave' ? 0.4 : 1 }} />
-        <T style={[st.ev, line.kind === 'leave' && { color: C.system }]}>{body}</T>
+        <T style={[st.ev, line.kind === 'leave' && st.systemColor]}>{body}</T>
       </View>
     );
   }
@@ -307,35 +336,72 @@ const ChatLine = React.memo(function ChatLine({ line, prev, me, clean, onName }:
 });
 
 const st = StyleSheet.create({
-  wrap: { flex: 1, padding: 10, alignItems: 'center' },
-  signTitle: { fontFamily: F.bold, fontSize: 18, color: C.accent },
-  label: { fontFamily: F.semi, fontSize: 14, marginBottom: 4 },
-  hint: { fontSize: 13, color: C.dim, marginTop: 4 },
-  err: { color: C.err, fontSize: 13, marginVertical: 4 },
-  rules: { fontSize: 13.5, lineHeight: 20, color: C.dim, marginTop: 6 },
+  keyboard: { flex: 1, minHeight: 0 },
+  wrap: { flex: 1, minHeight: 0, padding: 10, alignItems: 'center' },
+  signScroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
+  signCard: { width: '100%', maxWidth: 520 },
+  roomCard: { flex: 1, minHeight: 0, width: '100%', maxWidth: 960 },
+  cardBody: { minHeight: 0, padding: 0 },
+  roomHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
+    gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.paneEdge },
+  roomIdentity: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%', gap: 10 },
+  roomIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderWidth: 1,
+    borderColor: C.heroEdge, borderRadius: 8, backgroundColor: C.fieldBg },
+  roomTitle: { flexShrink: 1, color: C.accent, fontFamily: C.titleFont, fontSize: 21 },
+  statusPill: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, maxWidth: '100%',
+    borderWidth: 1, borderColor: C.paneEdge, borderRadius: 20, paddingVertical: 4, paddingHorizontal: 9, backgroundColor: C.boxBg },
+  roomStatus: { flexShrink: 1, fontFamily: F.semi, fontSize: 12.5, color: C.ink },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  signContent: { padding: 16, gap: 14 },
+  intro: { fontSize: 15, lineHeight: 21, color: C.dim },
+  form: { gap: 7 },
+  label: { fontFamily: F.semi, fontSize: 14 },
+  hint: { fontSize: 13, lineHeight: 18, color: C.dim },
+  screenPreview: { fontFamily: F.bold, fontSize: 13, color: C.ink },
+  signButton: { alignSelf: 'flex-start', minWidth: 128, marginTop: 3 },
+  err: { color: C.err, fontSize: 13, lineHeight: 18 },
+  rulesToggle: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 36, paddingTop: 5 },
+  rules: { fontSize: 13.5, lineHeight: 20, color: C.dim },
   rulesLink: { fontSize: 13.5, color: C.link, fontFamily: F.semi },
-  moreRow: { flexDirection: 'row', gap: 5, marginBottom: 6, flexWrap: 'wrap' },
-  meRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
-  meName: { fontFamily: F.bold, fontSize: 15 },
-  meStatus: { fontSize: 12, color: C.dim },
-  dot: { width: 9, height: 9, borderRadius: 5, borderWidth: 1, borderColor: 'rgba(0,0,0,0.3)' },
-  saysRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  says: { fontFamily: F.reg, fontSize: 13 },
-  msg: { fontFamily: F.reg, fontSize: 15.5, lineHeight: 21, color: C.ink, marginLeft: 21 },
-  evRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 5 },
-  ev: { fontSize: 13, color: C.enter, fontStyle: 'italic' },
-  sys: { color: C.system, fontStyle: 'italic', fontSize: 13, marginTop: 5 },
-  hcRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, padding: 6, backgroundColor: C.hcBg, borderRadius: 4, borderWidth: 1, borderColor: C.hcEdge },
-  lsLine: { marginTop: 3, fontSize: 15, lineHeight: 21 },
-  olLine: { marginTop: 3, fontFamily: F.reg, fontSize: 14.5, lineHeight: 20 },
+  roomContent: { flex: 1, minHeight: 0, padding: 9, gap: 8 },
+  toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+  toolbarActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  moreRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, borderTopWidth: 1, borderTopColor: C.rowLine, paddingTop: 8 },
+  meRow: { flexDirection: 'row', alignItems: 'center', minWidth: 120, flexGrow: 1, flexShrink: 1, gap: 7 },
+  meAvatar: { width: 25, height: 25 },
+  meName: { flexShrink: 1, fontFamily: F.bold, fontSize: 14, color: C.ink },
+  ownName: { color: C.me },
+  transcript: { flex: 1, minHeight: 0, borderWidth: 1, borderColor: C.paneEdge },
+  transcriptContent: { paddingHorizontal: 9, paddingVertical: 8 },
+  empty: { color: C.dim, fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: 12, paddingHorizontal: 8 },
+  messageGroup: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5 },
+  newGroup: { marginTop: 6 },
+  ownLine: { backgroundColor: C.name === 'aero' ? C.rowPressed : C.barOnBg },
+  saysRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  says: { flexShrink: 1, fontFamily: F.semi, fontSize: 13, color: C.dim },
+  msg: { fontFamily: F.reg, fontSize: 15.5, lineHeight: 22, color: C.ink, marginLeft: 22 },
+  evRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 5, paddingHorizontal: 6, paddingVertical: 3 },
+  ev: { flexShrink: 1, fontSize: 13, lineHeight: 18, color: C.enter, fontStyle: 'italic' },
+  systemColor: { color: C.system },
+  sys: { color: C.system, fontStyle: 'italic', fontSize: 13, lineHeight: 18, marginTop: 5, paddingHorizontal: 6 },
+  hcRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, padding: 6, backgroundColor: C.hcBg,
+    borderRadius: 6, borderWidth: 1, borderColor: C.hcEdge },
+  lsLine: { fontSize: 15, lineHeight: 22, paddingVertical: 3, paddingHorizontal: 6, borderRadius: 5 },
+  olLine: { fontFamily: F.reg, fontSize: 14.5, lineHeight: 21, paddingVertical: 3, paddingHorizontal: 6, borderRadius: 5 },
   olName: { fontFamily: F.bold },
   olText: { color: C.chatSay, fontFamily: F.reg, fontSize: 14.5 },
   lsName: { color: C.chatSay, fontFamily: F.semi },
   lsText: { color: C.chatSay, fontFamily: F.reg, fontSize: 15, lineHeight: 21 },
   hc: { flex: 1, color: C.hardcore, fontFamily: F.semi, fontSize: 14 },
-  people: { maxHeight: 116, marginBottom: 6 },
+  people: { maxHeight: 112, borderWidth: 1, borderColor: C.paneEdge },
   peopleIn: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, padding: 8 },
-  person: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 12, backgroundColor: C.boxBg },
-  personName: { fontSize: 13.5 },
-  inputRow: { flexDirection: 'row', gap: 6, marginTop: 6, alignItems: 'center' },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%', paddingVertical: 5, paddingHorizontal: 8,
+    borderRadius: 12, borderWidth: 1, borderColor: C.boxEdge, backgroundColor: C.boxBg },
+  personPressed: { backgroundColor: C.rowPressed },
+  personAvatar: { width: 16, height: 16 },
+  personName: { flexShrink: 1, fontSize: 13.5 },
+  inputRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+  field: { borderRadius: 8 },
+  fieldText: { minHeight: 38, paddingHorizontal: 10 },
+  composerField: { flex: 1, minWidth: 132 },
 });

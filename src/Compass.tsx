@@ -44,19 +44,19 @@ export function Almanac({active, forecast, wide=false}:{active:boolean;forecast:
       <Moon pct={moon.pct} waxing={moon.waxing} />
       {wide && <T style={st.date}>{moon.name}</T>}
       <T style={st.date}>{moon.pct}%</T>
-      <T style={st.arrow}>›</T>
+      <T style={st.forecast}>Forecast ›</T>
     </View>
   </Pressable>;
 }
 
 const st=StyleSheet.create({
-  almanac:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',minHeight:46,paddingVertical:4,paddingHorizontal:15,
-    borderTopColor:'#384E65',borderTopWidth:1,backgroundColor:'#10243A',columnGap:8},
+  almanac:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',minHeight:48,paddingVertical:7,paddingHorizontal:14,
+    borderTopColor:'#384E65',borderTopWidth:1,backgroundColor:'#10243A',columnGap:12,rowGap:4},
   inline:{flexDirection:'row',alignItems:'center',gap:8},
   stone:{width:8,height:8,transform:[{rotate:'45deg'}],marginRight:2},
   date:{fontFamily:F.semi,color:'#DAE7F3',fontSize:14},
   time:{fontFamily:F.bold,fontSize:15,color:'#FFF1D3',fontVariant:['tabular-nums']},
-  arrow:{fontSize:21,color:'#90D4E3',lineHeight:24,marginLeft:3},
+  forecast:{fontFamily:F.semi,fontSize:13,color:'#AEE5EF',marginLeft:4},
   disk:{width:16,height:16,borderRadius:8,backgroundColor:'#344762',overflow:'hidden'},
   half:{position:'absolute',width:8,height:16,backgroundColor:'#FFE8B9'},
 });

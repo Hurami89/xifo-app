@@ -4,7 +4,7 @@ import { Image, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleS
 import Constants from 'expo-constants';
 import { Almanac } from './Compass';
 import HomeBanner from './HomeBanner';
-import { ART, Btn, C, F, Icon, Pic, T, Win } from './ui';
+import { ART, Btn, C, F, Icon, T, Win } from './ui';
 import Markdown from './Markdown';
 import { announcements, health, Line } from './stink';
 import { appReleasesApi, getJSON, LINKS, setJSON } from './store';
@@ -43,9 +43,9 @@ const newer = (a: string, b: string) => {
   return false;
 };
 
-export default function NewsScreen({ goChat, goWiki, goForecast, top, wide = false, active = true }: {
+export default function NewsScreen({ goChat, goWiki, goForecast, top, install, wide = false, active = true }: {
   goChat: () => void; goWiki: () => void; goForecast: () => void;
-  top?: React.ReactNode; wide?: boolean; active?: boolean;
+  top?: React.ReactNode; install?: React.ReactNode; wide?: boolean; active?: boolean;
 }) {
   const [release, setRelease] = useState<Release | null>(null);
   const [notes, setNotes] = useState<{ title: string; body: string } | null>(null);
@@ -95,7 +95,7 @@ export default function NewsScreen({ goChat, goWiki, goForecast, top, wide = fal
     .filter(Boolean).slice(0, 3).map((l) => l.replace(/\*\*|`/g, '')) : []), [notes]);
 
   return (
-    <ScrollView contentContainerStyle={[st.wrap,wide && {padding:22,paddingBottom:40}]} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.onWall} />}>
+    <ScrollView contentContainerStyle={[st.wrap,wide && st.wideWrap]} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.onWall} />}>
       <View style={st.panorama}>
         <HomeBanner wide={wide} />
         <Almanac active={active} wide={wide} forecast={goForecast} />
@@ -110,7 +110,8 @@ export default function NewsScreen({ goChat, goWiki, goForecast, top, wide = fal
 
       <View style={wide && st.columns}>
         <View style={wide && st.main}>
-          <Win title="What's new" style={st.box} bodyStyle={st.notesBody}>
+          <Win title="" style={[st.box, st.card]} bodyStyle={st.notesBody}>
+            <T accessibilityRole="header" style={st.heading}>What's new</T>
             <View style={st.relRow}>
               <View style={st.version}>
                 <T style={st.relTag}>{release ? `Kit ${release.tag}` : 'Game kit'}</T>
@@ -132,17 +133,19 @@ export default function NewsScreen({ goChat, goWiki, goForecast, top, wide = fal
                 </Pressable>
               </>
             ) : (
-              <T style={[st.muted, { marginBottom: 10 }]}>{loading ? 'Loading patch notes…' : "Patch notes show here when you're online."}</T>
+              <T style={st.muted}>{loading ? 'Loading patch notes…' : "Patch notes show here when you're online."}</T>
             )}
           </Win>
         </View>
         <View style={wide && st.aside}>
           {wide && top}
-          <Win title="" style={st.box} bodyStyle={st.flush}>
+          {install}
+          <Win title="" style={[st.box, st.card]} bodyStyle={st.flush}>
+            <T accessibilityRole="header" style={[st.heading, st.communityTitle]}>Community</T>
             <Pressable onPress={goChat} accessibilityRole="button" accessibilityHint="Open Stinkshell chat"
-              style={({ pressed }) => [st.chat, pressed && st.pressed]}>
-              <View style={st.buddy}>
-                <Icon name="chat" color={C.accent} size={22} />
+              style={({ pressed }) => [st.communityRow, pressed && st.pressed]}>
+              <View style={st.shortcut}>
+                <Icon name="chat" color={C.accent} size={20} />
                 <View style={[st.live, { backgroundColor: people ? '#66DCB0' : C.dotOff }]} />
               </View>
               <View style={st.fill}>
@@ -152,17 +155,16 @@ export default function NewsScreen({ goChat, goWiki, goForecast, top, wide = fal
                     : people === 1 ? '1 person in the room' : `${people} people in the room`}
                 </T>
               </View>
-              <T style={st.more}>Join ›</T>
+              <T style={st.arrow}>›</T>
             </Pressable>
-          </Win>
-
-          <Win title="" style={st.box} bodyStyle={st.flush}>
-            <Pressable onPress={goWiki} accessibilityRole="button" accessibilityLabel="The Hub guide" accessibilityHint="Open the wiki">
-              <Pic source={ART.hub} ratio={4} />
-              <View style={st.hub}>
-                <T style={[st.muted, st.fill]}>In the launcher, choose Co-op › The Hub › Visit.</T>
-                <T style={st.more}>Guide ›</T>
+            <Pressable onPress={goWiki} accessibilityRole="button" accessibilityLabel="The Hub guide" accessibilityHint="Open the wiki"
+              style={({ pressed }) => [st.communityRow, st.communityDivider, pressed && st.pressed]}>
+              <View style={st.shortcut}><Icon name="book" color={C.accent} size={20} /></View>
+              <View style={st.fill}>
+                <T style={st.label}>The Hub guide</T>
+                <T style={st.muted}>In the launcher, choose Co-op › The Hub › Visit.</T>
               </View>
+              <T style={st.arrow}>›</T>
             </Pressable>
           </Win>
 
@@ -191,34 +193,39 @@ export default function NewsScreen({ goChat, goWiki, goForecast, top, wide = fal
 }
 
 const st = StyleSheet.create({
-  wrap: { padding: 13, paddingBottom: 24 },
-  panorama: { borderWidth:1,borderColor:C.heroEdge,borderRadius:14,overflow:'hidden',marginBottom:14 },
-  columns:{flexDirection:'row',gap:18,alignItems:'flex-start'},
-  main:{flex:1.65,minWidth:0},
-  aside:{flex:1,minWidth:270},
+  wrap: { padding: 14, paddingBottom: 28 },
+  wideWrap: { padding: 22, paddingBottom: 40 },
+  panorama: { borderWidth: 1, borderColor: C.heroEdge, borderRadius: 14, overflow: 'hidden', marginBottom: 16 },
+  columns: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
+  main: { flex: 1.45, minWidth: 0 },
+  aside: { flex: 1, minWidth: 270 },
 
   infoBar: { justifyContent: 'center', backgroundColor: C.noteBg, borderWidth: 1, borderColor: C.noteEdge, borderRadius: 5, padding: 10, minHeight: 44, marginBottom: 10 },
   infoText: { fontFamily: F.semi, fontSize: 14, color: C.noteText },
   box: { marginBottom: 14 },
+  card: { borderRadius: 12, borderColor: C.paneEdge },
+  heading: { fontFamily: C.titleFont, fontSize: 18, color: C.accent, marginBottom: 8 },
+  communityTitle: { paddingHorizontal: 16, paddingTop: 14, marginBottom: 2 },
   flush: { padding: 0 },
   fill: { flex: 1, minWidth: 0 },
   pressed: { backgroundColor: C.rowPressed },
-  chat: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12, minHeight: 64 },
-  buddy: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center', borderRadius: 6, borderWidth: 1, borderColor: C.paneEdge, backgroundColor: C.paneBg },
-  live: { position: 'absolute', bottom: -3, right: -3, width: 12, height: 12, borderRadius: 6, borderWidth: 1, borderColor: C.winBg },
+  communityRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, minHeight: 64 },
+  communityDivider: { borderTopWidth: 1, borderTopColor: C.rowLine },
+  shortcut: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center', borderRadius: 9, backgroundColor: C.paneBg },
+  live: { position: 'absolute', bottom: 0, right: 0, width: 9, height: 9, borderRadius: 5, borderWidth: 1, borderColor: C.winBg },
   label: { fontFamily: F.bold, fontSize: 15 },
-  muted: { color: C.dim, fontSize: 13 },
+  muted: { color: C.dim, fontSize: 13.5, lineHeight: 19 },
   more: { fontFamily: F.semi, fontSize: 14.5, color: C.link, maxWidth: '100%' },
-  notesBody: { paddingHorizontal: 15, paddingTop: 14, paddingBottom: 0 },
-  relRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10 },
+  notesBody: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14 },
+  relRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 12 },
   version: { flexGrow: 1, flexBasis: 130, minWidth: 0 },
-  relTag: { fontFamily: F.bold, fontSize: 18, color: C.accent },
+  relTag: { fontFamily: F.bold, fontSize: 23, color: C.ink },
   download: { minHeight: 44, maxWidth: '100%' },
   note: { flexDirection: 'row', paddingVertical: 5 },
   gem: { width: 5, height: 5, backgroundColor: C.accent, marginTop: 7, marginLeft: 2, marginRight: 10, transform: [{ rotate: '45deg' }] },
   noteText: { flexShrink: 1, fontSize: 14.5, lineHeight: 21 },
-  read: { marginTop: 5, minHeight: 44, justifyContent: 'center', borderTopWidth: 1, borderTopColor: C.rowLine },
-  hub: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 8, paddingHorizontal: 12 },
+  read: { marginTop: 10, marginBottom: -8, minHeight: 44, justifyContent: 'center', borderTopWidth: 1, borderTopColor: C.rowLine },
+  arrow: { color: C.link, fontSize: 24, lineHeight: 26 },
   hcRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: C.rowLine },
   hcText: { flex: 1, color: C.hardcore, fontSize: 13.5 },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },

@@ -18,8 +18,6 @@ export type Side = 'bags' | 'ah';
 export const SIDES: { id: Side; label: string }[] = [{ id: 'bags', label: 'My bags' }, { id: 'ah', label: 'Auction House' }];
 type AhView = 'browse' | 'selling' | 'history';
 const AH_VIEWS: { id: AhView; label: string }[] = [{ id: 'browse', label: 'For sale' }, { id: 'selling', label: 'My listings' }, { id: 'history', label: 'History' }];
-const BAD = '#c0392b';
-const GOOD = '#2e8b3a';
 const FEES = { AH_BASE_FEE_SINGLE: 1, AH_BASE_FEE_STACKS: 4, AH_TAX_RATE_SINGLE: 1.0, AH_TAX_RATE_STACKS: 0.5, AH_MAX_FEE: 10000 };
 
 /** One stack: item, how many, which bag it is in (the launcher's name for it). */
@@ -166,6 +164,35 @@ const ago = (t: number) => {
   return s < 3600 ? `${Math.max(1, Math.floor(s / 60))}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`;
 };
 
+function MarketSearch({ value, change, label }: { value: string; change: (text: string) => void; label: string }) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={[st.search, focused && st.focused]}>
+      <Icon name="search" size={19} color={focused ? C.link : C.dim} />
+      <Field boxStyle={st.searchField} style={st.searchText} value={value} onChangeText={change}
+        placeholder={label} accessibilityLabel={label} autoCapitalize="none"
+        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />
+    </View>
+  );
+}
+
+function MarketChip({ label, accessibilityLabel, selected, onPress }: {
+  label: string; accessibilityLabel?: string; selected: boolean; onPress: () => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel || label} accessibilityState={{ selected }}
+      onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      style={({ pressed }) => [st.chip, selected && st.chipOn, pressed && st.chipPressed, focused && st.focused]}>
+      <T style={[st.chipText, selected && st.chipTextOn]}>{label}</T>
+    </Pressable>
+  );
+}
+
+function MarketIcon({ id, base }: { id: number; base: string }) {
+  return <View style={st.rowArt}><ItemIcon id={id} base={base} size={30} /></View>;
+}
+
 function Stepper({ value, max, onChange }: { value: number; max: number; onChange: (n: number) => void }) {
   return (
     <View style={st.stepper}>
@@ -215,11 +242,11 @@ function BuyPanel({ c, row, free, done, m }: { c: Card; row: AhRow; free: number
         <T style={st.label}>Pay up to (each)</T>
         <Field boxStyle={{ width: 130 }} value={cap} onChangeText={setCap} keyboardType="number-pad" accessibilityLabel="Most to pay for each" />
       </View>
-      <T style={[st.small, short && { color: BAD }]}>
+      <T style={[st.small, short && { color: C.err }]}>
         {price ? `At most ${gilText(total)}. You have ${gilText(free)}${short ? ': not enough.' : '.'}` : 'Type a price.'}
       </T>
       <T style={st.small}>The cheapest ones at your price or less are bought. If someone else buys them first, you pay nothing.</T>
-      {err ? <T style={[st.small, { color: BAD }]}>{err}</T> : null}
+      {err ? <T style={[st.small, { color: C.err }]}>{err}</T> : null}
       <View style={{ alignItems: 'flex-start', marginTop: 6 }}>
         <Btn small primary label={busy ? 'Sending…' : 'Buy'} disabled={busy || !price || short} onPress={buy} />
       </View>
@@ -300,13 +327,13 @@ function SellPanel({ c, s, m, free, done }: { c: Card; s: Stack; m: Market; free
         <Field boxStyle={{ width: 130 }} value={price} onChangeText={setPrice} keyboardType="number-pad" accessibilityLabel="Price" />
       </View>
       {max > 1 ? <View style={st.panelRow}><T style={st.label}>How many</T><Stepper value={n} max={max} onChange={setN} /></View> : null}
-      <T style={[st.small, fee * n > free && { color: BAD }]}>
+      <T style={[st.small, fee * n > free && { color: C.err }]}>
         {p ? `Listing fee ${gilText(fee)}${n > 1 ? ` each (${gilText(fee * n)})` : ''}. You have ${gilText(free)}.` : 'Type a price.'}
         {usualOf(stack) ? `  Usually ${gilText(usualOf(stack))}.` : ''}
       </T>
       {stack && s.bag !== 'XITrove' ? <T style={st.small}>A stack must be a full stack in one slot, as in the game.</T> : null}
       {s.bag === 'XITrove' ? <T style={st.small}>Taken out of your XITrove at your next PLAY.</T> : null}
-      {err ? <T style={[st.small, { color: BAD }]}>{err}</T> : null}
+      {err ? <T style={[st.small, { color: C.err }]}>{err}</T> : null}
       <View style={{ alignItems: 'flex-start', marginTop: 6 }}>
         <Btn small primary label={busy ? 'Sending…' : 'Sell'} disabled={busy || !p || !max || fee * n > free} onPress={sell} />
       </View>
@@ -347,6 +374,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
   const [group, setGroup] = useState(-1);      // (2026-12-11, Dragus) the game's auction house menu: -1 = everything
   const [cat, setCat] = useState(0);           // 0 = the whole group
   const [open, setOpen] = useState('');
+  const [focusedRow, setFocusedRow] = useState('');
   const [note, setNote] = useState('');
   const [base, setBase] = useState(LINKS.website);
   useEffect(() => { siteUrl().then(setBase).catch(() => {}); }, []);
@@ -378,7 +406,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
   const waiting = pending.filter((p) => c && p.char === c.name && p.market);
   const done = (msg: string) => { setOpen(''); setNote(msg); reload(); };
 
-  if (!paired) return <ScrollView contentContainerStyle={st.wrap}><PairBox onPaired={reload} /></ScrollView>;
+  if (!paired) return <ScrollView contentContainerStyle={[st.wrap, st.pairWrap]}><PairBox onPaired={reload} /></ScrollView>;
   const noteBox = note ? (
     <Pressable onPress={() => setNote('')} accessibilityRole="button" accessibilityLabel="Close note" style={st.noteBox}>
       <T style={st.noteText}>{note}</T>
@@ -386,46 +414,73 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
   ) : null;
   return (
     <ScrollView ref={scroll} contentContainerStyle={st.wrap} keyboardShouldPersistTaps="handled">
-      {cards && cards.length > 1 ? (
-        <Seg items={cards.map((k, i) => ({ id: String(i), label: k.name }))} value={String(pick)}
-          onChange={(v) => select(cards[Number(v)].name)} style={{ marginBottom: 10 }} />
-      ) : null}
       {noteBox}
-      {!c ? <T style={st.warn}>Pair the app and sync your characters in the launcher to see your bags.</T> : side === 'bags' ? (
-        <Win title={`${c.name}'s bags`} right={<T style={st.count}>{shown.length} of {stacks.length}</T>}>
-          <View style={st.search}>
-            <Icon name="search" size={18} color={C.dim} />
-            <Field boxStyle={{ flex: 1 }} value={text} onChangeText={setText} placeholder="Find an item" autoCapitalize="none" />
+      {c ? (
+        <Win title="" bodyStyle={st.account}>
+          <View style={st.accountLine}>
+            <View style={st.accountIcon}><Icon name="person" size={24} color={C.accent} /></View>
+            <View style={st.accountIdentity}>
+              <T style={st.accountName}>{c.name}</T>
+              {c.world ? <T style={st.small}>{c.world}</T> : null}
+            </View>
+            {side === 'ah' && market && !hardcore ? (
+              <View style={st.balance}>
+                <T style={st.balanceLabel}>Available gil</T>
+                <T style={st.balanceValue}>{gilText(free)}</T>
+              </View>
+            ) : null}
           </View>
+          {cards && cards.length > 1 ? (
+            <View style={st.characters} accessibilityRole="toolbar" accessibilityLabel="Market characters">
+              {cards.map(k => <MarketChip key={k.name} label={k.name} selected={k.name === c.name} onPress={() => select(k.name)} />)}
+            </View>
+          ) : null}
+        </Win>
+      ) : null}
+      {!c ? <Win title="No synced characters"><T style={st.p}>Pair the app and sync your characters in the launcher to see your bags.</T></Win> : side === 'bags' ? (
+        <Win title="" bodyStyle={st.board}>
+          <MarketSearch value={text} change={setText} label="Find an item" />
           {bags.length > 2 ? (
-            <ScrollView horizontal={!WEB} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 8 , ...WRAP }}>
+            <ScrollView horizontal={!WEB} showsHorizontalScrollIndicator={false} contentContainerStyle={st.filters}>
               {bags.map((b) => (
-                <Pressable key={b} onPress={() => setBag(b)} accessibilityRole="button" accessibilityLabel={`Show ${b}`}
-                  style={[st.chip, b === bag && st.chipOn]}>
-                  <T style={[st.chipText, b === bag && { color: C.chipOnText }]}>{b}</T>
-                </Pressable>
+                <MarketChip key={b} label={b} accessibilityLabel={`Show ${b}`} selected={b === bag} onPress={() => setBag(b)} />
               ))}
             </ScrollView>
           ) : null}
-          {market && !hardcore && shown.length ? <T style={st.small}>Tap an item to sell it on the auction house.</T> : null}
-          {shown.map((s) => {
-            const key = s.bag + '-' + s.id + (s.worn ? '-worn' : '');
-            const can = !!market && !hardcore && !s.worn && s.count > 0;
-            return (
-              <View key={key}>
-                <Pressable disabled={!can} onPress={() => setOpen(open === key ? '' : key)} accessibilityRole="button"
-                  accessibilityLabel={`${s.name || itemName(s.id)}, ${s.count}`} style={st.row}>
-                  <ItemIcon id={s.id} base={base} size={28} />
-                  <T style={st.item} numberOfLines={1}>{s.name || itemName(s.id)}</T>
-                  {s.worn ? <T style={st.where}>Equipped</T> : null}
-                  {bags.length > 2 && bag === 'All' ? <T style={st.where} numberOfLines={1}>{s.bag}</T> : null}
-                  <T style={st.qty}>×{s.count}</T>
-                </Pressable>
-                {open === key && market && can ? <SellPanel c={c} s={s} m={market} free={free} done={done} /> : null}
-              </View>
-            );
-          })}
-          {!shown.length ? <T style={st.none}>{stacks.length ? 'Nothing matches.' : 'Nothing at the last sync.'}</T> : null}
+          <View style={st.listHeader}>
+            <T style={st.heading} accessibilityRole="header">My bags</T>
+            <T style={st.count}>{shown.length} of {stacks.length} items</T>
+          </View>
+          {market && !hardcore && shown.length ? <T style={st.guidance}>Tap an item to sell it on the auction house.</T> : null}
+          <View style={st.ledger}>
+            {shown.map((s) => {
+              const key = s.bag + '-' + s.id + (s.worn ? '-worn' : '');
+              const can = !!market && !hardcore && !s.worn && s.count > 0;
+              const expanded = open === key && can;
+              return (
+                <View key={key}>
+                  <Pressable disabled={!can} onPress={() => setOpen(open === key ? '' : key)} accessibilityRole="button"
+                    accessibilityLabel={`${s.name || itemName(s.id)}, ${s.count}`} accessibilityState={{ disabled: !can, expanded: can ? expanded : undefined }}
+                    onFocus={() => setFocusedRow(key)} onBlur={() => setFocusedRow('')}
+                    style={({ pressed }) => [st.row, (pressed || expanded) && st.rowPressed, focusedRow === key && st.rowFocused]}>
+                    <MarketIcon id={s.id} base={base} />
+                    <View style={st.rowMain}>
+                      <T style={st.item}>{s.name || itemName(s.id)}</T>
+                      {(s.worn || (bags.length > 2 && bag === 'All')) && (
+                        <View style={st.rowMeta}>
+                          {s.worn ? <T style={st.tag}>Equipped</T> : null}
+                          {bags.length > 2 && bag === 'All' ? <T style={st.where}>{s.bag}</T> : null}
+                        </View>
+                      )}
+                    </View>
+                    <T style={st.qty}>×{s.count}</T>
+                  </Pressable>
+                  {expanded && market ? <SellPanel c={c} s={s} m={market} free={free} done={done} /> : null}
+                </View>
+              );
+            })}
+            {!shown.length ? <T style={st.none}>{stacks.length ? 'Nothing matches.' : 'Nothing at the last sync.'}</T> : null}
+          </View>
           {!(c as any).bags ? <T style={st.note}>Update the launcher to see every bag here (this one only sends the bags you carry).</T> : null}
         </Win>
       ) : hardcore ? (
@@ -437,9 +492,9 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
         </Win>
       ) : (
         <>
-          <Seg items={AH_VIEWS} value={view} onChange={setView} style={{ marginBottom: 10 }} />
-          <Win title="Auction House" right={<T style={st.count}>{gilText(free)}</T>}>
-            <T style={st.small}>As of {ago(market.at)}. Orders go home at your next PLAY, with the game's rules.</T>
+          <Win title="" bodyStyle={st.board}>
+            <Seg items={AH_VIEWS} value={view} onChange={setView} style={st.ahTabs} />
+            <T style={st.guidance}>As of {ago(market.at)}. Orders go home at your next PLAY, with the game's rules.</T>
             {waiting.length ? (
               <View style={st.waitBox}>
                 <T style={st.sub}>Waiting for PLAY</T>
@@ -451,84 +506,99 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
             ) : null}
             {view === 'browse' ? (
               <>
-                <View style={st.search}>
-                  <Icon name="search" size={18} color={C.dim} />
-                  <Field boxStyle={{ flex: 1 }} value={ahText} onChangeText={setAhText} placeholder="Find an item for sale" autoCapitalize="none" />
-                </View>
+                <MarketSearch value={ahText} change={setAhText} label="Find an item for sale" />
                 {market.info ? (
                   <>
-                    <ScrollView horizontal={!WEB} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingTop: 8, paddingBottom: 4 , ...WRAP }}>
+                    <ScrollView horizontal={!WEB} showsHorizontalScrollIndicator={false} contentContainerStyle={st.filters}>
                       {[{ label: 'All' }, ...AH_MENU].map((g, i) => (
-                        <Pressable key={g.label} onPress={() => { setGroup(i - 1); setCat(0); setOpen(''); }} accessibilityRole="button"
-                          accessibilityLabel={`Show ${g.label}`} style={[st.chip, group === i - 1 && st.chipOn]}>
-                          <T style={[st.chipText, group === i - 1 && { color: C.chipOnText }]}>{g.label}</T>
-                        </Pressable>
+                        <MarketChip key={g.label} label={g.label} accessibilityLabel={`Show ${g.label}`} selected={group === i - 1}
+                          onPress={() => { setGroup(i - 1); setCat(0); setOpen(''); }} />
                       ))}
                     </ScrollView>
                     {group >= 0 && AH_MENU[group].cats.length > 1 ? (
-                      <ScrollView horizontal={!WEB} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 , ...WRAP }}>
+                      <ScrollView horizontal={!WEB} showsHorizontalScrollIndicator={false} contentContainerStyle={st.filters}>
                         {[[0, 'All'] as [number, string], ...AH_MENU[group].cats].map(([id, label]) => (
-                          <Pressable key={id} onPress={() => { setCat(id); setOpen(''); }} accessibilityRole="button"
-                            accessibilityLabel={`Show ${label}`} style={[st.chip, cat === id && st.chipOn]}>
-                            <T style={[st.chipText, cat === id && { color: C.chipOnText }]}>{label}</T>
-                          </Pressable>
+                          <MarketChip key={id} label={label} accessibilityLabel={`Show ${label}`} selected={cat === id}
+                            onPress={() => { setCat(id); setOpen(''); }} />
                         ))}
                       </ScrollView>
                     ) : null}
                   </>
                 ) : <T style={st.small}>Update the launcher to browse by category, as on the game's auction house.</T>}
+                <View style={st.listHeader}>
+                  <T style={st.heading} accessibilityRole="header">Offers</T>
+                  <T style={st.count}>{matches.length.toLocaleString('en-US')} found</T>
+                </View>
                 {pager}
-                {rows.map((r) => {
-                  const key = `${r.id}:${r.stack}`;
-                  return (
-                    <View key={key}>
-                      <Pressable onPress={() => setOpen(open === key ? '' : key)} accessibilityRole="button"
-                        accessibilityLabel={`${r.name}${r.stack ? ' stack' : ''}, from ${r.price} gil`} style={st.row}>
-                        <ItemIcon id={r.id} base={base} size={28} />
-                        <View style={{ flex: 1 }}>
-                          <T style={st.item} numberOfLines={1}>{r.name}{r.stack ? <T style={st.tag}>  stack</T> : null}</T>
-                          <T style={st.sub2}>{gearLine(r.level, r.jobs) ? `${gearLine(r.level, r.jobs)} · ` : ''}{r.count} for sale{r.usual ? ` · usually ${gilText(r.usual)}` : ''}</T>
-                        </View>
-                        <T style={st.price}>{gilText(r.price)}</T>
-                      </Pressable>
-                      {open === key ? <BuyPanel c={c} row={r} free={free} done={done} m={market} /> : null}
-                      {open === key && market && !hardcore ? <SellYours c={c} id={r.id} m={market} stacks={stacks} free={free} done={done} /> : null}
-                    </View>
-                  );
-                })}
+                <View style={st.ledger}>
+                  {rows.map((r) => {
+                    const key = `${r.id}:${r.stack}`;
+                    const expanded = open === key;
+                    const gear = gearLine(r.level, r.jobs);
+                    return (
+                      <View key={key}>
+                        <Pressable onPress={() => setOpen(open === key ? '' : key)} accessibilityRole="button"
+                          accessibilityLabel={`${r.name}${r.stack ? ' stack' : ''}, from ${r.price} gil`} accessibilityState={{ expanded }}
+                          onFocus={() => setFocusedRow(key)} onBlur={() => setFocusedRow('')}
+                          style={({ pressed }) => [st.row, (pressed || expanded) && st.rowPressed, focusedRow === key && st.rowFocused]}>
+                          <MarketIcon id={r.id} base={base} />
+                          <View style={st.rowMain}>
+                            <T style={st.item}>{r.name}{r.stack ? <T style={st.tag}> · Stack</T> : null}</T>
+                            <T style={st.where}>{r.count} for sale{r.usual ? ` · usually ${gilText(r.usual)}` : ''}</T>
+                            {gear ? <T style={st.where}>{gear}</T> : null}
+                          </View>
+                          <T style={st.price}>{gilText(r.price)}</T>
+                        </Pressable>
+                        {expanded ? <BuyPanel c={c} row={r} free={free} done={done} m={market} /> : null}
+                        {expanded && market && !hardcore ? <SellYours c={c} id={r.id} m={market} stacks={stacks} free={free} done={done} /> : null}
+                      </View>
+                    );
+                  })}
+                  {!rows.length ? <T style={st.none}>{market.on.length ? 'Nothing matches.' : 'Nothing is for sale right now.'}</T> : null}
+                </View>
                 {pager}
-                {!rows.length ? <T style={st.none}>{market.on.length ? 'Nothing matches.' : 'Nothing is for sale right now.'}</T> : null}
               </>
             ) : view === 'selling' ? (
               <>
-                <T style={st.sub}>On the auction house</T>
-                {market.mine.filter((r) => r[0] === c.name).map(([, id, stack, price, when], i) => (
-                  <View key={`m${i}`} style={st.row}>
-                    <ItemIcon id={id} base={base} size={28} />
-                    <T style={st.item} numberOfLines={1}>{nameIn(market, id)}{stack ? ' (stack)' : ''}</T>
-                    <T style={st.where}>{ago(when)}</T>
-                    <T style={st.price}>{gilText(price)}</T>
-                  </View>
-                ))}
-                {!market.mine.some((r) => r[0] === c.name) ? <T style={st.none}>Nothing listed. Sell from My bags.</T> : null}
-                <T style={[st.sub, { marginTop: 12 }]}>Sold</T>
-                {market.sales.filter((r) => r[0] === c.name).map(([, id, stack, price, when], i) => (
-                  <View key={`s${i}`} style={st.row}>
-                    <ItemIcon id={id} base={base} size={28} />
-                    <T style={st.item} numberOfLines={1}>{nameIn(market, id)}{stack ? ' (stack)' : ''}</T>
-                    <T style={st.where}>{ago(when)}</T>
-                    <T style={[st.price, { color: GOOD }]}>+{gilText(price)}</T>
-                  </View>
-                ))}
-                {!market.sales.some((r) => r[0] === c.name) ? <T style={st.none}>No sales yet. The gil of a sale waits in your delivery box.</T> : null}
+                <View style={st.listHeader}><T style={st.heading} accessibilityRole="header">On the auction house</T></View>
+                <View style={st.ledger}>
+                  {market.mine.filter((r) => r[0] === c.name).map(([, id, stack, price, when], i) => (
+                    <View key={`m${i}`} style={st.row}>
+                      <MarketIcon id={id} base={base} />
+                      <View style={st.rowMain}>
+                        <T style={st.item}>{nameIn(market, id)}{stack ? ' (stack)' : ''}</T>
+                        <T style={st.where}>{ago(when)}</T>
+                      </View>
+                      <T style={st.price}>{gilText(price)}</T>
+                    </View>
+                  ))}
+                  {!market.mine.some((r) => r[0] === c.name) ? <T style={st.none}>Nothing listed. Sell from My bags.</T> : null}
+                </View>
+                <View style={st.listHeader}><T style={st.heading} accessibilityRole="header">Sold</T></View>
+                <View style={st.ledger}>
+                  {market.sales.filter((r) => r[0] === c.name).map(([, id, stack, price, when], i) => (
+                    <View key={`s${i}`} style={st.row}>
+                      <MarketIcon id={id} base={base} />
+                      <View style={st.rowMain}>
+                        <T style={st.item}>{nameIn(market, id)}{stack ? ' (stack)' : ''}</T>
+                        <T style={st.where}>{ago(when)}</T>
+                      </View>
+                      <T style={[st.price, { color: C.enter }]}>+{gilText(price)}</T>
+                    </View>
+                  ))}
+                  {!market.sales.some((r) => r[0] === c.name) ? <T style={st.none}>No sales yet. The gil of a sale waits in your delivery box.</T> : null}
+                </View>
               </>
             ) : (
-              <>
+              <View style={st.ledger}>
                 {market.news.filter((r) => r[1] === c.name).slice().reverse().map(([when, , line], i) => (
-                  <T key={i} style={st.line}>• {line} <T style={st.where}>{ago(when)}</T></T>
+                  <View key={i} style={st.historyRow}>
+                    <T style={st.line}>{line}</T>
+                    <T style={st.where}>{ago(when)}</T>
+                  </View>
                 ))}
                 {!market.news.some((r) => r[1] === c.name) ? <T style={st.none}>Nothing yet: what your orders did shows here after PLAY.</T> : null}
-              </>
+              </View>
             )}
             <View style={{ alignItems: 'flex-start', marginTop: 10 }}><Btn small label="Refresh" onPress={reload} /></View>
           </Win>
@@ -539,34 +609,62 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
 }
 
 const st = StyleSheet.create({
-  wrap: { padding: 10, paddingBottom: 24 },
-  warn: { color: C.onWall, textShadowColor: C.onWallShadow, textShadowRadius: 3, textAlign: 'center', marginTop: 20 },
-  count: { fontSize: 12, color: C.dim },
-  pager: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingVertical: 8 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  chip: { backgroundColor: C.chipBg, borderRadius: 14, borderWidth: 1, borderColor: C.chipEdge, paddingHorizontal: 12, minHeight: 32, justifyContent: 'center' },
+  wrap: { width: '100%', maxWidth: 1040, alignSelf: 'center', padding: 14, paddingBottom: 28, gap: 12 },
+  pairWrap: { maxWidth: 620, paddingTop: 22 },
+  account: { padding: 13, gap: 10 },
+  accountLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 8 },
+  accountIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.paneEdge, borderRadius: 9, backgroundColor: C.paneBg },
+  accountIdentity: { flexGrow: 1, flexShrink: 1, flexBasis: 112, minWidth: 0 },
+  accountName: { fontFamily: C.titleFont, color: C.ink, fontSize: 20 },
+  balance: { alignItems: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: C.gilEdge, backgroundColor: C.gilBg },
+  balanceLabel: { fontSize: 12, color: C.gilText },
+  balanceValue: { fontSize: 15, fontFamily: F.bold, color: C.gilText, fontVariant: ['tabular-nums'] },
+  characters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, borderTopWidth: 1, borderTopColor: C.rowLine, paddingTop: 9 },
+  board: { padding: 12, gap: 8 },
+  ahTabs: { borderBottomWidth: 1, borderBottomColor: C.rowLine, paddingBottom: 3 },
+  count: { fontSize: 13, color: C.dim, fontVariant: ['tabular-nums'] },
+  pager: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingVertical: 4 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 11, minHeight: 46, borderRadius: 9, borderWidth: 1, borderColor: C.fieldEdge, backgroundColor: C.fieldBg },
+  searchField: { flex: 1, minWidth: 0, backgroundColor: 'transparent', borderWidth: 0 },
+  searchText: { minHeight: 44, paddingVertical: 9, color: C.ink },
+  focused: { borderColor: C.link },
+  filters: { ...WRAP, gap: 6 },
+  chip: { backgroundColor: C.chipBg, borderRadius: 8, borderWidth: 1, borderColor: C.chipEdge,
+    minHeight: 38, maxWidth: '100%', paddingVertical: 6, paddingHorizontal: 11, justifyContent: 'center' },
   chipOn: { backgroundColor: C.chipOn, borderColor: C.chipOnEdge },
-  chipText: { fontFamily: F.semi, fontSize: 13, color: C.chipText },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, minHeight: 44, borderBottomWidth: 1, borderBottomColor: C.rowLine },
-  item: { flex: 1, fontSize: 14.5 },
-  tag: { fontSize: 11.5, color: C.accent, fontFamily: F.semi },
-  sub2: { fontSize: 12, color: C.dim },
-  where: { fontSize: 11.5, color: C.dim, maxWidth: 90 },
-  qty: { fontFamily: F.semi, fontSize: 14, minWidth: 36, textAlign: 'right' },
-  price: { fontFamily: F.semi, fontSize: 14, textAlign: 'right' },
-  none: { color: C.dim, padding: 6 },
+  chipPressed: { opacity: 0.8 },
+  chipText: { fontFamily: F.semi, fontSize: 14, color: C.chipText },
+  chipTextOn: { color: C.chipOnText },
+  listHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 3, paddingHorizontal: 3 },
+  heading: { fontFamily: C.titleFont, fontSize: 17, color: C.accent },
+  ledger: { overflow: 'hidden', borderRadius: 9, borderWidth: 1, borderColor: C.paneEdge, backgroundColor: C.paneBg },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 8, paddingLeft: 7, paddingRight: 10, minHeight: 58,
+    borderLeftWidth: 3, borderLeftColor: 'transparent', borderBottomWidth: 1, borderBottomColor: C.rowLine },
+  rowPressed: { borderLeftColor: C.accent, backgroundColor: C.rowPressed },
+  rowFocused: { borderLeftColor: C.link },
+  rowArt: { width: 41, height: 41, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.rowLine, borderRadius: 7, backgroundColor: C.boxBg },
+  rowMain: { flex: 1, minWidth: 0, gap: 3 },
+  item: { fontSize: 15, fontFamily: F.semi, color: C.ink },
+  rowMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 7, rowGap: 2 },
+  tag: { fontSize: 12.5, color: C.accent, fontFamily: F.semi },
+  where: { fontSize: 12.5, color: C.dim },
+  qty: { fontFamily: F.bold, fontSize: 15, minWidth: 30, maxWidth: '42%', textAlign: 'right', color: C.accent, fontVariant: ['tabular-nums'] },
+  price: { fontFamily: F.bold, fontSize: 15, maxWidth: '42%', textAlign: 'right', color: C.accent, fontVariant: ['tabular-nums'] },
+  none: { color: C.dim, padding: 12 },
+  guidance: { fontSize: 13, color: C.dim, paddingHorizontal: 3 },
+  historyRow: { padding: 10, gap: 4, borderBottomWidth: 1, borderBottomColor: C.rowLine },
   note: { fontSize: 12.5, color: C.dim, marginTop: 8 },
   p: { fontSize: 14.5, lineHeight: 21 },
   small: { fontSize: 12.5, color: C.dim, marginVertical: 3 },
   sub: { fontFamily: F.bold, fontSize: 14, color: C.accent, marginVertical: 4 },
   line: { fontSize: 13.5, lineHeight: 19 },
-  panel: { padding: 10, marginVertical: 4, borderRadius: 4, borderWidth: 1, borderColor: C.chipEdge, backgroundColor: C.chipBg },
-  panelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 },
+  panel: { padding: 12, margin: 8, borderRadius: 8, borderWidth: 1, borderColor: C.chipEdge, backgroundColor: C.chipBg },
+  panelRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
   label: { fontFamily: F.semi, fontSize: 14 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepNum: { fontFamily: F.bold, fontSize: 16, minWidth: 24, textAlign: 'center' },
   detail: { marginBottom: 8, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: C.rowLine },
-  waitBox: { marginVertical: 6, padding: 8, borderRadius: 4, borderWidth: 1, borderColor: C.chipEdge },
-  noteBox: { padding: 10, marginBottom: 10, borderRadius: 4, backgroundColor: C.chipOn, borderWidth: 1, borderColor: C.chipOnEdge },
+  waitBox: { padding: 10, borderRadius: 8, borderWidth: 1, borderColor: C.chipEdge, backgroundColor: C.paneBg },
+  noteBox: { padding: 10, borderRadius: 8, backgroundColor: C.chipOn, borderWidth: 1, borderColor: C.chipOnEdge },
   noteText: { color: C.chipOnText, fontSize: 13.5 },
 });
