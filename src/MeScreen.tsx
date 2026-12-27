@@ -197,12 +197,15 @@ export function Profile({ c, pending, wide=false, gallery=false }: { c: Card; pe
           ))}
         </View>
         <T style={st.facts}>{c.quests} quests · {c.titles} titles · {c.keyitems} key items · {hours(c.playtime)} played</T>
+        {pending.some(p => p.count || p.tetra) ? (
+          <T style={st.info}>Queued rewards arrive when your world starts. If it is running, have everyone log out, press STOP in the launcher, wait for shutdown, then press PLAY.</T>
+        ) : null}
         {pending.some(p => p.count) ? (
-          <T style={st.info}>{pending.reduce((n, p) => n + p.count, 0)} catch(es) from this phone are waiting: they arrive in the delivery box at your next PLAY.</T>
+          <T style={st.info}>{pending.reduce((n, p) => n + p.count, 0)} catch(es) from this phone are waiting.</T>
         ) : null}
         {pending.some(p => p.tetra) ? (
           <T style={st.info}>Tetra Master: {pending.reduce((n, p) => n + (p.tetra?.gil || 0), 0).toLocaleString('en-US')} gil
-            {pending.some(p => p.tetra?.upgrades.length) ? ' and class-ups' : ''} from this phone arrive at your next PLAY.</T>
+            {pending.some(p => p.tetra?.upgrades.length) ? ' and class-ups' : ''} from this phone are queued.</T>
         ) : null}
         <View style={st.profileActions}>
           <Btn small primary wrap label="Open my page" onPress={open} style={st.action} />

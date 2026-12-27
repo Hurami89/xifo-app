@@ -233,7 +233,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
       update((d) => { if (d.outbox?.id === out.id) d.outbox = null; });
       setPending((p) => p.some((x) => x.id === out.id) ? p
         : [...p, { id: out.id, char: out.char, made: Date.now() / 1000, count: 0, skill: 0, gil: out.craft?.gil || 0, craft: out.craft }]);
-      setSending('Sent: it arrives at your next PLAY.');
+      setSending('Sent. Delivery is queued until your world starts.');
     } else {
       setSending(res.offline ? 'Offline: your crafts are kept and sent later.' : res.error || 'Not sent yet.');
     }
@@ -577,7 +577,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
       <ScrollView contentContainerStyle={st.wrap}>
         {head}
         <Win title="The shelf" right={<Btn small label="‹ Workbench" onPress={() => setView('bench')} style={st.headBtn} />}>
-          <T style={st.p}>Things you bought here, and results you chose to keep for more crafting. They are used before the things in {who}'s bags. Send them home and they wait in the delivery box at your next PLAY.</T>
+          <T style={st.p}>Things you bought here, and results you chose to keep for more crafting. They are used before the things in {who}'s bags. Send them home for delivery when your world starts.</T>
           <Pane>
             {stock.length ? stock.map(([id, n]) => (
               // (2026-12-08, TinyRhino: on a phone the name was squashed into one-letter columns beside three buttons)

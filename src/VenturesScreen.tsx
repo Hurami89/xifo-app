@@ -463,7 +463,7 @@ function Report({ v, camps, close, active }: { v: Venture; camps: Record<string,
             </View>
           ))}
           <T style={[st.small, { marginTop: 6, color: TH.dim }]}>
-            {v.applied ? 'Already in your game (EXP and gil). Some items wait for the next PLAY, depending on your storage settings.'
+            {v.applied ? 'EXP and gil are in your game. Depending on your storage settings, some items wait until your world starts again.'
               : 'Arrives in your game through the launcher. Items may go to the Ephemeral Moogle, XITrove or the delivery box.'}
           </T>
         </Pane>

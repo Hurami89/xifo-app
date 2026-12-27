@@ -221,7 +221,7 @@ function BuyPanel({ c, row, free, done, m }: { c: Card; row: AhRow; free: number
     const e = await send(c, { buys: [{ item: row.id, stack: row.stack ? 1 : 0, price, count: n, name: row.name }], sells: [] });
     setBusy(false);
     if (e) setErr(e);
-    else done(`Order sent: ${n} × ${row.name}${row.stack ? ' (stack)' : ''} at up to ${gilText(price)} each. It is bought at your next PLAY.`);
+    else done(`Order sent for ${n} × ${row.name}${row.stack ? ' (stack)' : ''} at up to ${gilText(price)} each. It runs when your world starts.`);
   };
   return (
     <View style={st.panel}>
@@ -314,7 +314,7 @@ function SellPanel({ c, s, m, free, done }: { c: Card; s: Stack; m: Market; free
     const e = await send(c, { buys: [], sells: [{ item: s.id, stack, price: p, count: n, bag: s.bag, name }] });
     setBusy(false);
     if (e) setErr(e);
-    else done(`Order sent: ${n} × ${name}${stack ? ' (stack)' : ''} listed for ${gilText(p)} each at your next PLAY.`);
+    else done(`Order sent for ${n} × ${name}${stack ? ' (stack)' : ''}. Listing for ${gilText(p)} each when your world starts.`);
   };
   return (
     <View style={st.panel}>
@@ -332,7 +332,7 @@ function SellPanel({ c, s, m, free, done }: { c: Card; s: Stack; m: Market; free
         {usualOf(stack) ? `  Usually ${gilText(usualOf(stack))}.` : ''}
       </T>
       {stack && s.bag !== 'XITrove' ? <T style={st.small}>A stack must be a full stack in one slot, as in the game.</T> : null}
-      {s.bag === 'XITrove' ? <T style={st.small}>Taken out of your XITrove at your next PLAY.</T> : null}
+      {s.bag === 'XITrove' ? <T style={st.small}>Taken out of your XITrove when your world starts.</T> : null}
       {err ? <T style={[st.small, { color: C.err }]}>{err}</T> : null}
       <View style={{ alignItems: 'flex-start', marginTop: 6 }}>
         <Btn small primary label={busy ? 'Sending…' : 'Sell'} disabled={busy || !p || !max || fee * n > free} onPress={sell} />
@@ -494,7 +494,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
         <>
           <Win title="" bodyStyle={st.board}>
             <Seg items={AH_VIEWS} value={view} onChange={setView} style={st.ahTabs} />
-            <T style={st.guidance}>As of {ago(market.at)}. Orders go home at your next PLAY, with the game's rules.</T>
+            <T style={st.guidance}>As of {ago(market.at)}. Orders follow the game's rules when your world starts.</T>
             {waiting.length ? (
               <View style={st.waitBox}>
                 <T style={st.sub}>Waiting for PLAY</T>

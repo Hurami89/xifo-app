@@ -236,7 +236,7 @@ export default function FishScreen({ cardsHint, goMe, active = true, visualsActi
       update((d) => { if (d.outbox?.id === out.id) d.outbox = null; });
       setPending((p) => p.some((x) => x.id === out.id) ? p   // (2026-12-03) a /me answer may already list it
         : [...p, { id: out.id, char: out.char, made: Date.now() / 1000, count: out.catches.reduce((n, c) => n + c.count, 0), skill: out.skill, gil: out.gil }]);
-      setSending('Sent: it arrives at your next PLAY.');
+      setSending('Sent. Delivery is queued until your world starts.');
     } else {
       setSending(res.offline ? 'Offline: your catches are kept and sent later.' : res.error || 'Not sent yet.');
     }
@@ -678,7 +678,7 @@ export default function FishScreen({ cardsHint, goMe, active = true, visualsActi
       <ScrollView contentContainerStyle={st.wrap}>
         {head}
         <Win title="Tackle Shop" right={<Btn small label="‹ Back" onPress={() => setView(save.zone ? 'spot' : 'where')} style={st.headBtn} />}>
-          <T style={st.p}>Paid with {who}'s gil (taken off at the next PLAY). Bait bought here stays in the app, on all your devices; lures are never used up.</T>
+          <T style={st.p}>Paid with {who}'s gil when your world starts. Bait bought here stays in the app on all your devices. Lures are never used up.</T>
           <Pane>
             {Object.entries(E.SHOP).map(([id, price]) => {
               const b = E.BAIT[id];

@@ -272,7 +272,7 @@ export default function TetraScreen({ active = true, goMe }: { active?: boolean;
                       disabled={deck.length < 5} onPress={() => playComputer(lv)} style={{ flex: 1 }} />
                   ))}
                 </View>
-                <Txt style={{ color: D.dim, fontSize: 12.5, marginTop: 6 }}>A perfect game pays double. Gil and class-ups reach {char.name} at your next PLAY.</Txt>
+                <Txt style={{ color: D.dim, fontSize: 12.5, marginTop: 6 }}>A perfect game pays double. Gil and class-ups reach {char.name} when your world starts.</Txt>
               </Panel>
               <Panel title="Duel another player">
                 <Btn label="Find an opponent" sub={lobby ? `${lobby.waiting} waiting, ${lobby.playing} playing` : undefined}
@@ -465,7 +465,7 @@ function Match({ game, kind, level, who, onQuit, onAgain }: { game: Game; kind: 
             </Text>
             {v.result.gil > 0 ? <Gold size={18} style={{ marginTop: 8 }}>+{n(v.result.gil)} gil</Gold> : null}
             {v.upgrades.map((u) => <Text key={u.uid} style={[st.small, { color: D.good }]}>{R.cardName(u.id)} is now class {u.type}!</Text>)}
-            {(v.result.gil > 0 || v.upgrades.length) && who ? <Text style={[st.small, { marginTop: 4, textAlign: 'center' }]}>It reaches {who.name} at your next PLAY.</Text> : null}
+            {(v.result.gil > 0 || v.upgrades.length) && who ? <Text style={[st.small, { marginTop: 4, textAlign: 'center' }]}>It reaches {who.name} when your world starts.</Text> : null}
             <View style={[st.row, { marginTop: 14 }]}>
               <Btn label={kind === 'pvp' ? 'Find another' : 'Play again'} onPress={onAgain} style={{ flex: 1 }} />
               <Btn label="Back" onPress={onQuit} style={{ flex: 1 }} />
