@@ -100,9 +100,9 @@ export async function claim(code: string): Promise<{ ok?: boolean; names?: strin
   return call('/claim', { code });
 }
 
-export async function me(): Promise<{ cards?: Card[]; pending?: Pending[]; market?: Market | null; error?: string; unpaired?: boolean; offline?: boolean }> {
+export async function me(canCache: () => boolean = () => true): Promise<{ cards?: Card[]; pending?: Pending[]; market?: Market | null; error?: string; unpaired?: boolean; offline?: boolean }> {
   const out = await call('/me');
-  if (out.cards) await setJSON('armory.me', { cards: out.cards, pending: out.pending || [], market: out.market || null, at: Date.now() });
+  if (out.cards && canCache()) await setJSON('armory.me', { cards: out.cards, pending: out.pending || [], market: out.market || null, at: Date.now() });
   return out;
 }
 
@@ -133,7 +133,7 @@ export type Report = { id: string; char: string; catches: { item: number; count:
   tetra?: { gil: number; wins: number; played: number; upgrades: { uid: number; id: number; type: string }[] };
   craft?: CraftPart; market?: MarketOrders };
 
-export async function sendReport(r: Report): Promise<{ ok?: boolean; error?: string; offline?: boolean }> {
+export async function sendReport(r: Report): Promise<{ ok?: boolean; again?: boolean; error?: string; offline?: boolean }> {
   return call('/fish', r);
 }
 

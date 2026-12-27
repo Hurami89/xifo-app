@@ -4,7 +4,7 @@
 // match in game"). Pick one of your characters and a real recipe; Biscuit works the crystal for 30 seconds and the
 // server's own rules decide the result (src/crafting/engine.ts). Materials come from the character's carried bags and
 // from the shelf here (things bought or kept in the app). Results, materials used, skill-ups and gil spent are sent to
-// xiforever.com and arrive with the character at the launcher's next PLAY (delivery box, skills, bags, gil).
+// xiforever.com and arrive with the character when the launcher starts the world.
 // With Auto on it keeps crafting; while the app is closed that time is crafted when it opens again (at most
 // E.CATCHUP_HOURS, until the materials or the gil run out).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -53,6 +53,21 @@ const partOf = (b: E.Bench): CraftPart => ({
 });
 const hasWork = (b: E.Bench) => b.n > 0 || b.gil > 0 || (b.earned || 0) > 0 || Object.keys(b.made).length > 0 || Object.keys(b.used).length > 0 || b.skill.some((v) => v !== 0);
 
+// An item on the shelf stays there. Only acknowledged reports are in the world's queue.
+export function craftDelivery(pending: Pending[], retry: Report | null, bench: E.Bench) {
+  const queued = pending.filter((p) => p.craft);
+  const count = queued.reduce((n, p) => n + (p.craft?.made || []).reduce((m, c) => m + c.count, 0), 0);
+  const unsent = !!retry || hasWork(bench);
+  const lines: string[] = [];
+  if (unsent) lines.push('Some changes still need to sync. Use Send now when connected.');
+  if (queued.length) {
+    lines.push('Queued crafting and gil changes apply when your world starts. Logging out alone does not import them.');
+    if (count) lines.push(`Check XITrove if enabled, Mog House storage and the delivery box for ${count} item${count === 1 ? '' : 's'}.`);
+    lines.push('If the world is running, have everyone log out. Press STOP in the launcher, wait for shutdown, then press PLAY.');
+  }
+  return { unsent, message: lines.join(' ') };
+}
+
 // Name searches always span all skill levels, within the character's available content.
 // (2026-12-22) The Sell results button: off, to an NPC (+1 kept), auction house (+1 kept), auction house (everything).
 // +1 results are kept unless the player picks "everything", so a lucky synth is never sold by accident.
@@ -98,6 +113,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
   const [lines, setLines] = useState<Line[]>([]);
   const [base, setBase] = useState(LINKS.website);
   const [sending, setSending] = useState('');
+  const sendingFor = useRef(new Set<string>());
   const [burst, setBurst] = useState<Burst>(null);
   const [tick, setTick] = useState(0);
   const [find, setFind] = useState('');
@@ -116,36 +132,43 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
   const sendTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastMe = useRef(0);
 
-  const refresh = useCallback(async () => {
+  // Keep cards and the queue from the same snapshot. A late read must not undo a send.
+  const revision = useRef(0);
+  const refresh = useCallback(async (hint?: Card[] | null) => {
     lastMe.current = Date.now();
-    const out = await me();
+    const request = ++revision.current;
+    const current = () => revision.current === request;
+    if (request === 1) {
+      const cached = await cachedMe();
+      if (!current()) return null;
+      if (cached) { setCards(cached.cards); setPending(cached.pending || []); }
+      else if (hint) setCards(hint);
+    }
+    const out = await me(current);
+    if (!current()) return null;
     if (out.unpaired) setUnpaired(true);
-    if (out.cards) { setCards(out.cards); setPending(out.pending || []); setUnpaired(false); }
+    if (out.cards && Array.isArray(out.pending)) {
+      setCards(out.cards);
+      setPending(out.pending);
+      setUnpaired(false);
+    }
     return out;
   }, []);
-  useEffect(() => {
-    if (!cardsHint) return;
-    setCards(cardsHint);
-    cachedMe().then((c) => { if (c) setPending(c.pending || []); }).catch(() => {});
-  }, [cardsHint]);
+  useEffect(() => { void refresh(cardsHint); }, [cardsHint, refresh]);
+  useEffect(() => { setWho((w) => w || cards?.[0]?.name || null); }, [cards]);
   useEffect(() => { siteUrl().then(setBase).catch(() => {}); }, []);
-  useEffect(() => {
-    (async () => {
-      const cached = await cachedMe();
-      if (cached && !cards) { setCards(cached.cards); setPending(cached.pending); }
-      const out = await refresh();
-      setWho((w) => w || (out.cards || cached?.cards || [])[0]?.name || null);
-    })();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // the character changes in the game: a fresh card each time this screen comes up (at most once a minute)
   useEffect(() => { if (active && Date.now() - lastMe.current > 60000) refresh(); }, [active, refresh]);
 
   useEffect(() => {
     if (!who) return;
+    let obsolete = false;
     setLoadedFor(null);
+    setSending('');
     saveFor.current = null;
     (async () => {
       const got = await getJSON<Save>('craft.' + who, fresh());
+      if (obsolete) return;
       const s: Save = { ...fresh(), ...got, bench: { ...E.freshBench(), ...(got.bench || {}) } };
       saveRef.current = s;
       saveFor.current = who;
@@ -153,6 +176,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
       setLines([]);
       setLoadedFor(who);
     })();
+    return () => { obsolete = true; };
   }, [who]);
 
   const card = cards?.find((c) => c.name === who) || null;
@@ -217,25 +241,51 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
 
   // ------------------------------------------------------------------ sending to the character
   const flush = useCallback(async () => {
-    const s = saveRef.current;
     const name = saveFor.current;
-    if (!name || (!s.outbox && !hasWork(s.bench))) return;
-    if (!s.outbox) {
-      update((d) => {
-        d.outbox = { id: newId(), char: name, catches: [], skill: 0, gil: 0, gilFound: 0, bait: [], craft: partOf(d.bench) };
-        d.bench = { ...E.freshBench(), stock: d.bench.stock };
-      });
-    }
-    const out = saveRef.current.outbox!;
-    setSending('Sending to your character...');
-    const res = await sendReport(out);
-    if (res.ok) {
-      update((d) => { if (d.outbox?.id === out.id) d.outbox = null; });
-      setPending((p) => p.some((x) => x.id === out.id) ? p
-        : [...p, { id: out.id, char: out.char, made: Date.now() / 1000, count: 0, skill: 0, gil: out.craft?.gil || 0, craft: out.craft }]);
-      setSending('Sent. Delivery is queued until your world starts.');
-    } else {
-      setSending(res.offline ? 'Offline: your crafts are kept and sent later.' : res.error || 'Not sent yet.');
+    if (!name || sendingFor.current.has(name)) return;
+    sendingFor.current.add(name);
+    try {
+      // A retry keeps its original id. A second pass picks up work saved behind it.
+      for (let pass = 0; pass < 2; pass++) {
+        const s = saveRef.current;
+        if (saveFor.current !== name || (!s.outbox && !hasWork(s.bench))) return;
+        if (!s.outbox) {
+          update((d) => {
+            d.outbox = { id: newId(), char: name, catches: [], skill: 0, gil: 0, gilFound: 0, bait: [], craft: partOf(d.bench) };
+            d.bench = { ...E.freshBench(), stock: d.bench.stock };
+          });
+        }
+        const out = saveRef.current.outbox!;
+        if (out.char !== name) return;
+        setSending('Sending to your character...');
+        const res = await sendReport(out);
+        let queued = true;
+        if (res.ok && res.again) {
+          // The hub returns "again" for both queued and already imported reports.
+          const snapshot = await refresh();
+          if (!snapshot?.cards || !Array.isArray(snapshot.pending)) {
+            if (saveFor.current === name && saveRef.current.outbox?.id === out.id) {
+              setSending('Report received. Could not check the queue. Use Send now to retry the same report.');
+            }
+            return;
+          }
+          queued = snapshot.pending.some((p) => p.char === name && p.id === out.id);
+        } else if (res.ok) {
+          revision.current++;
+          setPending((p) => p.some((x) => x.id === out.id) ? p
+            : [...p, { id: out.id, char: out.char, made: Date.now() / 1000, count: 0, skill: 0, gil: out.craft?.gil || 0, craft: out.craft }]);
+        }
+        // A late reply belongs to the original save. The hub can acknowledge that id again on return.
+        if (saveFor.current !== name || saveRef.current.outbox?.id !== out.id) return;
+        if (!res.ok) {
+          setSending(res.offline ? 'Offline. Your crafts are saved for retry.' : res.error || 'Not sent yet.');
+          return;
+        }
+        update((d) => { d.outbox = null; });
+        setSending(queued ? 'Sent. Crafting changes apply when your world starts.' : 'Report received. It is no longer in the queue.');
+      }
+    } finally {
+      sendingFor.current.delete(name);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const soon = () => {
@@ -429,7 +479,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
 
   // ------------------------------------------------------------------ screens
   if (unpaired && !cards?.length) {
-    return <ScrollView contentContainerStyle={st.wrap}><PairBox onPaired={async () => { const o = await refresh(); if (o.cards) setWho(o.cards[0]?.name || null); }} /></ScrollView>;
+    return <ScrollView contentContainerStyle={st.wrap}><PairBox onPaired={async () => { const o = await refresh(); if (o?.cards) setWho(o.cards[0]?.name || null); }} /></ScrollView>;
   }
   if (!cards || !cards.length || !card) {
     return (
@@ -454,6 +504,9 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
       {sending ? <T style={st.sending}>{sending}</T> : null}
     </View>
   );
+  if (loadedFor !== who) {
+    return <View style={st.wrap}>{head}<T style={st.note}>Loading crafting data...</T></View>;
+  }
   if (!now) {
     return (
       <ScrollView contentContainerStyle={st.wrap}>
@@ -468,8 +521,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
   const x = now;
   const have = (id: number) => E.holding(x, id);
   const shelfCount = Object.values(save.bench.stock).reduce((n, v) => n + v, 0);
-  const onWay = pendingFor.reduce((n, p) => n + (p.craft?.made || []).reduce((m, c) => m + c.count, 0), 0)
-    + Object.values(save.bench.made).reduce((n, v) => n + v, 0) + (outbox?.craft?.made || []).reduce((n, c) => n + c.count, 0);
+  const delivery = craftDelivery(pendingFor, outbox, save.bench);
 
   if (view === 'recipes') {
     const tab = save.tab;
@@ -598,8 +650,9 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
               </View>
             )) : <T style={st.none}>The shelf is empty.</T>}
           </Pane>
-          {stock.length ? <Btn label="Send everything home" onPress={() => { update((d) => { E.sendHome(d.bench); }); say('Everything on the shelf is on its way home.', 'info'); flush(); }} style={{ marginTop: 8 }} /> : null}
-          <T style={[st.note, { marginTop: 10 }]}>{onWay ? `${onWay} item${onWay === 1 ? '' : 's'} on the way to ${who}'s delivery box.` : 'Nothing is on its way home right now.'}</T>
+          {stock.length ? <Btn label="Send everything home" onPress={() => { update((d) => { E.sendHome(d.bench); }); flush(); }} style={{ marginTop: 8 }} /> : null}
+          {delivery.unsent ? <Btn label="Send now" onPress={() => flush()} style={{ marginTop: 8 }} /> : null}
+          <T style={[st.note, { marginTop: 10 }]}>{delivery.message || 'No crafting changes waiting.'}</T>
         </Win>
       </ScrollView>
     );
@@ -694,8 +747,9 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
         )}
         <View style={st.tools}>
           <Btn small label={`Shelf${shelfCount ? ` (${shelfCount})` : ''}`} onPress={() => setView('shelf')} wrap style={st.tool} />
-          <Btn small label={onWay ? `Send now (${onWay} on the way)` : 'Send now'} onPress={() => flush()} wrap style={st.tool} />
+          <Btn small label="Send now" onPress={() => flush()} disabled={!delivery.unsent} wrap style={st.tool} />
         </View>
+        {delivery.message ? <T style={st.note}>{delivery.message}</T> : null}
         {mode >= 1 && mode <= 3 ? <T style={st.note}>Hardcore: the shop sells only what guild and NPC shops sell (no auction house).</T> : null}
         <View style={st.feed}>
           {lines.slice(-12).map((l) => (
