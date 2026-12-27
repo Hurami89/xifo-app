@@ -18,27 +18,34 @@ export default function ToolGear({ game, card, base, crafts, locked, onBonus }: 
   const [worn, setWorn] = useState<Worn>({});
   const [loadedFor, setLoadedFor] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const profile = who ? `gear.${game}.${who}` : '';
+  const ready = !!profile && loadedFor === profile;
 
   useEffect(() => {
-    if (!who) return;
+    setOpen(null);
+    setLoadedFor('');
+    if (!profile) return;
     let gone = false;
-    getJSON<Worn>(`gear.${game}.${who}`, {}).then((w) => { if (!gone) { setWorn(w || {}); setLoadedFor(who); } }).catch(() => {});
+    getJSON<Worn>(profile, {}).then((w) => { if (!gone) { setWorn(w || {}); setLoadedFor(profile); } });
     return () => { gone = true; };
-  }, [game, who]);
+  }, [profile]);
+  useEffect(() => { if (locked) setOpen(null); }, [locked]);
 
-  const bonus = useMemo(() => (loadedFor === who ? bonusOf(game, worn, owned, mjob, mlvl) : NO_BONUS), [game, worn, owned, mjob, mlvl, loadedFor, who]);
+  const bonus = useMemo(() => (ready ? bonusOf(game, worn, owned, mjob, mlvl) : NO_BONUS), [game, worn, owned, mjob, mlvl, ready]);
   const key = JSON.stringify(bonus);
   useEffect(() => { onBonus(bonus); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const put = (slot: string, id: number | null) => {
+    if (locked || !ready) return;
     const next = { ...worn };
     if (id) next[slot] = id; else delete next[slot];
     setWorn(next);
     setOpen(null);
-    if (who) setJSON(`gear.${game}.${who}`, next);
+    setJSON(profile, next);
   };
 
-  if (!card) return null;
+  // A selection made before the next read completes could copy the previous character's other slots.
+  if (!card || !ready) return null;
   const slots = SLOTS[game];
   const any = slots.some((s) => fits(game, s, owned, mjob, mlvl, {}).length);
   const total = game === 'fish'
@@ -77,7 +84,7 @@ export default function ToolGear({ game, card, base, crafts, locked, onBonus }: 
               );
             })}
           </View>
-          {open ? (
+          {open && !locked ? (
             <View style={st.list}>
               {fits(game, slots.find((s) => s.key === open)!, owned, mjob, mlvl, worn).map((id) => {
                 const g = TOOL_GEAR[String(id)];

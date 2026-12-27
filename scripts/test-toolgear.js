@@ -27,7 +27,8 @@ const gsApron = byName("Goldsmith's Apron"), gsRing = byName("Goldsmith's Ring")
 ok(gloves && waders && anglerBody && gsApron && gsRing && specs, 'the pieces are in the table');
 ok(G.TOOL_GEAR[waders].fish === 2 && G.TOOL_GEAR[gloves].fish === 1, 'Waders +2, gloves +1 fishing');
 ok(G.TOOL_GEAR[gsApron].craft[2] === 1 && G.TOOL_GEAR[gsRing].ring === 2, 'Goldsmithing apron +1, Goldsmith\'s Ring');
-ok(!Object.keys(G.TOOL_GEAR).some((k) => (Number(k) >= 18200 && k !== '25725') || G.TOOL_GEAR[k].level > 75), 'era gear only (and our own)');
+const extras = [23033, 23867, 23868, 23869, 25725, 26406]; // Forever pieces and Kupo Shield
+ok(!Object.keys(G.TOOL_GEAR).some((k) => (Number(k) >= 18200 && !extras.includes(Number(k))) || G.TOOL_GEAR[k].level > 75), 'era gear and supported extras only');
 ok(G.TOOL_GEAR['25725'] && G.TOOL_GEAR['25725'].fish === 1 && G.TOOL_GEAR['25725'].slot === 32, 'the Forever Beta Shirt: Fishing +1 on the body');
 
 const fishSlots = G.SLOTS.fish, slot = (game, key) => G.SLOTS[game].find((s) => s.key === key);
@@ -46,7 +47,16 @@ ok(b.fish === 2, 'gear no longer owned stops counting');
 ok(G.fits('craft', slot('craft', 'ring2'), [gsRing], 1, 1, { ring1: gsRing }).length === 0, 'a ring in one slot is not offered for the other');
 b = G.bonusOf('craft', { body: gsApron, head: specs, ring1: gsRing }, [gsApron, specs, gsRing], 1, 1);
 ok(b.craft[2] === 2 && b.ring[2] && !b.ring[1], 'Goldsmithing +2 and the ring');
-ok(fishSlots.length === 4, 'four fishing slots');
+ok(fishSlots.map(s => s.key).join() === 'main,head,neck,body,hands,legs,feet', 'fishing slots include the pole, patch and torque');
+ok(slot('fish', 'neck').mask === 512 && slot('craft', 'neck').mask === 512 && slot('craft', 'sub').mask === 2, 'neck and sub masks');
+ok(G.bonusOf('fish', { neck: 10925 }, [10925], 1, 75).fish === 2, "Fisher's Torque gives Fishing +2");
+ok(G.bonusOf('fish', { neck: 10925 }, [10925], 1, 74).fish === 0, "Fisher's Torque requires level 75");
+for (let c = 0; c < 8; c++) {
+  const torque = 10948 + c;
+  const result = G.bonusOf('craft', { neck: torque, sub: 26406 }, [torque, 26406], 1, 70);
+  ok(result.craft.every((v, i) => v === (c === i ? 5 : 3)), 'Kupo Shield and torque ' + torque);
+}
+ok(G.bonusOf('craft', { sub: 26406, neck: 10948 }, [10948], 1, 69).craft.every(v => !v), 'unowned shield and underlevel torque give no bonus');
 
 // the engine: gear raises the skill a recipe is measured against, not the real skill
 const r = E.RECIPES.find((x) => x.skills.length === 1 && x.skills[0][0] === 2 && x.skills[0][1] >= 8 && x.skills[0][1] <= 20);
