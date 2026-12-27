@@ -74,13 +74,29 @@ function Settings({ close, update, setUpdate, gallery, onGallery, showBar, onSho
     </View>
   );
   return (
-    <Pressable style={[StyleSheet.absoluteFill, st.shade]} onPress={close} accessibilityLabel="Close settings">
-      <Pressable style={[st.sheet, { paddingBottom: insets.bottom + 10 }]} onPress={() => {}}>
+    <View style={[StyleSheet.absoluteFill, st.shade]}>
+      {/* Keep outside taps separate from the scroll gesture inside the sheet. */}
+      <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel="Close settings" />
+      <View style={[st.sheet, Platform.OS === 'android' && { height: '86%' }, { paddingBottom: insets.bottom + 10 }]}>
         <View style={st.sheetHead}>
           <T style={st.sheetTitle}>Settings</T>
           <IconBtn name="close" label="Close" onPress={close} size={18} color={TH.dim} />
         </View>
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 6 }}>
+        <ScrollView style={Platform.OS === 'android' ? { flex: 1 } : undefined}
+          contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 6 }}>
+          {/* Keep the update action reachable even before the first swipe on short displays. */}
+          {Platform.OS === 'android' ? (
+            <View style={{ marginTop: 8, alignItems: 'flex-start' }}>
+              {update ? (
+                <Btn small primary label={`Update to ${update.tag}`} onPress={() => installUpdate(update, setUpNote)} />
+              ) : (
+                <Btn small label="Check for updates" onPress={checkNow} />
+              )}
+              {upNote ? <T style={[st.setText, { marginTop: 4 }]}>{upNote}</T> : null}
+              {update ? <T style={[st.setText, { marginTop: 4 }]}>Version {update.tag} is out (you have {APP_VERSION}). It installs over this one and keeps your pairing.</T> : null}
+            </View>
+          ) : null}
+
           <T style={st.setHead}>Sound</T>
           {row('Sound effects', sound.fx, setFx)}
           {row('Game music', sound.music, setMusic)}
@@ -105,17 +121,6 @@ function Settings({ close, update, setUpdate, gallery, onGallery, showBar, onSho
           <T style={st.setHead}>About</T>
           <T style={st.setText}>Game screenshots from WE ARE VANA’DIEL © SQUARE ENIX.</T>
           <T style={st.setText}>XIFO app {APP_VERSION}. Free and open source (GPL-3.0). An unofficial fan project, not affiliated with Square Enix.</T>
-          {Platform.OS === 'android' ? (
-            <View style={{ marginTop: 8, alignItems: 'flex-start' }}>
-              {update ? (
-                <Btn small primary label={`Update to ${update.tag}`} onPress={() => installUpdate(update, setUpNote)} />
-              ) : (
-                <Btn small label="Check for updates" onPress={checkNow} />
-              )}
-              {upNote ? <T style={[st.setText, { marginTop: 4 }]}>{upNote}</T> : null}
-              {update ? <T style={[st.setText, { marginTop: 4 }]}>Version {update.tag} is out (you have {APP_VERSION}). It installs over this one and keeps your pairing.</T> : null}
-            </View>
-          ) : null}
 
           <Pressable onPress={() => setMore((v) => !v)} accessibilityRole="button" accessibilityLabel="For testing" hitSlop={6}>
             <T style={[st.setHead, { marginBottom: 0 }]}>For testing {more ? '▴' : '▾'}</T>
@@ -130,8 +135,8 @@ function Settings({ close, update, setUpdate, gallery, onGallery, showBar, onSho
             </View>
           ) : null}
         </ScrollView>
-      </Pressable>
-    </Pressable>
+      </View>
+    </View>
   );
 }
 
