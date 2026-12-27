@@ -228,6 +228,101 @@ static void render(View &view, int index, bool preview) {
     }
 }
 
+static void checkStable(bool preview) {
+    // Hearts and sparkles may leave the stall. They must never cross its frame.
+    memset(upper,0,sizeof upper);
+    for (int tick=0;tick<stablegrid::frameCount;++tick)
+        stablePortrait({upper,400},13,44,4,0,7,unsigned(tick));
+    for (int x=0;x<400;++x) for (int y=0;y<240;++y) {
+        if (x>=13 && x<213 && y>=44 && y<160) continue;
+        const uint8_t *p=upper+3*(x*240+239-y);
+        assert(!p[0] && !p[1] && !p[2]);
+    }
+    const std::string sample=R"({
+        "now":1760104520,"waiting":[{"action":"watch"}],"results":[],"notes":[],
+        "char":{"name":"Sample","at":1760103200,"enabled":true,"firstName":"Sunny","lastName":"Sky",
+            "stage":4,"day":42,"location":1,"color":0,"sex":1,"strength":140,"endurance":224,
+            "discernment":91,"receptivity":132,"affection":246,"energy":78,"hunger":151,
+            "conditions":16,"lockedPlan":11,"foods":[{"id":4545,"count":2}],
+            "extras":[{"key":"progress","a":7,"b":0,"c":0,"label":""},{"key":"shop","a":4545}]}})";
+    const auto read=[](const std::string &json){
+        Stable b;
+        return Reader(json.data(),json.size()).readStable(b,"sample");
+    };
+    assert(read(sample) && read(R"({"char":null})"));
+    for (size_t i=0;i<sample.size();++i) assert(!read(sample.substr(0,i)));
+    assert(!read("{}") && !read(sample+"x") && !read(R"({"char":null,"error":"forbidden"})"));
+    assert(!read(R"({"char":null,"char":null})") && !read(R"({"char":{"name":"Sample"}})"));
+    const auto replace=[&](const char *what,const char *with){
+        return std::string(sample).replace(sample.find(what),strlen(what),with);
+    };
+    assert(!read(replace("Sample","Other")) && !read(replace("Sample","Samplex")));
+    assert(!read(replace("\"stage\":4","\"stage\":8")) && !read(replace("\"energy\":78","\"energy\":101")));
+    assert(!read(replace("\"color\":0","\"color\":5")) && !read(replace("\"day\":42","\"day\":0")));
+    assert(!read(replace("\"a\":7","\"a\":2147483648")) && !read(replace("\"lockedPlan\":11","\"lockedPlan\":13")));
+    static Network n;
+    static View v;
+    v.tab=1; v.roster=&n.roster; v.stable=&n.stable;
+    assert(v.key(Key::B)==Action::None && !v.inStable);
+    n.startStable(0); assert(!n.busy());
+    fake::status=200; fake::result=CURLE_OK; fake::claim=R"({"ok":true})";
+    fake::me=R"({"cards":[{"name":"Other","mlvl":1,"mjob":1},{"name":"Sample","mlvl":72,"mjob":1}]})";
+    char code[]="AB2345";
+    n.start(code); assert(n.poll(true) && n.paired() && n.roster.count==2);
+    const int posts=fake::posts,gets=fake::gets;
+    v.paired=true; v.key(Key::Right); assert(v.selected==1);
+    v.local=Local::Loaded; assert(!v.hasStable() && v.key(Key::B)==Action::None);
+    v.local=Local::Closed;
+    Card &c=n.roster.cards[1];
+    c.dead=true; n.startStable(1); assert(!n.busy() && !v.hasStable());
+    c.dead=false; c.mode=6; n.startStable(1); assert(!n.busy() && !v.hasStable());
+    c.plus=true; assert(v.hasStable());
+    c.name[1]='&'; n.startStable(1); assert(!n.busy() && !v.hasStable());
+    c.name[1]='a'; n.startStable(2); n.startStable(-1); assert(!n.busy());
+    assert(v.touch(231,155)==Action::Stable && v.inStable);
+    fake::stable=sample;
+    n.startStable(v.selected); n.startStable(0); // a second request cannot change the target
+    v.busy=n.busy(); assert(v.busy && !n.poll() && v.key(Key::A)==Action::None);
+    assert(v.touch(44,200)==Action::None && !v.stablePanel().report);
+    render(v,-1,false);
+    assert(n.poll(true) && n.stableStatus==State::Loaded && n.roster.count==2 && fake::stableGets==1);
+    v.busy=false;
+    const Stable &b=n.stable;
+    assert(b.reported && b.enabled && b.traits==7 && b.stage==4 && b.sex==1 && b.plan==11 && b.waiting==1);
+    assert(b.hunger==151 && b.energy==78 && b.strength==140 && b.now-b.at==1320);
+    render(v,6,preview);
+    assert(v.key(Key::Left)==Action::None && v.selected==1);
+    assert(v.touch(35,194)==Action::Stable && v.touch(250,197)==Action::None && !v.inStable);
+    assert(v.key(Key::B)==Action::Stable && v.key(Key::B)==Action::None && !v.inStable);
+    v.key(Key::Left); assert(!v.stablePanel().report); v.key(Key::Right);
+    assert(v.key(Key::B)==Action::Stable);
+    for (int stage=0;stage<=7;++stage) {
+        n.stable.stage=stage;
+        for (int color=0;color<5;++color) {
+            n.stable.color=color;
+            v.advance(v.now+937);
+            render(v,-1,false);
+        }
+    }
+    v.touch(135,14); assert(v.tab==2 && !v.inStable && v.key(Key::B)==Action::None);
+    fake::stable=R"({"char":null,"now":42})";
+    n.startStable(1); assert(!b.reported && n.poll(true) && n.stableStatus==State::Loaded && !b.reported);
+    fake::stable=replace("\"enabled\":true","\"enabled\":false");
+    n.startStable(1); assert(n.poll(true) && n.stableStatus==State::Loaded && b.reported && !b.enabled);
+    fake::stable=replace("Sample","Other");
+    n.startStable(1); assert(n.poll(true) && n.stableStatus==State::Unexpected && !b.reported);
+    fake::status=503;
+    n.startStable(1); assert(n.poll(true) && n.stableStatus==State::Unavailable);
+    fake::result=CURLE_SSL_CONNECT_ERROR;
+    n.startStable(1); assert(n.poll(true) && n.stableStatus==State::Tls && n.status==State::Loaded && n.paired());
+    assert(n.roster.count==2 && !strcmp(c.name,"Sample"));
+    fake::result=CURLE_OK; fake::status=403; fake::stable=R"({"error":"unpaired"})";
+    n.startStable(1); assert(n.poll(true) && n.status==State::Forgotten && !n.paired() && !n.roster.count && !b.reported);
+    assert(fake::posts==posts && fake::gets==gets && fake::stableGets==7);
+    n.shutdown();
+    puts("PASS: stable eligibility, bounded reports, authenticated GET, failures, controls and eight stages in five colors");
+}
+
 int main(int argc,char **) {
     const bool preview=argc>1;
     FILE *parity=fopen("parity.bin","wb"); assert(parity);
@@ -237,6 +332,7 @@ int main(int argc,char **) {
     checkLocal();
     checkNetwork();
     checkLink();
+    checkStable(preview);
     View v;
     v.roster=&roster; v.paired=true; v.now=1730000000000LL;
     v.fishing.begin("test-fishing.sav");

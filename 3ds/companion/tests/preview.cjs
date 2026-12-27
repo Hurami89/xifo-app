@@ -12,7 +12,7 @@ function chunk(type,data) {
   const payload=Buffer.concat([Buffer.from(type),data]);
   return Buffer.concat([u32(data.length),payload,u32(zlib.crc32(payload))]);
 }
-for (const [i,name] of ['weather','character','squad','guide','fishing','ventures'].entries()) {
+for (const [i,name] of ['weather','character','squad','guide','fishing','ventures','stable'].entries()) {
   const src=fs.readFileSync('display-'+i+'.bgr');
   const width=800, height=988, stride=width*3+1;
   const dst=Buffer.alloc(height*stride);

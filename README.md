@@ -4,16 +4,18 @@
 
 The phone app for [XI: Forever Offline](https://github.com/Hurami89/xi-forever-offline). Five tabs:
 
-- **Home**: the newest version and the start of its patch notes, who is in the chat room, The Hub, the Hall of Hardcore and links.
+- **Home** has release notes, community links, World and the offline Wiki.
 - **Chat**: Stinkshell, the one chat room shared by players in game, on xiforever.com and on phones (you show as `mobile: Name`).
 - **Play** includes Fishing, Ventures, Craftzilla, Cards, Crystal Boy, Gambits, Weather and [Chocobo Raising](wiki/chocobo-raising.md). In the stable, Biscuit tends the bird that belongs to your selected character. Care goes through the paired launcher to the game, which checks inventory, updates your bird and sends back the result.
-- **Wiki**: the guide, built in so it works offline, refreshed from this repo's `wiki/` folder whenever you're online.
+- **Market** shows the auction house from the last launcher sync. For chocobo food and care supplies, open Chocobo Raising under Play.
 - **Me**: your characters as the launcher synced them (pair the phone with PAIR APP on the launcher's Characters page).
 
 **Get it:**
 - **No install, any device:** [xiforever.com/app](https://xiforever.com/app)
 - **Android:** [XIFO.apk](https://github.com/Hurami89/xifo-app/releases/latest/download/XIFO.apk). Open it on your phone and allow installing from your browser when asked. Updates install over the old version, and the app tells you when there's a new one.
-- **Windows / Linux:** the newest release's `XIFO-Setup-<version>.exe` or `XIFO-<version>.AppImage`. The PC app shows the live xiforever.com/app, so it is always up to date.
+- **Windows / Linux:** the newest release's `XIFO-Setup-<version>.exe` or `XIFO-<version>.AppImage`. The desktop app loads [xiforever.com/app](https://xiforever.com/app). Reopen it online after a web update.
+- **iPhone, iPad and Mac** can use the same web app. Open the hosted app online before going offline. Reading the guide works offline. Live stable actions need a connection.
+- **[New 3DS companion](3ds/companion/README.md)** includes a read-only Chocobo Raising view for paired characters. Use Play on the phone, web or desktop app for care, purchases and breeding.
 
 Four looks, behind the gear at the top right (Settings): **Dark Fantasy** (the default), **Online 2003**, **Vana'diel 2006** and **Frutiger Aero**. A look is colours, lettering and pictures; the layout is the same in all four (`src/Desktop.tsx` is the frame, `src/ui.tsx` the parts, `src/theme.ts` the looks).
 
@@ -21,7 +23,7 @@ Four looks, behind the gear at the top right (Settings): **Dark Fantasy** (the d
 Edit or add a page in `wiki/` (markdown) and list it in `wiki/index.json`. Phones pick up the change the next time they open the WIKI tab; the next APK also carries it inside. Pictures: `![](banner_1)` ... `banner_5`, `hub`, `hc_cards`, `hc_iron`, `hc_steel`, `hc_silver`, `hc_random`.
 
 ## Releasing (one tag updates everywhere)
-Raise `version` and `android.versionCode` in `app.json`, commit, and push a tag (`v1.2.0`). The *Release* workflow builds the Android APK, the Windows and Linux PC apps (`desktop/`, Electron) and the web version, and publishes them as one release. The hub (`dev/armory/update_app_web.py` in the kit repo) puts the web version on xiforever.com/app within 10 minutes; the PC app shows that page, so it updates with it; Android shows "a new version is out". The release key comes from the repo's Actions secrets (`XIFO_KEYSTORE_BASE64`, `XIFO_KEYSTORE_PASSWORD`, `XIFO_KEY_ALIAS`, `XIFO_KEY_PASSWORD`).
+Keep the version in `app.json`, `package.json` and the lockfile root in sync. Increase `android.versionCode` in `app.json`. The same version tag also starts the [New 3DS companion build](3ds/release/README.md). The *Release* workflow builds the Android APK, the Windows and Linux PC apps (`desktop/`, Electron) and the web version, and publishes them as one release. The hub (`dev/armory/update_app_web.py` in the kit repo) puts the web version on xiforever.com/app within 10 minutes; the PC app shows that page, so it updates with it; Android shows "a new version is out". The release key comes from the repo's Actions secrets (`XIFO_KEYSTORE_BASE64`, `XIFO_KEYSTORE_PASSWORD`, `XIFO_KEY_ALIAS`, `XIFO_KEY_PASSWORD`).
 
 On a PC: `npm install`, then `npm run wiki` and `npx expo start` to try it in Expo Go or a browser.
 

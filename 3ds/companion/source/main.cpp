@@ -37,6 +37,9 @@ void action(Action a) {
             if (network.paired()) network.start(nullptr);
             else if (keyboard(buf,sizeof buf,true)) network.start(buf);
             break;
+        case Action::Stable:
+            if (view.hasStable()) network.startStable(view.selected);
+            break;
         case Action::Forget: network.forget(); break;
         default: break;
     }
@@ -62,6 +65,8 @@ void render() {
         network.status==State::Loaded && !network.kept ? "ARMORY SNAPSHOT  /  LINK NOT SAVED" : message(network.status);
     view.busy=network.busy();
     view.paired=network.paired();
+    view.stableError=network.stableStatus==State::Loaded ? nullptr : message(network.stableStatus);
+    if (!view.hasStable()) view.inStable=false;
     view.top({gfxGetFramebuffer(GFX_TOP,GFX_LEFT,nullptr,nullptr),400});
     view.bottom({gfxGetFramebuffer(GFX_BOTTOM,GFX_LEFT,nullptr,nullptr),320});
     gfxFlushBuffers();
@@ -78,6 +83,7 @@ int main() {
     view.fishing.begin("sdmc:/3ds/XIFO/fishing.sav");
     view.ventures.load("sdmc:/3ds/XIFO/ventures.dat");
     view.roster=&network.roster;
+    view.stable=&network.stable;
     bool linked=network.recall(linkFile);
     hidSetRepeatParameters(22,6);
     int frame=0, saveAfter=0;
@@ -102,7 +108,7 @@ int main() {
             view.diskError=!view.prefs.write(preferences);
             view.save=view.diskError;
         }
-        if (keys || updated || frame%(view.tab>=4 ? 2 : 12)==0) render();
+        if (keys || updated || frame%(view.tab>=4 ? 2 : view.inStable ? 5 : 12)==0) render();
         frame=(frame+1)%60;
         gspWaitForVBlank();
     }

@@ -32,7 +32,8 @@ struct CURL {
 namespace fake {
 inline int result=CURLE_OK;
 inline long status=200;
-inline int posts=0, gets=0;
+inline int posts=0, gets=0, stableGets=0;
+inline std::string stable;
 inline std::string claim=R"({"ok":true})";
 inline std::string me=R"({"cards":[{"name":"Sample","mlvl":72,"mjob":1}]})";
 }
@@ -61,16 +62,19 @@ inline int curl_easy_perform(CURL *c) {
     assert(c->minimum==CURL_SSLVERSION_TLSv1_2);
     assert(c->auth=="X-Armory-Phone: abababababababababababababababab");
     const bool post=!c->body.empty();
+    const bool stable=c->url=="https://xiforever.com/armory/api/stable?char=Sample";
     if (post) {
         assert(c->url=="https://xiforever.com/armory/api/claim");
         assert(c->body==R"({"code":"AB2345"})");
         ++fake::posts;
+    } else if (stable) {
+        ++fake::stableGets;
     } else {
         assert(c->url=="https://xiforever.com/armory/api/me");
         ++fake::gets;
     }
     if (fake::result!=CURLE_OK) return fake::result;
-    auto &s=post ? fake::claim : fake::me;
+    auto &s=post ? fake::claim : stable ? fake::stable : fake::me;
     const size_t first=s.size()/2;
     if (c->write(s.data(),1,first,c->ctx)!=first) return 23;
     return c->write(s.data()+first,1,s.size()-first,c->ctx)==s.size()-first ? CURLE_OK : 23;

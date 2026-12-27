@@ -45,13 +45,17 @@ build/ventures_data.hpp: FORCE
 	@mkdir -p build
 	$(PYTHON) tools/import_ventures.py --app "$(XIFO_APP)" --output "$@"
 
+build/stable_grid.hpp: FORCE
+	@mkdir -p build
+	$(PYTHON) tools/import_stable.py --app "$(XIFO_APP)" --output "$@"
+
 build/romfs/ca.pem: FORCE
 	@mkdir -p build/romfs
 	@grep -q -- '-----BEGIN CERTIFICATE-----' "$(XIFO_CA)"
 	@! grep -q -- 'PRIVATE KEY' "$(XIFO_CA)"
 	cp "$(XIFO_CA)" "$@"
 
-XIFO.elf: source/main.cpp $(wildcard source/*.hpp) build/generated.hpp build/fishing_data.hpp build/ventures_data.hpp
+XIFO.elf: source/main.cpp $(wildcard source/*.hpp) build/generated.hpp build/fishing_data.hpp build/ventures_data.hpp build/stable_grid.hpp
 	$(CXX) $(CXXFLAGS) -specs=3dsx.specs $< -L$(CTRULIB)/lib -L$(PORTLIBS)/lib \
 		-Wl,--start-group $(CURL_LIBS) -lctru -lm -Wl,--end-group -o $@
 

@@ -7,7 +7,7 @@
 #include "link.hpp"
 
 namespace xifo {
-enum class State { Waiting, Loaded, Rejected, Forgotten, Tls, Offline, Unexpected, TooLarge };
+enum class State { Waiting, Loaded, Rejected, Forgotten, Tls, Offline, Unexpected, TooLarge, Unavailable };
 inline const char *message(State status) {
     switch (status) {
         case State::Waiting: return "PAIR FROM LAUNCHER > CHARACTERS";
@@ -17,6 +17,7 @@ inline const char *message(State status) {
         case State::Tls: return "TLS FAILED  /  CHECK SYSTEM DATE";
         case State::Offline: return "OFFLINE  /  CHECK WI-FI AND RETRY";
         case State::TooLarge: return "ARMORY REPLY EXCEEDS 6 MIB";
+        case State::Unavailable: return "STABLE NOT AVAILABLE ON THIS HUB";
         default: return "ARMORY REPLY NOT RECOGNIZED";
     }
 }
@@ -29,8 +30,9 @@ class Network {
         bool overflow=false;
     };
     struct Task {
-        char key[33]{}, code[7]{};
+        char key[33]{}, code[7]{}, target[21]{};
         Roster next{};
+        Stable stable{};
         State result=State::Offline;
     } task;
     Thread worker=nullptr;
@@ -64,6 +66,12 @@ class Network {
         curl_slist *headers=auth ? curl_slist_append(auth,"Content-Type: application/json") : nullptr;
         State result=State::Offline;
         const char *url=claim ? "https://xiforever.com/armory/api/claim" : "https://xiforever.com/armory/api/me";
+        char query[96];
+        if (*t.target) {
+            // Only alphabetic character names from the linked roster can reach this GET.
+            snprintf(query,sizeof query,"https://xiforever.com/armory/api/stable?char=%s",t.target);
+            url=query;
+        }
         // Explicit CA bundle in the binary. Never follow redirects, trust SD
         // certificates, use a proxy or fall back to an unverified connection.
         if (reply.data && headers &&
@@ -91,9 +99,11 @@ class Network {
             // may say 403 too, and the saved link must outlive those.
             else if (status==403) result=reply.bytes && *reply.data=='{' ? State::Forgotten : State::Offline;
             else if (reply.overflow) result=State::TooLarge;
+            else if (*t.target && (status==503 || status==404)) result=State::Unavailable;
             else if (rc==CURLE_OK && status==200) {
                 Reader reader(reply.data,reply.bytes);
                 if (claim) result=reader.claimed() ? State::Loaded : State::Rejected;
+                else if (*t.target) result=reader.readStable(t.stable,t.target) ? State::Loaded : State::Unexpected;
                 else result=reader.read(t.next) ? State::Loaded : State::Unexpected;
             }
         }
@@ -116,6 +126,8 @@ class Network {
 public:
     Roster roster{};
     State status=State::Waiting;
+    Stable stable{};
+    State stableStatus=State::Waiting;
     bool busy() const { return worker!=nullptr; }
     bool paired() const { return *key!=0; }
     bool kept=false;    // the link in memory is also on the card
@@ -131,6 +143,8 @@ public:
         if (busy()) return;
         wipe(key,sizeof key);
         wipe(&roster,sizeof roster);
+        wipe(&stable,sizeof stable);
+        stableStatus=State::Waiting;
         status=State::Waiting;
         kept=false;
     }
@@ -139,11 +153,20 @@ public:
         close();
         if (file) SavedLink::drop(file);
     }
-    void start(char *input) {
+    void startStable(int index) {
+        if (!busy() && paired() && index>=0 && index<roster.count && Stable::eligible(roster.cards[index]))
+            begin(nullptr,roster.cards[index].name);
+    }
+    void start(char *input) { begin(input,nullptr); }
+private:
+    void begin(char *input,const char *target) {
         if (busy()) return;
         if (!paired() && (!input || !normalizeCode(input))) { status=State::Rejected; return; }
+        State &channel=target ? stableStatus : status;
+        wipe(&stable,sizeof stable);
+        stableStatus=State::Waiting;
         if (!ready) {
-            status=State::Offline;
+            channel=State::Offline;
             socMemory=static_cast<u32*>(memalign(0x1000,1024*1024));
             if (!socMemory || R_FAILED(socInit(socMemory,1024*1024))) { free(socMemory); socMemory=nullptr; return; }
             // devkitPro's 3ds-mbedtls calls sslcGenerateRandomData for TLS.
@@ -154,24 +177,29 @@ public:
             ready=true;
         }
         task.result=State::Offline;
+        if (target) snprintf(task.target,sizeof task.target,"%s",target);
         if (paired()) memcpy(task.key,key,sizeof key);
         else memcpy(task.code,input,sizeof task.code);
         worker=threadCreate(run,&task,128*1024,0x31,-2,false);
-        if (!worker) { wipe(&task,sizeof task); status=State::Offline; }
+        if (!worker) { wipe(&task,sizeof task); channel=State::Offline; }
     }
+public:
     bool poll(bool wait=false) {
         // A zero-timeout poll may return a positive timeout Result. Only zero
         // gives the UI ownership of the worker's response and credentials.
         if (!busy() || threadJoin(worker,wait ? UINT64_MAX : 0)!=0) return false;
         threadFree(worker); worker=nullptr;
-        if (task.result==State::Forgotten) forget();
-        else {
+        if (task.result==State::Forgotten) { forget(); status=State::Forgotten; }
+        else if (*task.target) {
+            stableStatus=task.result;
+            if (stableStatus==State::Loaded) stable=task.stable;
+        } else {
+            status=task.result;
             const bool fresh=!paired() && *task.key;
             memcpy(key,task.key,sizeof key);
             if (fresh) kept=file && SavedLink::save(file,key);
             if (task.result==State::Loaded) roster=task.next;
         }
-        status=task.result;
         wipe(&task,sizeof task);
         return true;
     }

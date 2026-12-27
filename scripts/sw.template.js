@@ -94,7 +94,7 @@ async function page(req, u) {
     const r = await Promise.race([fetch(req), timeout(6000)]);
     if (r.ok || r.status < 500) return r;
   } catch { /* offline: fall through */ }
-  const saved = await caches.match(req, { ignoreSearch: true }) ||
+  const saved = await savedFile(req, u) ||
     await caches.match(url('./'), { cacheName: SHELL }) || await caches.match(url('./'));
   return saved || new Response('<!doctype html><meta charset="utf-8"><title>XI: Forever Offline</title>' +
     '<body style="background:#0A1030;color:#e9ecf7;font-family:sans-serif;padding:2em">' +
@@ -109,10 +109,20 @@ function kind(path) {
   return SHELL;
 }
 
+// The previous release stays installed for already open windows. A search
+// across all caches checks that older copy first, even for /app/ itself.
+async function savedFile(req, u) {
+  if (kind(u.pathname) === SHELL) {
+    const current = await caches.match(req, { cacheName: SHELL, ignoreSearch: true });
+    if (current) return current;
+  }
+  return caches.match(req, { ignoreSearch: true });
+}
+
 // Code, fonts, pictures: the saved copy when there is one (their names change when they change), else the network,
 // and pictures and sounds fetched that way are kept for next time.
 async function file(req, u) {
-  const saved = await caches.match(req, { ignoreSearch: true });
+  const saved = await savedFile(req, u);
   if (saved) return saved;
   const r = await fetch(req);
   const where = kind(u.pathname);

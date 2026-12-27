@@ -14,6 +14,7 @@ Start `3ds/XIFO/XIFO.3dsx` from the Homebrew Launcher. Pick your local UTC offse
 
 On Me, use a private six-character Armory pairing code or press X to read a resident's saved roster on the same system. Never post codes, SD files or logs. Newer companion builds keep the Armory link on this console until you forget it. Older ones ask for a new code at each start.
 
+- **Chocobo Raising** shows your latest stable report. On **Me**, choose a paired Armory character with left or right and press B or tap **Stable**. A refreshes and B goes back. Use the game or the main XIFO app for care. A local roster file has no stable report.
 - **Fishing** starts with a Willow Fishing Rod and Little Worms. Use the arrows to select a spot or tackle. Y changes Auto or Manual. A casts, B stops and X opens the catch log. Follow the lit direction in Manual. Auto catches up on elapsed time for up to seven days.
 - **Ventures** works with volunteers, a paired squad or a resident snapshot. Pick up to six mates. Use X to choose a camp, left or right to change it and up or down for duration. Choose the one-minute trial and press A twice to send. X triggers one skillchain at 55% enemy HP or less. A collects the report once the party returns. Close and reopen the app partway through another trip to check recovery.
 - Back up the whole `3ds/XIFO` folder to keep your journals. Do not change the system clock during a trip.

@@ -21,6 +21,7 @@ with tempfile.TemporaryDirectory(dir=ROOT) as sandbox:
 
     run(sys.executable, ROOT / "tools/import_app.py", "--app", app, "--output", "generated.hpp")
     run(sys.executable, ROOT / "tools/import_fishing.py", "--app", app, "--output", "fishing_data.hpp")
+    run(sys.executable, ROOT / "tools/import_stable.py", "--app", app, "--output", "stable_grid.hpp")
     run(sys.executable, ROOT / "tools/import_ventures.py", "--app", app, "--output", "ventures_data.hpp",
         *(["--kit", args.kit.resolve()] if args.kit else []))
     if args.art or args.previews:

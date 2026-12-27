@@ -1,7 +1,7 @@
 {
   "name": "XI: Forever Offline",
   "short_name": "XIFO",
-  "description": "The XI: Forever Offline companion: your characters, the auction house, Stinkshell chat, VanaSync, fishing, Craftzilla and the wiki.",
+  "description": "The XI: Forever Offline companion includes Chocobo Raising, Ventures, fishing, Craftzilla, character profiles, the auction house, Stinkshell chat, VanaSync and the wiki.",
   "id": "/app/",
   "start_url": "/app/",
   "scope": "/app/",

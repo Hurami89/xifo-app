@@ -3,10 +3,11 @@
 #include "pixels.hpp"
 #include "weather.hpp"
 #include "armory.hpp"
+#include "stable.hpp"
 #include "local.hpp"
 
 namespace xifo {
-enum class Action { None, Refresh, Forget, Search, OpenLocal };
+enum class Action { None, Refresh, Forget, Search, OpenLocal, Stable };
 enum class Key { Previous, Next, Left, Right, Up, Down, A, B, X, Y, Select };
 } // namespace xifo
 #include "fishing.hpp"
@@ -33,7 +34,7 @@ inline constexpr Guide guides[]={
         "Use left / right to select another character.",
         "On SQUAD, use up / down to page through members.",
         "Refresh after the launcher uploads a new snapshot.",
-        "Manage your squad from the game client."}},
+        "Paired? B in ME opens your stable report."}},
     {"HUB AND TRANSFER",{
         "Use the game launcher for Play on another device.",
         "Follow its instructions for source and target.",
@@ -50,6 +51,9 @@ struct View {
     int oldOffset=0;
     int64_t now=0;
     const Roster *roster=nullptr;
+    const Stable *stable=nullptr;
+    const char *stableError=nullptr;
+    bool inStable=false;
     bool paired=false, busy=false;
     Local local=Local::Closed;
     Card snapshot{};
@@ -60,10 +64,18 @@ struct View {
         if (local==Local::Loaded) return &snapshot;
         return roster && selected>=0 && selected<roster->count ? &roster->cards[selected] : nullptr;
     }
+    bool hasStable() const {
+        return tab==1 && paired && local==Local::Closed && card() && Stable::eligible(*card());
+    }
+    StablePanel stablePanel() const {
+        const char *owner=card()->name;
+        const bool match=stable && (!stable->reported || stable->matches(owner));
+        return {match && !busy && !stableError ? stable : nullptr,owner,stableError,busy};
+    }
     int pageCount() const { return card() && card()->count ? (card()->count+4)/5 : 1; }
     void openSettings() { oldOffset=prefs.offset; setting=true; askForget=false; }
     void commitSettings() { prefs.configured=true; save=true; setting=false; }
-    void changeTab(int delta) { tab=wrap(tab+delta,6); askForget=false; }
+    void changeTab(int delta) { tab=wrap(tab+delta,6); askForget=false; inStable=false; }
     void advance(int64_t utc) {
         now=utc;
         if (!setting && tab==4) fishing.tick(now);
@@ -100,6 +112,10 @@ struct View {
         if (k==Key::Select) openSettings();
         else if (k==Key::Previous) changeTab(-1);
         else if (k==Key::Next) changeTab(1);
+        else if (inStable) {
+            if (k==Key::B || !hasStable()) inStable=false;
+            else if (k==Key::A && !busy) return Action::Stable;
+        }
         else if (tab==4) {
             constexpr char buttons[]="  LRUDABXY ";
             fishing.tick(now);
@@ -114,6 +130,7 @@ struct View {
         else {
             if (h && card() && local!=Local::Loaded) { selected=wrap(selected+h,roster->count); page=0; }
             if (v && tab==2) page=wrap(page+v,pageCount());
+            if (k==Key::B && hasStable() && !busy) { inStable=true; return Action::Stable; }
             if (k==Key::A && !busy) {
                 if (local==Local::Loaded) return Action::OpenLocal;
                 if (local!=Local::Closed) closeLocal();
@@ -137,16 +154,24 @@ struct View {
         } else if (askForget) {
             if (y>=124 && y<178) return key(x<160 ? Key::B : Key::A);
         } else if (y<46) changeTab(x*6/320-tab);
+        else if (inStable) {
+            if (y>=178 && y<217) return key(x<160 ? Key::A : Key::B);
+        }
         else if (tab==4 && y>=48) { fishing.tick(now); fishing.touch(x,y); }
         else if (tab==5 && y>=48) ventures.touch(x,y,card(),now);
         else if (tab==3) { if (y>=50 && y<218) guide=(y-50)/42; }
         else if (y>=50 && y<92) return key(x<160 ? Key::Left : Key::Right);
         else if (y>=94 && y<135 && (tab==0 || tab==2)) return key(x<160 ? Key::Up : Key::Down);
-        else if (y>=141 && y<184) return key(tab==0 && x>=200 ? Key::Y : Key::A);
+        else if (y>=141 && y<184) return key(hasStable() && x>=160 ? Key::B : tab==0 && x>=200 ? Key::Y : Key::A);
         else if (y>=186 && y<219) return key(tab==0 ? Key::Select : paired && local!=Local::Loaded && x>=160 ? Key::Y : Key::X);
         return Action::None;
     }
     void top(Screen s) const {
+        if (!setting && inStable && hasStable()) {
+            const unsigned tick=now>0 ? unsigned((now*stablegrid::fps/1000)%stablegrid::frameCount) : 0u;
+            stablePanel().top(s,tick);
+            return;
+        }
         if (!setting && tab==4) { fishing.top(s); return; }
         if (!setting && tab==5) { ventures.top(s,card(),now); return; }
         char buf[96];
@@ -322,6 +347,7 @@ struct View {
             }
         }
         if (tab==4 || tab==5) return;
+        if (inStable && hasStable()) { stablePanel().bottom(s); return; }
         if (tab==3) {
             for (int i=0;i<4;++i) s.button(8,50+42*i,304,37,guides[i].title,i==guide);
         } else if (tab==0) {
@@ -346,7 +372,10 @@ struct View {
                 }
             } else s.center(160,71,"XIFOREVER.COM  /  ARMORY",ivory);
             if (tab==1 || !card()) s.center(160,110,busy ? "SYNC IN PROGRESS" : local!=Local::Closed ? localMessage(local) : status,blue);
-            s.button(8,141,304,39,busy ? "CONNECTING..." : local==Local::Loaded ? "A   RELOAD SD FILE" : paired ? "A   REFRESH" : "A   ENTER PAIRING CODE",!busy);
+            if (!busy && hasStable()) {
+                s.button(8,141,148,39,"A   REFRESH");
+                s.button(164,141,148,39,"B   STABLE",true);
+            } else s.button(8,141,304,39,busy ? "CONNECTING..." : local==Local::Loaded ? "A   RELOAD SD FILE" : paired ? "A   REFRESH" : "A   ENTER PAIRING CODE",!busy);
             if (!busy && paired && local!=Local::Loaded) {
                 s.button(8,187,148,30,"X   FORGET LINK");
                 s.button(164,187,148,30,"Y   3DS SNAPSHOT");

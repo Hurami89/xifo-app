@@ -243,7 +243,8 @@ def package(root, product, tag, repository, commit):
                   "Keep the 3ds/xinet and 3ds/xizone folders. This ZIP contains no game data or server.\n\n")
     else:
         about += ("Try Weather and the field guide offline. Fishing and Ventures are practice only.\n"
-                  "Your journals stay on this SD card. There are no live rewards, items or XP.\n\n")
+                  "Your journals stay on this SD card. There are no live rewards, items or XP.\n"
+                  "For a read-only Chocobo Raising report, pair the Armory and press B on Me.\n\n")
     about += ("Installation\n"
               "1. Back up your homebrew SD card. Extract this ZIP on a computer.\n"
               "2. Merge the 3ds folder into the root of the card. Keep existing saves and settings.\n"

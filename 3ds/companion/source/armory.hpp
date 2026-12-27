@@ -25,6 +25,32 @@ struct Roster {
     bool limited=false;
     Card cards[MaxCharacters]{};
 };
+struct Stable {
+    char owner[21]{}, first[25]{}, last[25]{};
+    bool reported=false, enabled=false;
+    int64_t now=0, at=0;
+    int stage=0, day=0, location=0, color=0, sex=0, plan=0, traits=0;
+    int strength=0, endurance=0, discernment=0, receptivity=0, affection=0, energy=0, hunger=0;
+    int waiting=0;
+    uint32_t conditions=0;
+    static bool eligible(const Card &c) {
+        if (c.dead || (c.mode==6 && !c.plus)) return false;
+        const size_t n=strlen(c.name);
+        if (n<3 || n>15) return false;
+        for (char ch:c.name) {
+            if (!ch) break;
+            if (!(ch>='a' && ch<='z') && !(ch>='A' && ch<='Z')) return false;
+        }
+        return true;
+    }
+    bool matches(const char *name) const {
+        const auto lower=[](char ch){ return ch>='A' && ch<='Z' ? ch+32 : int(ch); };
+        for (int i=0;;++i) {
+            if (lower(owner[i])!=lower(name[i])) return false;
+            if (!name[i]) return i>0;
+        }
+    }
+};
 inline const char *job(int n) { return n>0 && n<=22 ? JOBS[n-1] : "---"; }
 inline void wipe(void *p, size_t n) {
     volatile unsigned char *v=static_cast<volatile unsigned char *>(p);
@@ -39,7 +65,7 @@ inline bool normalizeCode(char *buf) {
     return true;
 }
 
-// Bounded, forward-only reader for /me. Skip the large market, gear and bag
+// Bounded, forward-only reader for /me and /stable. Skip market, gear and bag
 // subtrees in place. No allocation proportional to the number of JSON nodes.
 class Reader {
     const char *p, *end;
@@ -190,6 +216,48 @@ class Reader {
             return common(k,c);
         }) && c.name[0] && c.level && c.job;
     }
+    bool extras(Stable &b) {
+        int count=0;
+        return array([&](){
+            if (++count>192) return false;
+            char key[18]{};
+            int a=0;
+            if (!object([&](const char *k){
+                if (!strcmp(k,"key")) return string(key,sizeof key);
+                if (!strcmp(k,"a")) return integer(a,2147483647);
+                return skip();
+            })) return false;
+            if (!strcmp(key,"progress")) b.traits=a&7;
+            return true;
+        });
+    }
+    bool bird(Stable &b) {
+        struct Field { const char *key; int &value; int limit; };
+        const Field fields[]={
+            {"stage",b.stage,7},{"day",b.day,65535},{"location",b.location,3},
+            {"color",b.color,4},{"sex",b.sex,1},{"lockedPlan",b.plan,12},
+            {"strength",b.strength,255},{"endurance",b.endurance,255},
+            {"discernment",b.discernment,255},{"receptivity",b.receptivity,255},
+            {"affection",b.affection,255},{"energy",b.energy,100},{"hunger",b.hunger,255}
+        };
+        unsigned seen=0;
+        constexpr unsigned count=sizeof fields/sizeof fields[0];
+        return object([&](const char *k){
+            if (!strcmp(k,"name")) return !*b.owner && string(b.owner,sizeof b.owner) && *b.owner;
+            if (!strcmp(k,"firstName")) return string(b.first,sizeof b.first);
+            if (!strcmp(k,"lastName")) return string(b.last,sizeof b.last);
+            if (!strcmp(k,"extras")) return extras(b);
+            for (unsigned i=0;i<count;++i) if (!strcmp(k,fields[i].key)) {
+                if (seen&(1u<<i)) return false;
+                seen|=1u<<i;
+                return integer(fields[i].value,fields[i].limit);
+            }
+            if (!strcmp(k,"enabled")) { seen|=1u<<count; return boolean(b.enabled); }
+            if (!strcmp(k,"at")) { seen|=2u<<count; return integer(b.at,1LL<<40); }
+            if (!strcmp(k,"conditions")) { seen|=4u<<count; return integer(b.conditions,0xffffffffu); }
+            return skip();
+        }) && seen==(8u<<count)-1 && (!b.stage || b.day);
+    }
     bool finished() { space(); return p==end; }
 public:
     Reader(const char *s, size_t n):p(s),end(s+n) {}
@@ -199,6 +267,20 @@ public:
             && ok && finished();
     }
     // Caller supplies empty staging storage, committed only on success.
+    bool readStable(Stable &b,const char *owner) {
+        bool seen=false;
+        return object([&](const char *k){
+            if (!strcmp(k,"error")) return false;
+            if (!strcmp(k,"now")) return integer(b.now,1LL<<40);
+            if (!strcmp(k,"waiting")) return array([&](){ return ++b.waiting<=40 && skip(); });
+            if (strcmp(k,"char")) return skip();
+            if (seen) return false;
+            seen=true;
+            if (literal("null")) return true;
+            b.reported=true;
+            return bird(b) && b.matches(owner);
+        }) && seen && finished();
+    }
     bool read(Roster &out) {
         bool seen=false;
         return object([&](const char *k){
