@@ -4,7 +4,7 @@ import { getRandomBytes } from 'expo-crypto';
 import { call } from '../armory';
 import { getJSON, setJSON } from '../store';
 
-export type RosterMate = { slot: number; name: string; race: number; face: number; weapon?: number; job: number; sjob: number; level: number; exp: number;
+export type RosterMate = { slot: number; jobRef?: string; name: string; race: number; face: number; weapon?: number; job: number; sjob: number; level: number; exp: number;
   levels?: Record<string, number>; allowed?: number[]; pending?: boolean };   // (2026-11-28) for changing jobs here
 export type RosterChar = { name: string; mates: RosterMate[]; at: number; unlocked?: number[] };
 export type CampMob = { name: string; lo: number; hi: number; look: string };
@@ -36,4 +36,4 @@ export const start = (body: { id: string; char: string; slots: number[]; camp: s
 export const recall = (id: string) => call('/ventures/recall', { id });
 export const markSeen = (id: string) => call('/ventures/seen', { id });
 // (2026-11-28, Watts) a mate's main and support job; the launcher puts it in the game at its next look
-export const setJob = (body: { char: string; slot: number; job: number; sjob: number }) => call('/ventures/setjob', body);
+export const setJob = (body: { char: string; slot: number; jobRef?: string | null; job: number; sjob: number }) => call('/ventures/setjob', body);

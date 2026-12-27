@@ -345,7 +345,7 @@ function Jobs({ char, m, close }: { char: RosterChar; m: RosterMate; close: (cha
   const oldLauncher = !m.levels;
   const save = async () => {
     setBusy(true);
-    const res = await setJob({ char: char.name, slot: m.slot, job, sjob: sjob === job ? 0 : sjob });
+    const res = await setJob({ char: char.name, slot: m.slot, jobRef: m.jobRef ?? null, job, sjob: sjob === job ? 0 : sjob });
     setBusy(false);
     if (res.error) { setErr(res.error); sfx('miss', 0.5); return; }
     sfx('select');
