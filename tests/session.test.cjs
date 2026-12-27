@@ -67,12 +67,13 @@ function setup(prefs = null, extra = [], reserve = () => {}) {
 }
 
 // (2026-12-25) thirteen with Vana After Hours (A007): 14 more songs, all of them Radio songs
-test('Thirteen collections, one shared Radio identity per song, and retired previews remain inert', () => {
+// (2026-12-26) fourteen with The Dunes (A008): 6 more Radio songs; Battle Themes gained 4 tracks, none of them in Radio
+test('Fourteen collections, one shared Radio identity per song, and retired previews remain inert', () => {
   const { player: s, loads } = setup(null, previews.map(id => ({ ...songs[0], id, source: null })));
-  assert.equal(albums.length, 13);
-  assert.equal(songs.length, 100);
-  assert.equal(playable.length, 76);
-  assert.equal(new Set(playable).size, 76);
+  assert.equal(albums.length, 14);
+  assert.equal(songs.length, 110);
+  assert.equal(playable.length, 82);
+  assert.equal(new Set(playable).size, 82);
   assert.equal(new Set(allRows).size, 12);
   assert.deepEqual(s.pool, playable);
   assert.equal(s.tracks.size, songs.length + spots.length + episodes.length);
@@ -96,17 +97,19 @@ test('NØX plays in track order, stops after 灯火 (EVERLIGHT), and preserves l
   assert.deepEqual(s.pool.filter(id => ids.includes(id)), ids.slice(1));
   assert.equal(nox.info.artist, 'NØX');
   assert.equal(nox.info.album, 'また、ヴァナ・ディールで。｜See You Again in Vana’diel');
+  // (2026-12-26, J's Title and Artist Consistency handoff) 03, 06 and 07 carry their Japanese titles
   assert.deepEqual(nox.tracks.map(t => t.title), [
-    'HELLO, FOREVER!', 'おはよう、世界！ (Good Morning, World!)', 'LINK//HEART',
-    '君と歩いた道 (The Road We Walked Together)', '風を追いかけて (CHASE THE WIND!)', 'CRYSTAL LINE',
-    'EMPTY MIRROR', '灯火 (EVERLIGHT)',
+    'HELLO, FOREVER!', 'おはよう、世界！ (Good Morning, World!)', '心をつないで (LINK//HEART)',
+    '君と歩いた道 (The Road We Walked Together)', '風を追いかけて (CHASE THE WIND!)', 'クリスタルライン (CRYSTAL LINE)',
+    '虚ろな鏡 (EMPTY MIRROR)', '灯火 (EVERLIGHT)',
   ]);
+  assert.ok(nox.tracks.every(t => t.aliases.includes('NOX')));              // the older credit of 01-04 still finds them
   // (2026-12-23) every song shows the album's one cover
   assert.ok(nox.tracks.every(t => t.art === nox.info.art));
   s.start('Album', ids);
   for (const no of [1,2,3,4,5,6,7,8]) {
     assert.equal(s.current.no, no);
-    assert.equal(s.current.artist, no <= 4 ? 'NOX' : 'NØX');
+    assert.equal(s.current.artist, 'NØX');                                     // (2026-12-26) all eight; NOX is an alias
     finish();
   }
   assert.deepEqual(loads.map(item => item[0]), ids);

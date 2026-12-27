@@ -136,7 +136,7 @@ function Now({ s, motion }: Shared & {motion:boolean}) {
         </View>
         <View style={st.flex}>
           <T style={[st.heroName,small && {fontSize:19}]}>{t?.title ?? 'VanaSync Radio'}</T>
-          <T style={[st.heroMeta,{color:gold}]}>{t?.artist ?? 'J-NULL × NOX'}</T>
+          <T style={[st.heroMeta,{color:gold}]}>{t?.artist ?? 'J-NULL × NØX'}</T>
           <T style={st.heroMeta}>{t ? (t.role === 'spot' ? 'Station promo' : t.album)
             : 'Music from Vana’diel'}</T>
         </View>
@@ -255,7 +255,8 @@ function Controls({s,expanded,open,motion}: Shared & {expanded:boolean; open:()=
   </LinearGradient>;
 }
 
-function Song({ t,s, on, index, remove, move, favorite }: Shared & { t:Track; on:()=>void; index?:number; remove?:()=>void; move?:()=>void; favorite?:boolean }) {
+// place: the row's place on a page that lists a collection by volume; it only sets the number the row shows.
+function Song({ t,s, on, index, place, remove, move, favorite }: Shared & { t:Track; on:()=>void; index?:number; place?:number; remove?:()=>void; move?:()=>void; favorite?:boolean }) {
   const [details,show] = useState(false);
   const [added,confirm] = useState(false);
   const selected = index == null ? t.id === s.current?.id : index === s.cursor;
@@ -265,9 +266,11 @@ function Song({ t,s, on, index, remove, move, favorite }: Shared & { t:Track; on
     <View style={st.row}>
       <Button label={t.source == null ? t.title + ' · Coming Soon' : 'Play ' + t.title} disabled={t.source == null} fill flat on={on}>
         <View style={[st.row,{width:'100%'}]}>
-          <T style={[st.trackNo,selected && {color:C.accent}]}>{number(index == null ? t.no : index+1)} ·</T>
+          <T style={[st.trackNo,selected && {color:C.accent}]}>{number(index != null ? index+1 : place != null ? place+1 : t.no)} ·</T>
           <View style={st.flex}>
             <T style={[st.trackTitle,selected && {color:C.accent}]}>{t.title}</T>
+            {/* (2026-12-26) a bonus track says so beside its title: the words are a badge, never part of the title */}
+            {t.bonus && <T style={[st.small,{color:C.accent}]}>Bonus Track</T>}
             {favorite && <T style={st.small}>{t.artist}</T>}
           </View>
         </View>
@@ -304,7 +307,10 @@ function Albums({s}:Shared) {
   // Keep each playlist occurrence's original position, including duplicate songs.
   const results = rows.map((t,original) => ({t,original})).filter(({t}) => musicMatch(t,words));
   const ids = results.filter(({t}) => t.source != null).map(({t}) => t.id);
-  let act = '';
+  // (2026-12-26) the heading a row is listed under on its collection's page: an album's act, or a battle volume.
+  // A collection listed by volume numbers its rows by their place on the page (a song's own number never changes).
+  const headingOf = (t:Track) => t.act ? 'ACT ' + t.act + '   /   ' + t.actName : t.section ?? '';
+  let heading = '';
   return <View style={st.section}>
     <View style={st.flow}>
       {(['Album','Favorites','Playlist'] as const).map(k => <Button key={k} label={k === 'Playlist' ? 'My playlist' : k}
@@ -342,11 +348,13 @@ function Albums({s}:Shared) {
         <Button label="Repeat" selected={s.prefs.repeat} on={() => s.configure({repeat:!s.prefs.repeat})} />
       </View>
       <View>{results.map(({t,original},i) => {
-        const newAct = list === 'Album' && !librarySearch && !!t.act && t.act !== act;
-        act = t.act ?? '';
+        const own = list === 'Album' && !librarySearch ? headingOf(t) : '';
+        const newHeading = !!own && own !== heading;
+        heading = own;
         return <React.Fragment key={t.id + '-' + i}>
-          {newAct && <T style={st.act}>ACT {act}   /   {t.actName}</T>}
+          {newHeading && <T style={st.act}>{own}</T>}
           <Song s={s} t={t} favorite={list !== 'Album' || librarySearch} on={() => s.start(list,ids,i)}
+            place={own && t.section ? i : undefined}
             move={list === 'Playlist' && original > 0 ? () => s.moveUp(original) : undefined}
             remove={list === 'Playlist' ? () => s.edit('playlist',t.id,original) : undefined} />
         </React.Fragment>;

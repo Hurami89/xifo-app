@@ -73,7 +73,8 @@ test('Render the Play grid, crafting strip, full album, Radio, queue, podcast, e
  assert.ok(!albums.includes('Game Sync'));
  query='outta jeuno';
  const alias=draw(true);
- assert.ok(alias.includes('Play Straight Outta Vana’diel') && alias.includes('Play matches') && alias.includes('across all releases'));
+ // (2026-12-26) the title is spelled with a plain apostrophe now, as J's approved list has it
+ assert.ok(alias.includes('Play Straight Outta Vana&#x27;diel') && alias.includes('Play matches') && alias.includes('across all releases'));
  assert.ok(!alias.includes('aria-label="Play The Last Wager"'));
  query='no-such-track-9999';
  assert.ok(draw(true).includes('No tracks match this search.'));
@@ -88,9 +89,37 @@ test('Render the Play grid, crafting strip, full album, Radio, queue, podcast, e
  const count=records[1].tracks.length;
  assert.ok(nox.includes(count+' of '+count+' available') && !nox.includes('>ACT ') && !nox.includes('Divine Machinery'));
  for(const {title} of records[1].tracks)assert.ok(nox.includes('aria-label="Play '+title+'"'),title);
- assert.ok(radio.includes(songs.filter(t=>t.radio).length+' songs') && radio.includes('Gilded Empire') && radio.includes('NØX'));
+ assert.ok(radio.includes(songs.filter(t=>t.radio).length+' songs') && radio.includes('GILDED EMPIRE') && radio.includes('NØX'));
+ assert.ok(radio.includes('The Dunes'));                                                    // (2026-12-26) the new album is offered to Radio
  assert.ok(!radio.includes('Battle Themes') && !radio.includes('Melodies of Forever'));      // (2026-12-23) game music is never offered to Radio
  parts+=frame('NØX  /  Track 02',nox);
+ // (2026-12-26, J and NØX's handoffs of 25 and 26 Dec) The Battle Themes page: a heading per volume, Vol. VI before
+ // Vol. XX, the bonus track with its badge, and the playing row's album is its volume. Gilded Empire keeps its acts.
+ const battle=records.find(r=>r.info.albumId==='G001');
+ s.start('Album',battle.tracks.map(t=>t.id),19);active();
+ const themes=draw(true);
+ const at=text=>{const i=themes.indexOf(text);assert.ok(i>=0,text);return i;};
+ const order=['>Vol. I<','>Special Battle Theme<','>Vol. II<','>Vol. III<','>Vol. IV<','>Vol. V<','>Vol. VI — The Linkshell Calls<','>Vol. XX<'].map(at);
+ assert.deepEqual(order,[...order].sort((a,b)=>a-b));
+ assert.ok(at('aria-label="Play One Blade Out"')<at('>Vol. XX<') && at('>Vol. XX<')<at('aria-label="Play The First Experiment (Origin Story)"'));
+ assert.ok(at('aria-label="Play The First Experiment (Origin Story)"')<at('aria-label="Play The Second Experiment (Solo Battle)"'));
+ assert.equal(themes.split('>Bonus Track<').length-1,1);
+ // the page numbers the rows of a collection listed by volume by their place: 01 to 23, whatever a song's own number
+ const shown=[...themes.matchAll(/>(\d\d)(?:<!-- -->)? ·</g)].map(m=>+m[1]);
+ assert.deepEqual(shown,Array.from({length:23},(_,i)=>i+1));
+ assert.ok(themes.includes('23 of 23 available') && themes.includes('Melodies of Forever — Battle Themes'));
+ assert.ok(themes.includes('Melodies of Forever: Battle Themes Vol. XX') && !themes.includes('>ACT '));
+ parts+=frame('Battle Themes  /  Vol. XX bonus',themes);
+ // an older title still finds its song, across all releases
+ query='puppetmaster';
+ const older=draw(true);
+ assert.ok(older.includes('aria-label="Play Strings Attached"') && older.includes('1 match') && !older.includes('>Vol. I<'));
+ query='';
+ page='Albums';s.start('Album',records[0].tracks.map(t=>t.id),3);active();
+ const acts=draw(true);
+ assert.ok(['ACT I   /   The Promise','ACT II   /   The Fracture','ACT III   /   The Reckoning','ACT IV   /   The True Treasure'].every(h=>acts.includes('>'+h+'<')));
+ assert.ok(acts.includes('aria-label="Play Strings Attached"') && !acts.includes('Puppetmaster') && !acts.includes('>Bonus Track<'));
+ page='Albums';width=320;s.start('Album',records[1].tracks.map(t=>t.id),1);active();
  page='Podcasts';s.start('Podcasts',episodes.map(e=>e.id));active();width=320;
  const podcast=draw(true);
  assert.ok(podcast.includes('Between the Notes')&&podcast.includes('Forward 15s')&&!podcast.includes('Station commercials'));
