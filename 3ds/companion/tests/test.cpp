@@ -15,24 +15,20 @@ static void checkWeather(FILE *parity) {
     assert(clockAt(epoch+DAY_MS-1).hour==23 && clockAt(epoch+DAY_MS).hour==0);
     assert(clockAt(epoch+DAY_MS/1440).minute==1);
     int rolls=0;
-    for (int z=0;z<zoneCount;++z) for (int i=0;i<CYCLE;++i) {
-        const Odds a=forecast(z,i), fog=forecast(z,i,2);
-        const Odds variants[]={a, fog, forecast(z,i,6), forecast(z,i,7), forecast(z,i-CYCLE,1)};
-        for (int v=0;v<5;++v) {
+    assert(weatherMinute(epoch-1)==0 && weatherMinute(epoch+2399)==0 && weatherMinute(epoch+2401)==1);
+    for (int first : {0,228000}) for (int z=0;z<zoneCount;++z) for (int i=first;i<first+CYCLE;++i) {
+        const Odds variants[]={forecast(z,i), forecast(z,i,2), forecast(z,i,23)};
+        for (const Odds &o : variants) {
             int total=0;
-            const Odds &o=variants[v];
-            const Odds &expected=(v==1 || v==2) ? fog : a;
-            assert(o.count>=1 && o.count<=3 && o.count==expected.count);
+            assert(o.count>=1 && o.count<=20);
             for (int j=0;j<o.count;++j) {
                 const Chance &c=o.items[j];
                 assert(c.wx>=0 && c.wx<20);
                 assert(c.pct>0 && (!j || c.pct<=o.items[j-1].pct));
-                assert(expected.items[j].wx==c.wx && expected.items[j].pct==c.pct);
-                if (!zones[z].town && (v==1 || v==2)) assert(c.wx>=3);
                 total+=c.pct;
             }
             assert(total==100);
-            if (parity && v<2) {
+            if (parity) {
                 fputc(o.count,parity);
                 for (int j=0;j<o.count;++j) { fputc(o.items[j].wx,parity); fputc(o.items[j].pct,parity); }
             }

@@ -18,8 +18,8 @@ function transpile(name, data) {
 const engine=transpile('engine',transpile('data'));
 const encoded=fs.readFileSync('parity.bin');
 let offset=0;
-for (const z of engine.ZONES) for (let day=0; day<engine.CYCLE; ++day) {
-  for (const odds of [engine.oddsFor(z,day),engine.oddsAt(z,day,2)]) {
+for (const first of [0,228000]) for (const z of engine.ZONES) for (let day=first; day<first+engine.CYCLE; ++day) {
+  for (const odds of [engine.oddsFor(z,day),engine.oddsAt(z,day,2),engine.oddsAt(z,day,23)]) {
     assert.equal(encoded[offset++],odds.length);
     for (const o of odds) {
       assert.equal(encoded[offset++],o.wx);
@@ -33,4 +33,4 @@ for (let day=-84;day<84;++day) {
   assert.equal(encoded[offset++],m.pct);
 }
 assert.equal(offset,encoded.length);
-console.log('PASS: exact agreement with src/weather/engine.ts on all zone/day tables, fog and lunar phases');
+console.log('PASS: exact agreement with src/weather/engine.ts on two cycles of every zone, by day and by hour, and lunar phases');

@@ -17,7 +17,7 @@ Extract the companion ZIP to the SD root with the file at `/3ds/XIFO/XIFO.3dsx`.
 | Fishing | Select tackle, cast and tap directions | Y toggles Auto or Manual. A casts, B stops and X opens the journal |
 | Ventures | Choose up to six mates and a camp | X opens camp choice. Change camp with left or right and time with up or down. A reviews and confirms |
 
-The top screen shows the current Vana’diel clock and moon. Today’s weather odds include the current early-morning fog rule. Future days show daily odds. Weather rolls on the server can still differ from the forecast. The guide explains pairing, weather, squads and transfers. It is a short field reference. Fishing and Ventures use local SD journals. Volunteers let you try a one-minute Venture without a roster. X triggers a skillchain at 55% enemy HP or less. A collects a finished report. Music, market orders and item transfers are outside this build.
+The top screen shows the current Vana’diel clock and moon. Weather follows the fixed calendar the server uses, so the forecast is exact: today shows this hour, and future days show each weather’s share of the day. The guide explains pairing, weather, squads and transfers. It is a short field reference. Fishing and Ventures use local SD journals. Volunteers let you try a one-minute Venture without a roster. X triggers a skillchain at 55% enemy HP or less. A collects a finished report. Music, market orders and item transfers are outside this build.
 
 ## 3DS-only players
 
@@ -48,7 +48,7 @@ export PATH="$DEVKITPRO/portlibs/3ds/bin:$DEVKITARM/bin:$PATH"
 make -C 3ds/companion XIFO_APP="$PWD" XIFO_CA=/etc/ssl/certs/ca-certificates.crt
 ```
 
-The build writes `3ds/companion/XIFO.3dsx`. It reads package.json, app.json, src/weather/data.ts, src/weather/engine.ts, src/armory.ts and src/store.ts. Generated weather tables, day names, moon names, jobs, modes and the version are rebuilt from the same app checkout. Weather formulas are ported C++. To compare outputs when an app rule changes, install the app’s normal TypeScript dependency and use the optional parity test. Node 22+ also supports generating the six previews from the native renderer and synthetic sample data.
+The build writes `3ds/companion/XIFO.3dsx`. It reads package.json, app.json, src/weather/data.ts, src/weather/engine.ts, src/armory.ts and src/store.ts. Each pool’s weather changes, day names, moon names, jobs, modes and the version are rebuilt from the same app checkout. Weather formulas are ported C++. To compare outputs when an app rule changes, install the app’s normal TypeScript dependency and use the optional parity test. Node 22+ also supports generating the six previews from the native renderer and synthetic sample data.
 
 ```sh
 python3 3ds/companion/tests/test.py --app "$PWD" --parity --previews

@@ -57,33 +57,60 @@ inline Moon moon(int day) {
 }
 struct Chance { int wx=0, pct=0; };
 struct Odds {
-    Chance items[3]{};
+    Chance items[20]{};
     int count=0;
-    void add(int wx, int pct) {
-        for (int i=0;i<count;++i) if (items[i].wx==wx) { items[i].pct+=pct; return; }
-        items[count++]={wx,pct};
-    }
-    void sort() {
-        for (int i=1;i<count;++i) for (int j=i;j>0 && items[j].pct>items[j-1].pct;--j) {
-            const Chance tmp=items[j]; items[j]=items[j-1]; items[j-1]=tmp;
-        }
-    }
 };
-// Match src/weather/engine.ts including the order of ties after the fog conversion.
+// The rest matches src/weather/engine.ts, which follows the server: a pool has a fixed list of weather changes, so what
+// a zone shows on a day, and for how much of it, is known.
+inline constexpr int CYCLE_MINUTES=CYCLE*1440;
+// The server's weather minute is 2.4f seconds: 5033165/2097152 s, a little longer than the calendar's.
+inline int64_t weatherMinute(int64_t unixMs) {
+    const int64_t elapsed=unixMs-1000LL*BASE;
+    return elapsed<=0 ? 0 : elapsed*2097152/(5033165LL*1000);
+}
+// The change in force at a minute of the cycle.
+inline int changeAt(const Pool &p, int minute) {
+    int lo=0, hi=p.count;
+    while (lo<hi) {
+        const int mid=(lo+hi)/2;
+        if (int(p.changes[mid]>>5)<=minute) lo=mid+1; else hi=mid;
+    }
+    return lo-1;
+}
+// How much of a day (or of one hour of it) each weather takes: whole percent adding to 100, the longest first.
 inline Odds forecast(int zone, int day, int hour=-1) {
-    const Zone &z=zones[zone];
-    const int n=tables[z.table][wrap(day,CYCLE)];
+    const Pool &p=pools[zones[zone].pool];
+    const int64_t start=1000LL*BASE+int64_t(day)*DAY_MS+(hour<0 ? 0 : int64_t(hour)*(DAY_MS/24));
+    int64_t a=weatherMinute(start);
+    const int64_t b=weatherMinute(start+(hour<0 ? DAY_MS : DAY_MS/24)), total=b-a;
     Odds o;
-    o.add(n>>10,50); o.add((n>>5)&31,35); o.add(n&31,15);
-    o.sort();
-    if (z.town || hour<2 || hour>=7) return o;
-    int fog=0;
-    for (int i=0;i<o.count;++i) if (o.items[i].wx<4) fog+=o.items[i].pct;
-    if (!fog) return o;
-    Odds result;
-    result.add(3,fog);
-    for (int i=0;i<o.count;++i) if (o.items[i].wx>=4) result.add(o.items[i].wx,o.items[i].pct);
-    result.sort();
-    return result;
+    if (total<=0) return o;
+    int minutes[20]{};
+    while (a<b) {
+        const int minute=int(a%CYCLE_MINUTES), i=changeAt(p,minute);
+        const int until=i+1<p.count ? int(p.changes[i+1]>>5) : CYCLE_MINUTES;
+        const int span=int(b-a<until-minute ? b-a : until-minute);
+        minutes[p.changes[i]&31]+=span;
+        a+=span;
+    }
+    int percent[20]{}, left=100;
+    for (int w=0;w<20;++w) left-=percent[w]=int(100LL*minutes[w]/total);
+    bool raised[20]{};
+    for (;left>0;--left) { // the largest remainders round up
+        int best=-1;
+        for (int w=0;w<20;++w) if (minutes[w] && !raised[w]) {
+            const int64_t mine=100LL*minutes[w]%total, theirs=best<0 ? -1 : 100LL*minutes[best]%total;
+            if (mine>theirs || (mine==theirs && minutes[w]>minutes[best])) best=w;
+        }
+        if (best<0) break;
+        raised[best]=true; ++percent[best];
+    }
+    for (int w=0;w<20;++w) if (percent[w]) {
+        int j=o.count++;
+        for (;j>0 && (percent[w]>o.items[j-1].pct || (percent[w]==o.items[j-1].pct && minutes[w]>minutes[o.items[j-1].wx]));--j)
+            o.items[j]=o.items[j-1];
+        o.items[j]={w,percent[w]};
+    }
+    return o;
 }
 } // namespace xifo

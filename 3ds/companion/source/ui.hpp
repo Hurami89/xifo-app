@@ -20,8 +20,8 @@ inline constexpr Guide guides[]={
         "Use SELECT to set the 3DS clock's UTC offset.",
         "Adjust it manually after a daylight saving change.",
         "One Vana day lasts 57 min and 36 sec on Earth.",
-        "Outdoors from 02:00 to 07:00, calm rolls become fog.",
-        "The bars are odds, not measurements of the server."}},
+        "The weather follows a fixed calendar, as on retail.",
+        "A bar is the share of the hour or day it takes."}},
     {"PAIR THE ARMORY",{
         "In launcher > Characters, make a new pairing code.",
         "Tap ME and enter the six letters or numbers.",
@@ -182,9 +182,9 @@ struct View {
             const Zone &z=zones[prefs.zone];
             const Odds o=forecast(prefs.zone,d,dayDelta ? -1 : time.hour);
             s.text(21,107,z.name,ivory,2,354);
-            snprintf(buf,sizeof buf,"%s  /  %s  /  %s",z.area,DAYS[wrap(d,8)],dayDelta ? "DAY ODDS" : "ODDS NOW");
+            snprintf(buf,sizeof buf,"%s  /  %s  /  %s",z.area,DAYS[wrap(d,8)],dayDelta ? "SHARE OF DAY" : "THIS HOUR");
             s.text(21,130,buf,blue);
-            for (int i=0;i<o.count;++i) {
+            for (int i=0;i<o.count && i<3;++i) {
                 const Chance &a=o.items[i]; const int y=151+i*23;
                 s.text(21,y,WX_NAME[a.wx],i==0 ? mint : ivory);
                 const Color gloss=i==0 ? mint : i==1 ? gold : blue;
@@ -196,7 +196,7 @@ struct View {
                 if (span>0) s.sparkle(136+span,y+3,2,ivory);
                 snprintf(buf,sizeof buf,"%3d%%",a.pct); s.text(345,y,buf,ivory);
             }
-            s.text(21,216,"ROLLS EVERY 3-30 EARTH MINUTES",blue);
+            s.text(21,216,"THE SAME ON EVERY WORLD, SO IT IS EXACT",blue);
         } else if (tab==3) {
             s.text(21,106,guides[guide].title,gold,2);
             s.box(21,126,357,1,0x816949);

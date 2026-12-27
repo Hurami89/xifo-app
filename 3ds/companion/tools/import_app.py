@@ -8,6 +8,65 @@ import struct
 from pathlib import Path
 
 
+def pool_changes(pool, cycle):
+    """A weather pool's changes over one cycle, [(minute it starts, weather)], as build() in src/weather/engine.ts and the
+    server work them out. The console gets the finished list, so it never has to run the random numbers itself."""
+    raw = base64.b64decode(pool["mt"], validate=True)
+    state, at = list(struct.unpack_from("<624I", raw)), struct.unpack_from("<H", raw, 2496)[0]
+    if len(raw) != 2498 or at > 624:
+        raise ValueError("Unrecognized weather stream")
+
+    def number():
+        nonlocal at
+        if at >= 624:
+            for k in range(624):
+                y = (state[k] & 0x80000000) | (state[(k + 1) % 624] & 0x7fffffff)
+                state[k] = state[(k + 397) % 624] ^ (y >> 1) ^ (0x9908b0df if y & 1 else 0)
+            at = 0
+        y = state[at]
+        at += 1
+        y ^= y >> 11
+        y ^= (y << 7) & 0x9d2c5680
+        y ^= (y << 15) & 0xefc60000
+        return y ^ (y >> 18)
+
+    weathers, rows, columns = pool["weathers"], pool["days"], pool["times"]
+    tables = [base64.b64decode(w["w"], validate=True) for w in weathers]
+    if any(len(t) != rows * columns for t in tables) or any(not 0 <= w["id"] < 20 or min(w["dur"]) < 1 for w in weathers):
+        raise ValueError("Unrecognized weather pool")
+    row_span, column_span = 360 // rows, 1440 // columns
+
+    def pick(minute, previous, value):
+        day, time = minute // 1440 % 360, minute % 1440
+        r, r_share = divmod(day, row_span)
+        c, c_share = divmod(time, column_span)
+        r2, c2 = (r + 1) % rows * columns, (c + 1) % columns
+        r *= columns
+        weights = [(t[r + c] * (column_span - c_share) + t[r + c2] * c_share) * (row_span - r_share) +
+                   (t[r2 + c] * (column_span - c_share) + t[r2 + c2] * c_share) * r_share for t in tables]
+        total = sum(weights)
+        weights = [0 if x * 256 < total * 10 or not (w["after"] >> previous) & 1 else x for x, w in zip(weights, weathers)]
+        remaining, share, reached = sum(weights), value % 100000, 0
+        for i, x in enumerate(weights):
+            reached += x
+            if share * remaining < reached * 100000:
+                return i
+        return len(weathers) - 1
+
+    changes, minute = [], 0
+    current = next((i for i, w in enumerate(weathers) if w["id"] == pool["initial"]), 0)
+    while minute < cycle * 1440:
+        for_weather, for_duration = number(), number()
+        number()                                            # the fade's number
+        if minute:
+            current = pick(minute, weathers[current]["id"], for_weather)
+        if not changes or changes[-1][1] != weathers[current]["id"]:
+            changes.append((minute, weathers[current]["id"]))
+        base, span = weathers[current]["dur"]
+        minute += base + for_duration % span
+    return changes[:-1] if len(changes) > 1 else changes    # the last change of a cycle never shows
+
+
 def generate(app, output):
     def read(name):
         return (app / name).read_text(encoding='utf-8-sig')
@@ -43,32 +102,34 @@ def generate(app, output):
         raise ValueError("Review Hardcore mode changes")
     lines.append("inline constexpr const char *modes[] = {" +
                  ", ".join(json.dumps(modes.get(i, "Standard" if i == 0 else "?")) for i in range(7)) + "};")
-    tables = ast.literal_eval(re.search(r"export const TABLES: .*? = (\[.*?\]);", weather, re.S)[1])
-    lines.append("inline constexpr uint16_t tables[][CYCLE] = {")
-    for table in tables:
-        data = struct.unpack(f"<{cycle}H", base64.b64decode(table, validate=True))
-        if any(max(i >> 10, (i >> 5) & 31, i & 31) >= 20 for i in data):
-            raise ValueError("Unrecognized weather ID")
-        lines.append("{")
+    # each pool's weather changes: 32 * the minute of the cycle it starts + the weather's id
+    raw = re.search(r"export const POOLS: .*? = \[(.*?)\n\];", weather, re.S)[1]
+    pools = json.loads("[" + re.sub(r"([{ ])(name|initial|days|times|sum|mt|weathers|id|dur|after|w):", r'\1"\2":',
+                                    raw.replace("'", '"')).strip().rstrip(",").replace("},\n  ] }", "}] }") + "]")
+    for index, pool in enumerate(pools):
+        data = [minute * 32 + wx for minute, wx in pool_changes(pool, cycle)]
+        lines.append(f"inline constexpr uint32_t pool{index}[] = {{")
         for offset in range(0, len(data), 32):
             lines.append(",".join(map(str, data[offset:offset + 32])) + ",")
-        lines.append("},")
-    lines.extend(["};", "struct Zone { int id; const char *name; const char *area; bool town; int table; };",
+        lines.append("};")
+    lines.extend(["struct Pool { const uint32_t *changes; int count; };", "inline constexpr Pool pools[] = {"])
+    lines.extend(f"{{pool{i}, int(sizeof pool{i} / sizeof *pool{i})}}," for i in range(len(pools)))
+    lines.extend(["};", "struct Zone { int id; const char *name; const char *area; bool town; int pool; };",
                   "inline constexpr Zone zones[] = {"])
     raw = re.search(r'export const ZONES: .*? = \[(.*?)\];', weather, re.S)[1]
-    zones = json.loads("[" + re.sub(r'\b(id|name|area|town|table):', r'"\1":', raw.strip().rstrip(",")) + "]")
+    zones = json.loads("[" + re.sub(r'\b(id|name|area|town|pool):', r'"\1":', raw.strip().rstrip(",")) + "]")
     seen = set()
     for z in zones:
-        if type(z["id"]) != int or z["id"] in seen or type(z["town"]) != bool or type(z["table"]) != int or not 0 <= z["table"] < len(tables):
+        if type(z["id"]) != int or z["id"] in seen or type(z["town"]) != bool or type(z["pool"]) != int or not 0 <= z["pool"] < len(pools):
             raise ValueError(z)
         seen.add(z["id"])
-        lines.append("{" + ", ".join(json.dumps(z[k]) for k in ("id", "name", "area", "town", "table")) + "},")
+        lines.append("{" + ", ".join(json.dumps(z[k]) for k in ("id", "name", "area", "town", "pool")) + "},")
     if not zones:
         raise ValueError("Missing zones")
     lines.extend(["};", f"inline constexpr int zoneCount = {len(zones)};", "}"])
     output.parent.mkdir(exist_ok=True, parents=True)
     output.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
-    print(f"XIFO {version}: {len(zones)} zones, {len(tables)} forecast tables, {cycle} days each.")
+    print(f"XIFO {version}: {len(zones)} zones, {len(pools)} weather pools, a cycle of {cycle} days.")
 
 
 if __name__ == "__main__":
