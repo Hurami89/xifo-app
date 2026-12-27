@@ -156,7 +156,7 @@ test('Android keeps the APK update path',async()=>{
   assert.deepEqual(await mod.checkUpdate(),{tag:'v3.0.0',url:'/xifo.apk'});
 });
 test('Home and Weather agree at day and moon boundaries',()=>{
-  const engine=compile('weather/engine.ts',{'./data':{TABLES:[],ZONES:[]}});
+  const engine=compile('weather/engine.ts',{'./data':{POOLS:[],ZONES:[]}});
   for(let i=0;i<84;i++){
     const boundary=engine.dayStartMs(i);
     assert.equal(engine.vanaClock(boundary-1).dayNo,i-1);

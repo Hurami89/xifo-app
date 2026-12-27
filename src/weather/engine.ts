@@ -1,8 +1,9 @@
-// Vana'diel weather forecasts, worked out the way the server picks the weather (src/map/zone.cpp UpdateWeather):
-// each zone has a 2160-day pattern; on a day, every 3-30 Earth minutes the server rolls 50% "normal", 35% "common",
-// 15% "rare" weather from that day's three. Outside towns, a clear / sunny / cloudy / foggy roll between 2:00 and 7:00
-// turns into fog. So a forecast is honest odds, not a promise, just like the real thing on TV.
-import { TABLES, ZONES, WxZone } from './data';
+// Vana'diel weather forecasts, worked out the way the server picks the weather (src/map/weather/stream.cpp and
+// schedule.cpp since December 2026, Phoenix a56d69e5): the way retail does it. Nothing is rolled while you play. Every
+// group of zones (a pool) has a fixed list of weather changes for a cycle of 2160 Vana'diel days, made from one stream
+// of random numbers that is the same on every server, and the cycle repeats. So a forecast is exact: what the pool
+// will show on a day, and for how much of it. scripts/make-weather-data.py explains the steps and makes data.ts.
+import { POOLS, ZONES, WxPool, WxZone } from './data';
 
 export const BASE = 1009810800;     // Vana'diel epoch, unix seconds (Earth 2002-01-01 00:00 JST)
 export const DAY_MS = 3456000;      // one Vana'diel day = 57.6 Earth minutes
@@ -21,7 +22,6 @@ export function isDouble(w: Wx): boolean { return w >= 4 && (w - 4) % 2 === 1; }
 export const DAYS = ['Firesday', 'Earthsday', 'Watersday', 'Windsday', 'Iceday', 'Lightningday', 'Lightsday', 'Darksday'];
 export const DAY_ELEMENT = [0, 2, 1, 3, 4, 5, 6, 7];
 
-const decoded: (Uint16Array | null)[] = TABLES.map(() => null);
 function b64(s: string): Uint8Array {
   const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   const out = new Uint8Array(Math.floor((s.length * 3) / 4) - (s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0));
@@ -34,15 +34,145 @@ function b64(s: string): Uint8Array {
   }
   return out;
 }
-function table(i: number): Uint16Array {
-  let t = decoded[i];
-  if (!t) {
-    const b = b64(TABLES[i]);
-    t = new Uint16Array(CYCLE);
-    for (let d = 0; d < CYCLE; d++) t[d] = b[d * 2] | (b[d * 2 + 1] << 8);
-    decoded[i] = t;
+// ---- the server's weather clock ----
+// Its minute is 2.4f seconds (5033165/2097152 s), a little longer than the calendar's 2.4 s: by 2026 the two clocks are
+// about 13 Vana'diel minutes apart. Worked out in whole numbers that stay exact as doubles.
+const CYCLE_MINUTES = CYCLE * 1440;
+const MINUTE_NUM = 5033165, MINUTE_DEN = 2097152;          // seconds in a minute, as a fraction
+const MINUTE_MS = MINUTE_NUM * 1000;                       // times MINUTE_DEN
+
+/** Whole weather minutes since the Vana'diel epoch at an Earth time (ms since 1970). Before the epoch: 0. */
+export function weatherMinute(ms: number): number {
+  const e = Math.max(0, Math.floor(ms) - BASE * 1000);
+  const sec = Math.floor(e / 1000), part = e - sec * 1000;
+  const x = sec * MINUTE_DEN;
+  let q = Math.floor(x / MINUTE_NUM), r = x - q * MINUTE_NUM;
+  if (r < 0) { q--; r += MINUTE_NUM; } else if (r >= MINUTE_NUM) { q++; r -= MINUTE_NUM; }
+  return q + (r * 1000 + part * MINUTE_DEN >= MINUTE_MS ? 1 : 0);
+}
+/** The first Earth millisecond of a weather minute (the opposite of weatherMinute). */
+export function weatherMinuteMs(minute: number): number {
+  const h = Math.floor(minute / MINUTE_DEN), l = minute - h * MINUTE_DEN;
+  const y = l * MINUTE_NUM, yq = Math.floor(y / MINUTE_DEN), yr = y - yq * MINUTE_DEN;
+  return BASE * 1000 + h * MINUTE_MS + yq * 1000 + Math.ceil((yr * 1000) / MINUTE_DEN);
+}
+
+// ---- a pool's changes over one cycle (the server's rollCycle and WeatherSchedule) ----
+type Schedule = { start: Uint32Array; wx: Uint8Array };
+const schedules: (Schedule | undefined)[] = [];
+
+function build(p: WxPool): Schedule {
+  // the stream of random numbers (mt19937) as it stands at this pool's first roll
+  const raw = b64(p.mt);
+  const mt = new Uint32Array(624);
+  for (let i = 0; i < 624; i++) mt[i] = raw[i * 4] | (raw[i * 4 + 1] << 8) | (raw[i * 4 + 2] << 16) | (raw[i * 4 + 3] << 24);
+  let at = raw[2496] | (raw[2497] << 8);
+  const next = (): number => {
+    if (at >= 624) {
+      for (let k = 0; k < 624; k++) {
+        const y = (mt[k] & 0x80000000) | (mt[(k + 1) % 624] & 0x7fffffff);
+        mt[k] = mt[(k + 397) % 624] ^ (y >>> 1) ^ (y & 1 ? 0x9908b0df : 0);
+      }
+      at = 0;
+    }
+    let y = mt[at++];
+    y ^= y >>> 11;
+    y ^= (y << 7) & 0x9d2c5680;
+    y ^= (y << 15) & 0xefc60000;
+    y ^= y >>> 18;
+    return y >>> 0;
+  };
+  const ws = p.weathers, n = ws.length, T = p.times;
+  const tables = ws.map((w) => b64(w.w));
+  const rowSpan = 360 / p.days, colSpan = 1440 / T;
+  const weights = new Array<number>(n);
+  // the weather of a roll at this minute: the server's weightsAt and pickWeather
+  const pick = (minute: number, previous: number, number: number): number => {
+    const day = Math.floor(minute / 1440) % 360, time = minute % 1440;
+    const rl = Math.floor(day / rowSpan), rr = (rl + 1) % p.days, rrShare = day % rowSpan, rlShare = rowSpan - rrShare;
+    const cl = Math.floor(time / colSpan), cr = (cl + 1) % T, crShare = time % colSpan, clShare = colSpan - crShare;
+    let total = 0;
+    for (let i = 0; i < n; i++) {
+      const v = tables[i];
+      weights[i] = (v[rl * T + cl] * clShare + v[rl * T + cr] * crShare) * rlShare + (v[rr * T + cl] * clShare + v[rr * T + cr] * crShare) * rrShare;
+      total += weights[i];
+    }
+    let remaining = 0;
+    for (let i = 0; i < n; i++) {
+      // too unlikely now (under 10/256), or may not follow the weather before it
+      if (weights[i] * 256 < total * 10 || !((ws[i].after >>> previous) & 1)) weights[i] = 0;
+      remaining += weights[i];
+    }
+    const share = number % 100000;
+    let reached = 0;
+    for (let i = 0; i < n; i++) {
+      reached += weights[i];
+      if (share * remaining < reached * 100000) return i;
+    }
+    return n - 1;
+  };
+  const start: number[] = [], wx: number[] = [];
+  let cur = Math.max(0, ws.findIndex((w) => w.id === p.initial));
+  for (let minute = 0; minute < CYCLE_MINUTES;) {
+    const forWeather = next(), forDuration = next();
+    next();                                                 // the fade's number
+    if (minute > 0) cur = pick(minute, ws[cur].id, forWeather);
+    if (!wx.length || wx[wx.length - 1] !== ws[cur].id) { start.push(minute); wx.push(ws[cur].id); }   // a repeat is no change
+    minute += ws[cur].dur[0] + (forDuration % ws[cur].dur[1]);
   }
-  return t;
+  if (start.length > 1) { start.pop(); wx.pop(); }          // the last change of a cycle never shows
+  return { start: Uint32Array.from(start), wx: Uint8Array.from(wx) };
+}
+function scheduleOf(zone: WxZone): Schedule {
+  return schedules[zone.pool] || (schedules[zone.pool] = build(POOLS[zone.pool]));
+}
+/** A zone's whole cycle: the minute each change starts (counted from the start of the cycle) and the weather it brings. */
+export function changesOf(zone: WxZone): { start: Uint32Array; wx: Uint8Array } {
+  return scheduleOf(zone);
+}
+/** The change in force at a minute of the cycle: its place in the schedule. */
+function changeAt(s: Schedule, minute: number): number {
+  let lo = 0, hi = s.start.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (s.start[mid] <= minute) lo = mid + 1; else hi = mid; }
+  return lo - 1;
+}
+
+/** The weather a zone has at an Earth time (ms since 1970), as the server has it. */
+export function weatherAt(zone: WxZone, ms = Date.now()): Wx {
+  const s = scheduleOf(zone);
+  return s.wx[changeAt(s, weatherMinute(ms) % CYCLE_MINUTES)];
+}
+/** The zone's next change after an Earth time: the weather it brings and the Earth time (ms) it starts. A pool that never
+ *  changes gives its one weather at the start of the next cycle. */
+export function nextChange(zone: WxZone, ms = Date.now()): { wx: Wx; ms: number } {
+  const s = scheduleOf(zone), abs = weatherMinute(ms), minute = abs % CYCLE_MINUTES, i = changeAt(s, minute);
+  const last = i + 1 >= s.start.length;
+  const at = abs - minute + (last ? CYCLE_MINUTES : s.start[i + 1]);
+  return { wx: s.wx[last ? 0 : i + 1], ms: weatherMinuteMs(at) };
+}
+/** How many weather minutes each weather takes between two Earth times. */
+function minutesBetween(zone: WxZone, fromMs: number, toMs: number): Map<Wx, number> {
+  const s = scheduleOf(zone), out = new Map<Wx, number>();
+  let a = weatherMinute(fromMs);
+  const b = weatherMinute(toMs);
+  while (a < b) {
+    const minute = a % CYCLE_MINUTES, i = changeAt(s, minute);
+    const until = i + 1 < s.start.length ? s.start[i + 1] : CYCLE_MINUTES;
+    const len = Math.min(b - a, until - minute);
+    out.set(s.wx[i], (out.get(s.wx[i]) || 0) + len);
+    a += len;
+  }
+  return out;
+}
+/** Minutes as whole percentages that add up to 100, biggest first; a weather under half a percent is left out. */
+function shares(minutes: Map<Wx, number>): Chance[] {
+  let total = 0;
+  minutes.forEach((m) => { total += m; });
+  if (!total) return [];
+  const rows = [...minutes.entries()].map(([wx, m]) => ({ wx, m, pct: Math.floor((100 * m) / total), rest: (100 * m) % total }));
+  let left = 100 - rows.reduce((sum, r) => sum + r.pct, 0);
+  for (const r of [...rows].sort((x, y) => y.rest - x.rest || y.m - x.m || x.wx - y.wx)) { if (left <= 0) break; r.pct++; left--; }
+  return rows.filter((r) => r.pct > 0).sort((x, y) => y.pct - x.pct || y.m - x.m || x.wx - y.wx).map((r) => ({ wx: r.wx, pct: r.pct }));
 }
 
 /** Vana'diel day number (since the epoch) and time of that day. */
@@ -57,23 +187,16 @@ export function vanaClock(ms = Date.now()) {
 export const dayStartMs = (dayNo: number) => BASE * 1000 + dayNo * DAY_MS;
 
 export type Chance = { wx: Wx; pct: number };
-/** The day's three weathers, merged into odds, likeliest first. */
+/** The weathers a zone has on a Vana'diel day and how much of the day each takes (percent), the longest first. */
 export function oddsFor(zone: WxZone, dayNo: number): Chance[] {
-  const v = table(zone.table)[((dayNo % CYCLE) + CYCLE) % CYCLE];
-  const add = new Map<number, number>();
-  const put = (w: number, p: number) => add.set(w, (add.get(w) || 0) + p);
-  put(v >> 10, 50); put((v >> 5) & 31, 35); put(v & 31, 15);
-  return [...add.entries()].map(([wx, pct]) => ({ wx, pct })).sort((a, b) => b.pct - a.pct);
+  return shares(minutesBetween(zone, dayStartMs(dayNo), dayStartMs(dayNo + 1)));
 }
-/** Odds at an hour: outside towns, 2:00-7:00 turns calm weather into fog (as the server does). */
+/** The same for one hour of that day: one weather, or two when it changes within the hour. */
 export function oddsAt(zone: WxZone, dayNo: number, hour: number): Chance[] {
-  const o = oddsFor(zone, dayNo);
-  if (zone.town || hour < 2 || hour >= 7) return o;
-  let fog = 0;
-  const rest = o.filter((c) => { if (c.wx < 4) { fog += c.pct; return false; } return true; });
-  return fog ? [{ wx: 3, pct: fog }, ...rest].sort((a, b) => b.pct - a.pct) : o;
+  const from = dayStartMs(dayNo) + (hour * DAY_MS) / 24;
+  return shares(minutesBetween(zone, from, from + DAY_MS / 24));
 }
-/** Chance (0-100) of an element's weather (single or double) on a day. */
+/** How much of a day (0-100) a zone has an element's weather (single or double). */
 export function elementChance(zone: WxZone, dayNo: number, el: number): number {
   return oddsFor(zone, dayNo).reduce((s, c) => s + (elementOf(c.wx) === el ? c.pct : 0), 0);
 }
@@ -82,7 +205,7 @@ export { ZONES };
 export type { WxZone };
 export const zoneById = (id: number) => ZONES.find((z) => z.id === id) || ZONES[0];
 
-/** Where an element's weather is likeliest today (and the next days), for the Weather Hunt list. */
+/** Where an element's weather lasts longest today (and the next days), for the Weather Hunt list. */
 export function hunt(el: number, fromDay: number, days = 3, double = false) {
   const res: { zone: WxZone; day: number; pct: number; wx: Wx }[] = [];
   for (const z of ZONES) {

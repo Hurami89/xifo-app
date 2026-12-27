@@ -8,7 +8,7 @@ import { useSceneryMotion } from './scenery';
 import { getJSON, setJSON } from './store';
 import {
   Chance, DAY_ELEMENT, DAY_MS, DAYS, ELEMENT_COLORS, ELEMENTS, WX_NAME, WxZone, ZONES, dayStartMs, elementOf, hunt, isDouble, oddsAt, oddsFor,
-  moonOf, vanaClock, zoneById,
+  moonOf, nextChange, vanaClock, zoneById,
 } from './weather/engine';
 import { ICON, INSET, MAP_H, MAP_W, DOG_COLS, DOG_ROWS, DOG_H, DOG_W, PICS, STATIONS } from './weather/art';
 import cues from './weather/motion.json';
@@ -32,26 +32,27 @@ const QUIPS: Record<number,string[]> = {
 const INTROS = ["Goood evening, Vana'diel! Biscuit here with your weather. Arf!", "It's Biscuit, live from the weather tower in Jeuno!",
                  "Woof! Time for the weather around Vana'diel. I'm Biscuit."];
 const OUTROS = ["And that's the weather. Safe travels, adventurers! Arf!", 'Biscuit, signing off. Belly rubs welcome.',
-                 'Remember: the odds are the odds. Even good boys get rained on.'];
+                 'Remember: the sky keeps its own calendar. Even good boys get rained on.'];
 const pick = <T,>(a: T[], seed: number) => a[Math.abs(seed) % a.length];
 
-/** A line about one place today: the likeliest weather, its odds, a quip. */
-function report(z: WxZone, dayNo: number, hour: number, seed: number): string {
-  const o = oddsAt(z, dayNo, hour);
+/** A line about one place today: the weather that takes most of the day, how much of it, a quip. The server's weather
+ *  follows a fixed calendar (weather/engine.ts), so a percentage is a share of the day, not a chance. */
+function report(z: WxZone, dayNo: number, seed: number): string {
+  const o = oddsFor(z, dayNo);
   const top = o[0];
   const el = elementOf(top.wx);
-  const pct = top.pct >= 100 ? 'all day' : `${top.pct}% chance`;
+  const pct = top.pct >= 100 ? 'all day' : `${top.pct}% of the day`;
   let s = `${z.name}: ${WX_NAME[top.wx].toLowerCase()}, ${pct}.`;
   const wild = o.find((c) => elementOf(c.wx) >= 0 && c !== top);
   if (wild && el < 0) {
-    s += ` But watch for ${WX_NAME[wild.wx].toLowerCase()} (${wild.pct}%)!`;
+    s += ` But watch for ${WX_NAME[wild.wx].toLowerCase()} (${wild.pct}% of the day)!`;
     return `${s} ${pick(QUIPS[elementOf(wild.wx)], seed)}`;
   }
   return `${s} ${pick(QUIPS[el] || QUIPS[-1], seed)}`;
 }
 
-/** The ticker: the strongest element weather in the next days, the day's element, the fog rule. */
-function tickerText(dayNo: number, hour: number): string {
+/** The ticker: the day's element, the moon, and where each element's weather lasts longest today. */
+function tickerText(dayNo: number): string {
   const bits: string[] = [];
   bits.push(`TODAY IS ${DAYS[dayNo % 8].toUpperCase()}`);
   const next = (dayNo + 1) % 8;
@@ -59,10 +60,9 @@ function tickerText(dayNo: number, hour: number): string {
   { const m = moonOf(dayNo); bits.push(`MOON: ${m.name.toUpperCase()} ${m.pct}%`); }
   for (let el = 0; el < 8; el++) {
     const h = hunt(el, dayNo, 1).sort((a, b) => b.pct - a.pct)[0];
-    if (h) bits.push(`${WX_NAME[h.wx].toUpperCase()} ${h.pct}% IN ${h.zone.name.toUpperCase()}`);
+    if (h) bits.push(`${WX_NAME[h.wx].toUpperCase()} ${h.pct}% OF TODAY IN ${h.zone.name.toUpperCase()}`);
   }
-  if (hour >= 2 && hour < 7) bits.push('MORNING FOG OUTSIDE TOWNS UNTIL 7:00');
-  bits.push('THE SERVER ROLLS THE WEATHER AGAIN EVERY FEW MINUTES');
+  bits.push("VANA'DIEL'S WEATHER FOLLOWS A FIXED CALENDAR, SO THIS FORECAST IS EXACT");
   return bits.join('   *   ') + '   *   ';
 }
 
@@ -260,21 +260,20 @@ function Broadcast({active,motion,clock,onPick,focus}: {
   const [loop,setLoop]=useState(0);
   const [step,setStep]=useState(0);
   const [jump,setJump]=useState<Beat|null>(null);
-  const {dayNo,hour}=clock;
-  // Day and morning-fog boundaries remount the segment via its parent key.
-  const fog=hour>=2 && hour<7;
+  const {dayNo}=clock;
+  // A new day remounts the segment via its parent key.
   const show=useMemo<Beat[]>(()=>{
     const seed=dayNo*7+loop*13;
     const order=STATIONS.map((_,i)=>i).sort((a,b)=>((a*37+seed)%19)-((b*37+seed)%19)||a-b).slice(0,8);
     return [
       {kind:'intro',text:pick(INTROS,seed)},
-      ...order.map((i,n)=>({kind:'station' as const,station:i,text:report(zoneById(STATIONS[i].zone),dayNo,fog?2:7,seed+n)})),
+      ...order.map((i,n)=>({kind:'station' as const,station:i,text:report(zoneById(STATIONS[i].zone),dayNo,seed+n)})),
       {kind:'outro',text:pick(OUTROS,seed)},
     ];
-  },[loop,dayNo,fog]);
+  },[loop,dayNo]);
   const cur=jump||show[step];
   const hi=cur.station!=null ? STATIONS[cur.station] : undefined;
-  const ticker=useMemo(()=>tickerText(dayNo,fog?2:7),[dayNo,fog]);
+  const ticker=useMemo(()=>tickerText(dayNo),[dayNo]);
   useEffect(()=>{
     if(!active) return;
     const timer=setTimeout(()=>{
@@ -287,7 +286,7 @@ function Broadcast({active,motion,clock,onPick,focus}: {
   const tap=(i:number)=>{
     const s=STATIONS[i];
     onPick(s.zone);
-    setJump({kind:'station',station:i,text:report(zoneById(s.zone),dayNo,hour,Math.floor(Date.now()/1000)%97)});
+    setJump({kind:'station',station:i,text:report(zoneById(s.zone),dayNo,Math.floor(Date.now()/1000)%97)});
   };
   return (
     <View style={st.tv}>
@@ -385,6 +384,13 @@ function Forecast({ selection, setZone, clock: c, motion }: {
     strip.current?.scrollTo({ x: target * (DAY_WIDTH + DAY_GAP), animated: motion });
   }, [day, selection, c.dayNo, motion]);
   const current = useMemo(() => oddsAt(z, c.dayNo, c.hour), [z, c.dayNo, c.hour]);
+  // (2026-12-27) the server's weather follows a fixed calendar now, so the next change is known to the minute
+  const turn = useMemo(() => {
+    const next = nextChange(z), at = vanaClock(next.ms);
+    const when = `${String(at.hour).padStart(2, '0')}:${String(at.minute).padStart(2, '0')}`;
+    if (next.wx === current[0].wx && current.length === 1) return 'No change in sight.';
+    return `${WX_NAME[next.wx]} from ${when}${at.dayNo === c.dayNo ? '' : at.dayNo === c.dayNo + 1 ? ' tomorrow' : ` on ${DAYS[at.dayNo % 8]}`}.`;
+  }, [z, c.dayNo, c.hour, c.minute, current]);
   const days = useMemo(() => [0, 1, 2, 3, 4].map(i => {
     const d = c.dayNo + i;
     return { d, o: oddsFor(z, d) };
@@ -415,7 +421,7 @@ function Forecast({ selection, setZone, clock: c, motion }: {
           <View style={{ flex: 1 }}>
             <T style={st.nowHead}>Right now ({String(c.hour).padStart(2, '0')}:{String(c.minute).padStart(2, '0')})</T>
             <Odds list={current} />
-            {!z.town && c.hour >= 2 && c.hour < 7 && current.some(x => x.wx === 3) ? <T style={st.small}>Morning fog until 7:00 outside towns.</T> : null}
+            <T style={st.small}>{turn}</T>
             {(() => { const m = moonOf(c.dayNo); return <T style={st.small}>Moon: {m.name} ({m.pct}%{m.name === 'New Moon' || m.name === 'Full Moon' ? '' : m.waxing ? ', waxing' : ', waning'}). New and Full Moon bite faster when fishing.</T>; })()}
           </View>
         </View>
@@ -453,7 +459,7 @@ function Hunt({ goZone, clock: c, motion }: { goZone: (z: number, day: number) =
   const list = useMemo(() => hunt(el, c.dayNo, 4, dbl).sort((a, b) => b.pct - a.pct || a.day - b.day).slice(0, 8), [el, dbl, c.dayNo]);
   return (
     <Win title="Weather hunt">
-      <T style={st.small}>Elementals come out in their weather, and elemental magic gets a boost from it. Pick an element to see where it's likeliest
+      <T style={st.small}>Elementals come out in their weather, and elemental magic gets a boost from it. Pick an element to see where it lasts longest
         in the next 4 Vana'diel days.</T>
       <View style={[st.chips, { flexWrap: 'wrap' }]}>
         {ELEMENTS.map((name, i) => (
@@ -538,11 +544,12 @@ export default function WeatherScreen({ active }: { active: boolean }) {
   return (
     <ScrollView ref={scroll} contentContainerStyle={st.page}>
       <Broadcast active={visible} motion={motion} clock={clock} focus={selection.zone} onPick={setZone}
-        key={clock.dayNo + '-' + (clock.hour>=2 && clock.hour<7)} />
+        key={clock.dayNo} />
       <ForecastPanels clock={clock} motion={motion} selection={selection} setZone={setZone} scroll={scroll} />
       <T style={[st.small, st.foot]}>
-        Biscuit reports the odds. Each area's weather pattern repeats every 2,160 Vana'diel days. Every few minutes the server
-        rolls for the usual (50%), common (35%) or rare (15%) weather. One Vana'diel day lasts 57.6 Earth minutes.
+        Biscuit reads the weather calendar. As on retail, each area's weather follows a fixed pattern that repeats every 2,160
+        Vana'diel days, so this forecast is exact. A percentage is the share of the day a weather takes. One Vana'diel day lasts
+        57.6 Earth minutes.
       </T>
     </ScrollView>
   );
