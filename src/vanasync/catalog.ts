@@ -6,6 +6,8 @@ export type Track = {
   act?: string; actName?: string; aliases?: string[]; bonus?: boolean; version?: string;
   // (2026-12-26) a heading the collection's page shows above the first of its rows that carries it (a battle volume)
   section?: string;
+  // (2026-12-27, NØX) plays only when the listener picks it: never part of a collection's Play all or Shuffle
+  manual?: boolean;
   // L001 keeps a stable source identity across a replacement of the same recording.
   sourceId?: string;
 };
@@ -25,6 +27,8 @@ export type Track = {
 // part of a title, J-NULL × NOX is spelled J-NULL × NØX, and what a song was called or credited before is an alias
 // (search finds it). Ids, files and order did not change. Left as they were, as J's preserve list asks: XP FARMING,
 // A Starlight to Remember, Choose to Fight, the activity and Mog House themes, and the Launcher Collection.
+// (2026-12-27, NØX's editorial decisions) Their credits are settled now: J-NULL × NØX, also in the Launcher Collection
+// where the duo is credited, and DISSØNANCE for A Starlight to Remember. Titles stay; the older credits are aliases.
 // (2026-12-22) One album. (2026-12-26) All eight songs are credited NØX; NOX is the same artist and an alias.
 // (2026-12-23, J's Collection Artwork handoff) One square cover per collection (assets/vanasync/<id>/cover.webp),
 // shown for every one of its tracks. No track has a picture of its own. 07-08 complete the LP.
@@ -60,7 +64,7 @@ const empire: Track[] = gilded.map(({ aliases, ...t }: any) => ({ ...t, role: 's
 // (2026-12-26, J and NØX's Vol. XX and Vol. VI handoffs) A row may also name its own collection (album) and the
 // heading its volume is listed under (section): a battle theme's album is its volume, "Melodies of Forever: Battle
 // Themes Vol. XX", while it stays a row of the one Battle Themes collection. ownArt is then the volume's cover.
-type Song = Pick<Track,'id'|'title'|'no'|'source'|'artist'|'aliases'|'version'|'bonus'|'sourceId'|'section'>
+type Song = Pick<Track,'id'|'title'|'no'|'source'|'artist'|'aliases'|'version'|'bonus'|'sourceId'|'section'|'manual'>
   & { ownArt?: Track['art']; album?: string };
 function release(albumId: string, album: string, art: Track['art'], rows: Song[], radio = true) {
   const tracks: Track[] = rows.map(({ ownArt, album: own, ...t }) =>
@@ -106,7 +110,7 @@ export const albums = [
       source: require('../../assets/vanasync/A001/10.mp3') },
     { no: 11, id: "3e5a50fbcdc43bf56f3f156e77cbc804", title: "Resonance", artist: "J-NULL × NØX", aliases: ["J-NULL × NOX"],
       source: require('../../assets/vanasync/A001/11.mp3') },
-    { no: 12, id: "95633ad87e248fb2128eb0aea21cd6bb", title: "XP FARMING (Limit Break)", artist: "J-NULL × NOX", bonus: true,
+    { no: 12, id: "95633ad87e248fb2128eb0aea21cd6bb", title: "XP FARMING (Limit Break)", artist: "J-NULL × NØX", aliases: ["J-NULL × NOX"], bonus: true,
       source: require('../../assets/vanasync/A001/12.mp3') },
   ]),
   release('A002', "Straight Outta Vana'diel", require('../../assets/vanasync/A002/cover.webp'), [
@@ -153,7 +157,7 @@ export const albums = [
   // Launcher Themes album is retired: ordinary launcher songs are the Launcher Collection's (L001).
   // A Starlight to Remember keeps its id and its file, which is still A004/01.mp3 (see the top of this file).
   release('A006', "Holiday Specials", require('../../assets/vanasync/A006/cover.webp'), [
-    { no: 1, id: "e50fabfc73c43daa5fd49030cb49f165", title: "A Starlight to Remember", artist: "J-NULL × NOX", aliases: ["jnull", "Starlight", "Launcher Themes"],
+    { no: 1, id: "e50fabfc73c43daa5fd49030cb49f165", title: "A Starlight to Remember", artist: "DISSØNANCE", aliases: ["J-NULL × NOX", "J-NULL × NØX", "jnull", "Starlight", "Launcher Themes"],
       source: require('../../assets/vanasync/A004/01.mp3') },
   ]),
   // (2026-12-26) Its titles no longer end in "(VANA AFTER HOURS)": the album says so. 13 is EVERLIGHT, ROOTS is
@@ -220,15 +224,15 @@ export const albums = [
       source: require('../../assets/vanasync/L001/03.mp3') },
     { no: 4, id: "7463ccd70094483f2bb1a2aebfc07f39", title: "PlayOffline Viewer (Instrumental) (Launcher Version)", artist: "JO (jnull)", sourceId: "playoffline_viewer",
       source: require('../../assets/vanasync/L001/04.mp3') },
-    { no: 5, id: "553b6f350ef4951514cd18410884b7a6", title: "Plume de Chocobo (Les Ailes de l’Envol) (Launcher Version)", artist: "JØ and Nox", sourceId: "plume_de_chocobo",
+    { no: 5, id: "553b6f350ef4951514cd18410884b7a6", title: "Plume de Chocobo (Les Ailes de l’Envol) (Launcher Version)", artist: "J-NULL × NØX", aliases: ["JØ and Nox"], sourceId: "plume_de_chocobo",
       source: require('../../assets/vanasync/L001/05.mp3') },
-    { no: 6, id: "9a55df35c1867bf277f4c8278c7d9a37", title: "TOMORROW.EXE (Launcher Version)", artist: "JØ and Nox", sourceId: "tomorrow_exe",
+    { no: 6, id: "9a55df35c1867bf277f4c8278c7d9a37", title: "TOMORROW.EXE (Launcher Version)", artist: "J-NULL × NØX", aliases: ["JØ and Nox"], sourceId: "tomorrow_exe",
       source: require('../../assets/vanasync/L001/06.mp3') },
     { no: 7, id: "b4938eca95250d2d9408f8a2562b2a4c", title: "Eternal Vows (Launcher Version)", artist: "Hurami", sourceId: "vows_eternal_vows",
       source: require('../../assets/vanasync/L001/07.mp3') },
     { no: 8, id: "7bba20d31c11bdc3336fc5e8d4fb6a3d", title: "From This Day, Together (Launcher Version)", artist: "JØ", sourceId: "vows_from_this_day_together",
       source: require('../../assets/vanasync/L001/08.mp3') },
-    { no: 9, id: "fad100beed09611703d7e2bfc0d88bef", title: "Chocobo Drift (Instrumental Remix) (Launcher Version)", artist: "J-NULL × NOX", sourceId: "vsr_chocobo_drift_instrumental_remix",
+    { no: 9, id: "fad100beed09611703d7e2bfc0d88bef", title: "Chocobo Drift (Instrumental Remix) (Launcher Version)", artist: "J-NULL × NØX", aliases: ["J-NULL × NOX"], sourceId: "vsr_chocobo_drift_instrumental_remix",
       source: require('../../assets/vanasync/L001/09.mp3') },
     { no: 10, id: "d1d05b8f038d457ad0d6198ca2645ad0", title: "Windurst Theme (Launcher Version)", artist: "Kaza", sourceId: "windurst_theme",
       source: require('../../assets/vanasync/L001/10.mp3') },
@@ -254,7 +258,7 @@ export const albums = [
     { no: 3, id: "2b914a51e1d9fdf0cc804fe65ac950c7", title: "The March of Many (Alliance Battle)", artist: "J-NULL × NØX", aliases: ["The March of Many (Alliance Battle Theme)", "The March of Many (Alliance)", "J-NULL × NOX"],
       ...volume('Vol. I'),
       source: require('../../assets/vanasync/G001/03.mp3') },
-    { no: 4, id: "9c66b7937662c2ab3decdd756805756d", title: "Choose to Fight (Special Battle Theme XIFO Exclusive)", artist: "J-NULL & NOX",
+    { no: 4, id: "9c66b7937662c2ab3decdd756805756d", title: "Choose to Fight (Special Battle Theme XIFO Exclusive)", artist: "J-NULL × NØX", aliases: ["J-NULL & NOX"],
       section: 'Special Battle Theme',
       source: require('../../assets/vanasync/G001/04.mp3') },
     { no: 5, id: "27adee817a1e00eba5b248e5a1c6242b", title: "One Blade Drawn (Solo Battle)", artist: "J-NULL × NØX", aliases: ["One Blade Drawn", "One Blade Drawn (Solo)", "J-NULL × NOX"],
@@ -302,7 +306,7 @@ export const albums = [
     { no: 23, id: "a3c76d99ec204d8805fde04fe87ad068", title: "When the Third Horn Sounds", artist: "J-NULL × NØX",
       ...volume('Vol. VI — The Linkshell Calls'), ownArt: coverVI,
       source: require('../../assets/vanasync/G001/23.mp3') },
-    { no: 20, id: "1142a2df610662628fafe558647c4f4e", title: "The First Experiment (Origin Story)", artist: "J-NULL × NØX", aliases: ["The First Experiment"], bonus: true,
+    { no: 20, id: "1142a2df610662628fafe558647c4f4e", title: "The First Experiment (Origin Story)", artist: "J-NULL × NØX", aliases: ["The First Experiment"], bonus: true, manual: true,
       ...volume('Vol. XX'), ownArt: coverXX,
       source: require('../../assets/vanasync/G001/20.mp3') },
     { no: 17, id: "274a2e6c19d187180d1f90d1bcac8906", title: "The Second Experiment (Solo Battle)", artist: "J-NULL × NØX", aliases: ["The Second Experiment (Solo)", "J-NULL × NOX"],
@@ -316,26 +320,31 @@ export const albums = [
       source: require('../../assets/vanasync/G001/19.mp3') },
   ]),
   gameplay('G002', "Melodies of Forever — Fishing", require('../../assets/vanasync/G002/cover.webp'), [
-    { no: 1, id: "637919e33cab000692ebb548c65e41d2", title: "Just One More Cast (Fishing Theme)", artist: "J-NULL & NOX",
+    { no: 1, id: "637919e33cab000692ebb548c65e41d2", title: "Just One More Cast (Fishing Theme)", artist: "J-NULL × NØX", aliases: ["J-NULL & NOX"],
       source: require('../../assets/vanasync/G002/01.mp3') },
   ]),
   gameplay('G003', "Melodies of Forever — Ventures", require('../../assets/vanasync/G003/cover.webp'), [
-    { no: 1, id: "8996907e7d6ce42800f52a109524551c", title: "Beyond the Next Hill (Venture Theme)", artist: "J-NULL & NOX",
+    { no: 1, id: "8996907e7d6ce42800f52a109524551c", title: "Beyond the Next Hill (Venture Theme)", artist: "J-NULL × NØX", aliases: ["J-NULL & NOX"],
       source: require('../../assets/vanasync/G003/01.mp3') },
   ]),
   gameplay('G004', "Melodies of Forever — Mog Houses", require('../../assets/vanasync/G004/cover.webp'), [
-    { no: 1, id: "f98c00e87087de1a538dab2f68df7044", title: "A Place to Call Home (Mog House Theme)", artist: "J-NULL & NOX",
+    { no: 1, id: "f98c00e87087de1a538dab2f68df7044", title: "A Place to Call Home (Mog House Theme)", artist: "J-NULL × NØX", aliases: ["J-NULL & NOX"],
       source: require('../../assets/vanasync/G004/01.mp3') },
   ]),
   gameplay('G005', "Melodies of Forever — Mounts", require('../../assets/vanasync/G005/cover.webp'), [
-    { no: 1, id: "a81fc81a119fc68167cbd5a902bdd059", title: "Plume de Chocobo (Les Ailes de l’Envol) (Mount Theme)", artist: "J-NULL & NOX", aliases: ["Plume de Chocobo (Ailes du vol)", "JØ × NOX — Plume de Chocobo (Ailes du vol)"],
+    { no: 1, id: "a81fc81a119fc68167cbd5a902bdd059", title: "Plume de Chocobo (Les Ailes de l’Envol) (Mount Theme)", artist: "J-NULL × NØX", aliases: ["J-NULL & NOX", "Plume de Chocobo (Ailes du vol)", "JØ × NOX — Plume de Chocobo (Ailes du vol)"],
       // The same recording as the Launcher Collection's Plume de Chocobo: one packaged file, two entries.
       source: require('../../assets/vanasync/L001/05.mp3') },
-    { no: 2, id: "f6cd2a40ef24480b49617cb31cdc9cef", title: "Plume de Chocobo (Mount Theme)", artist: "J-NULL & NOX",
+    { no: 2, id: "f6cd2a40ef24480b49617cb31cdc9cef", title: "Plume de Chocobo (Mount Theme)", artist: "J-NULL × NØX", aliases: ["J-NULL & NOX"],
       source: require('../../assets/vanasync/G005/02.mp3') },
   ]),
 ];
 export const songs = albums.flatMap(a => a.tracks);
+// (2026-12-27, NØX's decision 1) One line for a piece of music, wherever one line is shown: "Artist – Title | Album".
+export const musicLabel = (t?: Pick<Track,'title'|'artist'|'album'>) => t ? `${t.artist} – ${t.title} | ${t.album}` : '';
+// (2026-12-27, NØX's decision 6) What a list from the catalog plays: everything but the tracks that only play when
+// picked. Picking such a track plays it by itself. The listener's own lists never come through here.
+export const collectionQueue = (tracks: Track[]) => tracks.filter(t => t.source != null && !t.manual).map(t => t.id);
 export const episodes: Track[] = [{
   id: 'e76ddb1ca5853b7706ed640cdac7eb7d', title: 'OUT OF SYNC — EP. 01: Different Minds, Shared Melodies (v2.0 — Between the Notes)',
   artist: 'jnull', album: 'Out of Sync podcast', no: 1, albumId: 'out-of-sync', role: 'episode',
@@ -343,7 +352,7 @@ export const episodes: Track[] = [{
 }];
 const promoCover = require('../../assets/vanasync/G006/cover.webp');
 function spot(id: string, no: number, title: string, source: any): Track {
-  return { id, no, title, source, artist: 'J-NULL & NOX', album: 'Station promos', albumId: 'spots',
+  return { id, no, title, source, artist: 'J-NULL × NØX', aliases: ['J-NULL & NOX'], album: 'Station promos', albumId: 'spots',
     role: 'spot', radio: false, art: promoCover };
 }
 export const spots = [

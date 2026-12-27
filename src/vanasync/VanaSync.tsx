@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { C, F, Field, Icon, T } from '../ui';
 import { getJSON, setJSON } from '../store';
 import { reserveMusic } from '../sfx';
-import { catalog, albums, songs, episodes, spots, Track } from './catalog';
+import { catalog, albums, songs, episodes, spots, Track, musicLabel, collectionQueue } from './catalog';
 import { Preferences, STORE, Session } from './session';
 import { createTransport } from './transport';
 import { StationMark } from './StationMark';
@@ -306,7 +306,14 @@ function Albums({s}:Shared) {
   const words = query.trim().split(/\s+/);
   // Keep each playlist occurrence's original position, including duplicate songs.
   const results = rows.map((t,original) => ({t,original})).filter(({t}) => musicMatch(t,words));
-  const ids = results.filter(({t}) => t.source != null).map(({t}) => t.id);
+  const available = results.filter(({t}) => t.source != null).map(({t}) => t);
+  const auto = collectionQueue(available);
+  // (2026-12-27, NØX) a manual-only track (Vol. XX's bonus) is out of Play all and Shuffle; the listener's own lists play it
+  const ids = list === 'Album' && auto.length ? auto : available.map(t => t.id);
+  const play = (t:Track, i:number) => {
+    if (list !== 'Album') return s.start(list,ids,i);
+    return ids.includes(t.id) ? s.start(list,ids,ids.indexOf(t.id)) : s.start(list,[t.id]);
+  };
   // (2026-12-26) the heading a row is listed under on its collection's page: an album's act, or a battle volume.
   // A collection listed by volume numbers its rows by their place on the page (a song's own number never changes).
   const headingOf = (t:Track) => t.act ? 'ACT ' + t.act + '   /   ' + t.actName : t.section ?? '';
@@ -334,7 +341,7 @@ function Albums({s}:Shared) {
       </View>
       <View>
         <T style={[st.trackTitle,{fontSize:17}]}>{record.info.album}</T>
-        <T style={st.small}>{record.info.artist}   ·   {ids.length} of {record.tracks.length} available</T>
+        <T style={st.small}>{record.info.artist}   ·   {available.length} of {record.tracks.length} available</T>
       </View>
     </>}
     {query.trim().length > 0 && <View style={st.row}>
@@ -353,7 +360,7 @@ function Albums({s}:Shared) {
         heading = own;
         return <React.Fragment key={t.id + '-' + i}>
           {newHeading && <T style={st.act}>{own}</T>}
-          <Song s={s} t={t} favorite={list !== 'Album' || librarySearch} on={() => s.start(list,ids,i)}
+          <Song s={s} t={t} favorite={list !== 'Album' || librarySearch} on={() => play(t,i)}
             place={own && t.section ? i : undefined}
             move={list === 'Playlist' && original > 0 ? () => s.moveUp(original) : undefined}
             remove={list === 'Playlist' ? () => s.edit('playlist',t.id,original) : undefined} />
@@ -414,7 +421,7 @@ function Radio({s}: Shared) {
       </>}
     </View>
     {!!p.history.length && <Button label={history ? 'Hide listening history' : 'Listening history'} on={() => toggle(!history)} />}
-    {history && p.history.slice().reverse().map((id,i) => <T key={i} style={st.small}>{s.tracks.get(id)?.title}</T>)}
+    {history && p.history.slice().reverse().map((id,i) => <T key={i} style={st.small}>{musicLabel(s.tracks.get(id))}</T>)}
   </View>;
 }
 function Podcasts({s}:Shared) {
@@ -447,7 +454,7 @@ function Queue({s}:Shared) {
     {!s.mode && (s.prefs.lastQueue.length ? <>
       <T style={st.small}>Saved music queue   ·   {s.prefs.lastQueue.length} tracks</T>
       <Button label="Play saved queue" primary on={() => s.start('Playlist',s.prefs.lastQueue,s.prefs.lastIndex,true)} />
-      {s.prefs.lastQueue.map((id,i) => <T key={i} style={st.trackTitle}>{number(i+1)}   {s.tracks.get(id)?.title}</T>)}
+      {s.prefs.lastQueue.map((id,i) => <T key={i} style={st.trackTitle}>{number(i+1)}   {musicLabel(s.tracks.get(id))}</T>)}
     </> : <T style={st.small}>Play Radio, an album, a playlist or an episode to start a queue.</T>)}
     {s.mode === 'Radio' && <T style={st.small}>The next round shuffles automatically.</T>}
     {s.queue.map((id,i) => {
@@ -457,7 +464,7 @@ function Queue({s}:Shared) {
       return <Button label={'Queue item '+(i+1)+' '+t.title} key={i} flat disabled={s.mode === 'Radio' && !active}
         on={() => { if (!active) s.jump(i); }}>
         <View style={[st.row,{width:'100%'}]}>
-          <T style={st.trackNo}>{number(i+1)}</T><T style={[st.trackTitle,st.flex,active && {color:C.accent}]}>{t.title}</T>
+          <T style={st.trackNo}>{number(i+1)}</T><T style={[st.trackTitle,st.flex,active && {color:C.accent}]}>{musicLabel(t)}</T>
           {active && <T style={st.small}>Current</T>}
         </View>
       </Button>;

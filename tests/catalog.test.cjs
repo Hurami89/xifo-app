@@ -272,7 +272,7 @@ const TABLE = [
   ["A001", 9, "6b8bd45b4a179140f20acfd831befc31", "The Space Between", "J-NULL × NØX"],
   ["A001", 10, "ca1d11bb977d26c7451608f5378ffc0f", "Common Ground", "J-NULL × NØX"],
   ["A001", 11, "3e5a50fbcdc43bf56f3f156e77cbc804", "Resonance", "J-NULL × NØX"],
-  ["A001", 12, "95633ad87e248fb2128eb0aea21cd6bb", "XP FARMING (Limit Break)", "J-NULL × NOX"],
+  ["A001", 12, "95633ad87e248fb2128eb0aea21cd6bb", "XP FARMING (Limit Break)", "J-NULL × NØX"],
   ["A002", 1, "e3f3d0941f526aa4f133afc727cfa922", "Straight Outta Vana'diel", "J-NULL × NØX"],
   ["A002", 2, "b91dacdbc75a9f1bad2a27d13496cd3f", "Chocobo Drift", "J-NULL × NØX"],
   ["A002", 3, "d10454e0e2f66709be062f0f9c1d3b29", "No Gil, No Problem", "J-NULL × NØX"],
@@ -291,7 +291,7 @@ const TABLE = [
   ["A003", 6, "a31904785b4cc15c482a952a531f5cb9", "THE LAST VERSE", "DISSØNANCE"],
   ["A003", 7, "b353edb0e1785ea3fa37d93a0d9087dd", "CHAINS OF CREATION", "DISSØNANCE"],
   ["A003", 8, "ff4de6d86ed973212cdcde11951107a2", "SILENCE", "DISSØNANCE"],
-  ["A006", 1, "e50fabfc73c43daa5fd49030cb49f165", "A Starlight to Remember", "J-NULL × NOX"],
+  ["A006", 1, "e50fabfc73c43daa5fd49030cb49f165", "A Starlight to Remember", "DISSØNANCE"],
   ["A007", 1, "4a21965dcf1ca239ad77fda25ee0e964", "Across the Distance", "NØX"],
   ["A007", 2, "94a5cbc975a77dfde2a15f8d9230583b", "Beyond the Next Hill", "NØX"],
   ["A007", 3, "a6f8ad4b70a8d02188ab5bdf00df7d68", "Just One More Cast", "NØX"],
@@ -312,7 +312,7 @@ const TABLE = [
   ["G001", 1, "78d5829eb5edc85aaea418f897e9e4bc", "Against the Odds (Solo Battle)", "J-NULL × NØX"],
   ["G001", 2, "371d6059e3fd4ac4601d02feede4d9c2", "Beyond the Veil (Party Battle)", "J-NULL × NØX"],
   ["G001", 3, "2b914a51e1d9fdf0cc804fe65ac950c7", "The March of Many (Alliance Battle)", "J-NULL × NØX"],
-  ["G001", 4, "9c66b7937662c2ab3decdd756805756d", "Choose to Fight (Special Battle Theme XIFO Exclusive)", "J-NULL & NOX"],
+  ["G001", 4, "9c66b7937662c2ab3decdd756805756d", "Choose to Fight (Special Battle Theme XIFO Exclusive)", "J-NULL × NØX"],
   ["G001", 5, "27adee817a1e00eba5b248e5a1c6242b", "One Blade Drawn (Solo Battle)", "J-NULL × NØX"],
   ["G001", 6, "b6e9cf99832a513f32ff353a5d7e14a7", "Crossing Blades (Party Battle)", "J-NULL × NØX"],
   ["G001", 7, "06f2995e3808ac30cbbc46757c9d9bec", "All Banners Rise (Alliance Battle)", "J-NULL × NØX"],
@@ -332,11 +332,11 @@ const TABLE = [
   ["G001", 17, "274a2e6c19d187180d1f90d1bcac8906", "The Second Experiment (Solo Battle)", "J-NULL × NØX"],
   ["G001", 18, "10646fb0b84a20ff58bb82a69c3f74b2", "The Third Experiment (Party Battle)", "J-NULL × NØX"],
   ["G001", 19, "725d73fa95b2a5cd9445c26376556032", "The Fourth Experiment (Alliance Battle)", "J-NULL × NØX"],
-  ["G002", 1, "637919e33cab000692ebb548c65e41d2", "Just One More Cast (Fishing Theme)", "J-NULL & NOX"],
-  ["G003", 1, "8996907e7d6ce42800f52a109524551c", "Beyond the Next Hill (Venture Theme)", "J-NULL & NOX"],
-  ["G004", 1, "f98c00e87087de1a538dab2f68df7044", "A Place to Call Home (Mog House Theme)", "J-NULL & NOX"],
-  ["G005", 1, "a81fc81a119fc68167cbd5a902bdd059", "Plume de Chocobo (Les Ailes de l’Envol) (Mount Theme)", "J-NULL & NOX"],
-  ["G005", 2, "f6cd2a40ef24480b49617cb31cdc9cef", "Plume de Chocobo (Mount Theme)", "J-NULL & NOX"]];
+  ["G002", 1, "637919e33cab000692ebb548c65e41d2", "Just One More Cast (Fishing Theme)", "J-NULL × NØX"],
+  ["G003", 1, "8996907e7d6ce42800f52a109524551c", "Beyond the Next Hill (Venture Theme)", "J-NULL × NØX"],
+  ["G004", 1, "f98c00e87087de1a538dab2f68df7044", "A Place to Call Home (Mog House Theme)", "J-NULL × NØX"],
+  ["G005", 1, "a81fc81a119fc68167cbd5a902bdd059", "Plume de Chocobo (Les Ailes de l’Envol) (Mount Theme)", "J-NULL × NØX"],
+  ["G005", 2, "f6cd2a40ef24480b49617cb31cdc9cef", "Plume de Chocobo (Mount Theme)", "J-NULL × NØX"]];
 // What each renamed or re-credited song was called before (app 2.2.12): id, the older title, the older artist (null:
 // that one did not change).
 const OLD = [
@@ -406,17 +406,17 @@ test('Titles, artists and albums are the ones J approved, for every song, under 
   assert.deepEqual(albums.filter(a => a.info.albumId.startsWith('A')).map(a => [a.info.albumId, a.info.album, a.info.artist]).sort(), [
     ['A001', "RESONANCE OF VANA'DIEL", 'J-NULL × NØX'], ['A002', "Straight Outta Vana'diel", 'J-NULL × NØX'],
     ['A003', 'CHAINS OF CREATION', 'DISSØNANCE'], ['A004', 'GILDED EMPIRE', 'CANDESCENCE'],
-    ['A005', 'また、ヴァナ・ディールで。｜See You Again in Vana’diel', 'NØX'], ['A006', 'Holiday Specials', 'J-NULL × NOX'],
+    ['A005', 'また、ヴァナ・ディールで。｜See You Again in Vana’diel', 'NØX'], ['A006', 'Holiday Specials', 'DISSØNANCE'],
     ['A007', 'VANA AFTER HOURS', 'NØX'], ['A008', 'The Dunes', 'J-NULL × NØX']]);
   // an album's songs all name that album; a battle theme names its volume (below)
   for (const {info,tracks} of albums.filter(a => a.info.albumId !== 'G001')) assert.ok(tracks.every(t => t.album === info.album), info.album);
   // J's preserve list, and the songs his list does not name, read as they did
   const kept = id => { const t = songs.find(t => t.id === id); return [t.title, t.artist]; };
-  assert.deepEqual(kept('95633ad87e248fb2128eb0aea21cd6bb'), ['XP FARMING (Limit Break)', 'J-NULL × NOX']);
-  assert.deepEqual(kept('e50fabfc73c43daa5fd49030cb49f165'), ['A Starlight to Remember', 'J-NULL × NOX']);
-  assert.deepEqual(kept('9c66b7937662c2ab3decdd756805756d'), ['Choose to Fight (Special Battle Theme XIFO Exclusive)', 'J-NULL & NOX']);
-  assert.deepEqual(kept('637919e33cab000692ebb548c65e41d2'), ['Just One More Cast (Fishing Theme)', 'J-NULL & NOX']);
-  assert.deepEqual(kept('f6cd2a40ef24480b49617cb31cdc9cef'), ['Plume de Chocobo (Mount Theme)', 'J-NULL & NOX']);
+  assert.deepEqual(kept('95633ad87e248fb2128eb0aea21cd6bb'), ['XP FARMING (Limit Break)', 'J-NULL × NØX']);
+  assert.deepEqual(kept('e50fabfc73c43daa5fd49030cb49f165'), ['A Starlight to Remember', 'DISSØNANCE']);
+  assert.deepEqual(kept('9c66b7937662c2ab3decdd756805756d'), ['Choose to Fight (Special Battle Theme XIFO Exclusive)', 'J-NULL × NØX']);
+  assert.deepEqual(kept('637919e33cab000692ebb548c65e41d2'), ['Just One More Cast (Fishing Theme)', 'J-NULL × NØX']);
+  assert.deepEqual(kept('f6cd2a40ef24480b49617cb31cdc9cef'), ['Plume de Chocobo (Mount Theme)', 'J-NULL × NØX']);
   assert.deepEqual(rows.L001.map(t => t.title).filter(title => !title.endsWith('(Launcher Version)')), []);
   // two recordings share a title now; they stay two songs, told apart by their album
   assert.deepEqual(songs.filter(t => t.title === 'Beyond the Gold').map(t => [t.albumId, t.album, t.artist]),
@@ -544,4 +544,42 @@ test('Battle Themes: seven volumes in order, Vol. VI before Vol. XX; Vol. XX lea
   s.restore({ favorites: [XX[1]], playlist: [XX[3], XX[3]], history: [XX[2]] });
   assert.deepEqual([s.prefs.favorites, s.prefs.playlist, s.prefs.history], [[XX[1]], [XX[3], XX[3]], [XX[2]]]);
   s.dispose();
+});
+
+// ---------- (2026-12-27) NØX's editorial decisions on 0.19.0 ----------
+const {musicLabel, collectionQueue} = moduleFor('catalog');
+test('NØX’s decisions: one label form, settled duo credits, and the bonus out of Play all and Shuffle', () => {
+  const by = id => catalog.find(t => t.id.startsWith(id));
+  assert.equal(musicLabel(by('ceaa3fc9')), 'NØX – LINK//HEART | VANA AFTER HOURS');
+  assert.equal(musicLabel(by('725d73fa')), 'J-NULL × NØX – The Fourth Experiment (Alliance Battle) | Melodies of Forever: Battle Themes Vol. XX');
+  assert.equal(musicLabel(by('98e8e049')), 'J-NULL × NØX – {No more MP!} <call14> | The Dunes');
+  assert.equal(musicLabel(undefined), '');
+  // no older spelling is shown any more; it still finds the song. Other artists keep their own names.
+  for (const t of catalog) assert.ok(!/NOX|and Nox/.test(t.artist), t.title + ': ' + t.artist);
+  for (const id of ['95633ad8','9c66b793','637919e3','8996907e','f98c00e8','a81fc81a','f6cd2a40','7018a3e6','13039e24'])
+    assert.ok(by(id).artist === 'J-NULL × NØX' && by(id).aliases.some(a => /^J-NULL [×&] NOX$/.test(a)), by(id).title);
+  assert.ok(by('e50fabfc').artist === 'DISSØNANCE' && by('e50fabfc').aliases.includes('J-NULL × NOX'));
+  assert.deepEqual(rows.L001.map(t => t.artist), ['JØ','JØ','JØ','JO (jnull)','J-NULL × NØX','J-NULL × NØX','Hurami','JØ','J-NULL × NØX','Kaza','JØ']);
+  // decision 4: the two songs without an approved master are not in the Resonance album
+  assert.ok(rows.A001.length === 12 && !rows.A001.some(t => /Dolph-In|Plume/.test(t.title)));
+  // decision 6: only the Vol. XX bonus is manual; XP FARMING stays in its album's queue
+  assert.deepEqual(catalog.filter(t => t.manual).map(t => t.id), [XX[0]]);
+  const queue = collectionQueue(rows.G001);
+  assert.equal(queue.length, 22);
+  assert.deepEqual(queue, rows.G001.map(t => t.id).filter(id => id !== XX[0]));
+  assert.equal(collectionQueue(rows.A001).length, 12);
+  for (const shuffle of [false, true]) {
+    const heard = new Set();
+    const s = new Session(catalog, () => ({ volume(){},stop(){},dispose(){},load(t){heard.add(t.id);} }), ()=>{}, ()=>{});
+    s.restore({shuffle});
+    s.start('Album', queue);
+    for (let i = 0; i < 60; i++) s.next(false);
+    assert.ok(heard.size > 1 && !heard.has(XX[0]), 'shuffle ' + shuffle);
+    // picked by itself, and from the listener's own list, it plays
+    s.start('Album', [XX[0]]); assert.equal(s.current.id, XX[0]);
+    s.edit('playlist', XX[0]); s.edit('playlist', XX[1]);
+    s.start('Playlist', s.prefs.playlist, 0, true); assert.equal(s.current.id, XX[0]);
+    assert.ok(!s.pool.includes(XX[0]));
+    s.dispose();
+  }
 });
