@@ -11,6 +11,7 @@ import NewsScreen from './NewsScreen';
 import MeScreen from './MeScreen';
 import FishScreen from './FishScreen';
 import CraftScreen from './CraftScreen';
+import StableScreen from './StableScreen';
 import VenturesScreen from './VenturesScreen';
 import WeatherScreen from './WeatherScreen';
 import TetraScreen from './TetraScreen';
@@ -346,6 +347,9 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
           {seen.gb && <View style={hide(playing('gb'))}><GambitsPage /></View>}
           {seen.fish && <View style={hide(playing('fish'))}><FishScreen cardsHint={cards} goMe={() => go('me')} active={playing('fish')} visualsActive={!settings && playing('fish')} /></View>}
           {seen.craft && <View style={hide(playing('craft'))}><CraftScreen cardsHint={cards} goMe={() => go('me')} active={!settings && playing('craft')} /></View>}
+          {seen.stable && <View style={hide(playing('stable'))}><StableScreen active={!settings && playing('stable')}
+            cards={cards} selectedName={selectedName} select={select} paired={paired} loading={loading} reload={reload}
+            goMe={() => { setMeView('char'); go('me'); }} /></View>}
           {seen.vent && <View style={hide(playing('vent'))}><VenturesScreen active={playing('vent')} /></View>}
           {seen.tm && <View style={hide(playing('tm'))}><TetraScreen active={playing('tm')} goMe={() => go('me')} /></View>}
           {seen.wx && <View style={hide(playing('wx'))}><WeatherScreen active={!settings && playing('wx')} /></View>}

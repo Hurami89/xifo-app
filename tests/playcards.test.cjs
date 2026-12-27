@@ -6,6 +6,7 @@ const React = require('react'), RN = require('react-native-web');
 const {renderToStaticMarkup} = require('react-dom/server');
 const src = path.resolve(__dirname, '../src');
 const deck = '../assets/art/adventure-deck.png';
+const stable = '../assets/stable/tile.png';
 const images=[],buttons=[],opened=[];
 let width,fontScale;
 const stubs = {
@@ -16,6 +17,7 @@ const stubs = {
   './ui': {C:{name:'dark'},F:{},T:RN.Text},
   './scenery': {useSceneryMotion:active=>({motion:active})},
   [deck]:{uri:deck},
+  [stable]:{uri:stable},
 };
 const fileName=path.join(src,'PlayHub.tsx');
 const js=ts.transpileModule(fs.readFileSync(fileName,'utf8'),{
@@ -30,8 +32,8 @@ function render(w,scale=1,active=false) {
   return renderToStaticMarkup(React.createElement(app.default,{wide:w>=940,active,open:id=>opened.push(id)}));
 }
 
-test('All seven activities open their own games. Gambits keeps Test and VanaSync lives elsewhere',()=>{
-  const ids=['vent','fish','craft','tm','cb','gb','wx'];
+test('All eight activities open their own games. Gambits keeps Test and VanaSync lives elsewhere',()=>{
+  const ids=['vent','fish','craft','stable','tm','cb','gb','wx'];
   assert.deepEqual(app.GAMES.map(g=>g.id),ids);
   for(const [w,scale] of [[320,1],[390,1],[560,1.4],[1100,1]]){
     const html=render(w,scale);
@@ -43,23 +45,25 @@ test('All seven activities open their own games. Gambits keeps Test and VanaSync
     assert.deepEqual(opened,ids);
   }
 });
-test('Each activity renders its assigned pixel-art crop from one packaged atlas',()=>{
+test('Each activity renders its assigned pixel art, including the new stable cover',()=>{
   assert.ok(fs.statSync(path.join(src,deck)).size>0);
+  assert.ok(fs.statSync(path.join(src,stable)).size>0);
   for(const w of [320,390,1100]){
     render(w);
-    assert.equal(images.length,7);
+    assert.equal(images.length,8);
     // Infer the column and row from each actual crop, allowing a small bleed inset.
     const frames=images.map(image=>{
-      assert.equal(image.source.uri,deck);
       assert.equal(image.accessible,false);
       const s=RN.StyleSheet.flatten(image.style);
       assert.equal(s.imageRendering,'pixelated');
+      if (image.source.uri===stable) return 'stable';
+      assert.equal(image.source.uri,deck);
       const col=-parseFloat(s.left)*2/parseFloat(s.width);
       const row=-parseFloat(s.top)*4/parseFloat(s.height);
       assert.ok(Math.abs(col-Math.round(col))<.02 && Math.abs(row-Math.round(row))<.02);
       return 2*Math.round(row)+Math.round(col);
     });
-    assert.deepEqual(frames,[2,0,1,3,4,5,6]);
+    assert.deepEqual(frames,[2,0,1,'stable',3,4,5,6]);
   }
 });
 test('Reduced motion keeps press feedback without moving the card',()=>{

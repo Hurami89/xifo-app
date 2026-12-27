@@ -47,6 +47,11 @@
    "group": "Playing"
   },
   {
+   "id": "chocobo-raising",
+   "title": "Chocobo Raising",
+   "group": "Playing"
+  },
+  {
    "id": "stinkshell",
    "title": "Stinkshell chat",
    "group": "Extras"

@@ -4,12 +4,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { C, F, T } from './ui';
 import { useSceneryMotion } from './scenery';
 
-export type Game = 'fish' | 'craft' | 'vent' | 'tm' | 'cb' | 'gb' | 'wx';
-type Activity = { id: Game; label: string; sub: string; frame: number; color: string };
+export type Game = 'fish' | 'craft' | 'stable' | 'vent' | 'tm' | 'cb' | 'gb' | 'wx';
+type Activity = { id: Game; label: string; sub: string; frame: number | 'stable'; color: string };
 export const GAMES: Activity[] = [
   { id: 'vent', label: 'Ventures', sub: 'Send your squad out', frame: 2, color: '#FFDB8C' },
   { id: 'fish', label: 'Fishing', sub: 'Bring your catch home', frame: 0, color: '#70EEE1' },
   { id: 'craft', label: 'Craftzilla', sub: 'Craft at the forge', frame: 1, color: '#FFB37C' },
+  { id: 'stable', label: 'Chocobo Raising', sub: 'Tend the stable with Biscuit', frame: 'stable', color: '#FFD479' },
   { id: 'tm', label: 'Cards', sub: 'Play Tetra Master', frame: 3, color: '#DBA6FF' },
   { id: 'cb', label: 'Crystal Boy', sub: 'Play handheld games', frame: 4, color: '#86DEFF' },
   { id: 'gb', label: 'Gambits', sub: "Set your squad's rules", frame: 5, color: '#FFA290' },
@@ -20,13 +21,16 @@ export const GAMES: Activity[] = [
 // a percent of the tile so fractional device pixels cannot show the next scene.
 const atlas = require('../assets/art/adventure-deck.png');
 const pixels = Platform.OS === 'web' ? ({ imageRendering:'pixelated' } as ImageStyle) : undefined;
-function Scene({ frame, split, compact }: { frame:number; split:boolean; compact:boolean }) {
+function Scene({ frame, split, compact }: { frame:Activity['frame']; split:boolean; compact:boolean }) {
   return (
     <View pointerEvents="none" style={[st.frame, split && st.heroArt, compact && st.thumbnail]}>
+      {frame === 'stable' ?
+        <Image accessible={false} fadeDuration={0} source={require('../assets/stable/tile.png')} resizeMode="cover"
+          style={[{width:'100%',height:'100%'}, pixels]} /> :
       <Image accessible={false} fadeDuration={0} source={atlas} resizeMode="stretch" resizeMethod="scale"
         style={[st.sheet, pixels, {
           left: `${-.5 - (frame % 2) * 101}%`, top: `${-.5 - Math.floor(frame / 2) * 101}%`,
-        }]} />
+        }]} />}
       {split && C.name === 'dark' && <LinearGradient colors={['#14253B', '#14253B00']} start={{x:0,y:0}} end={{x:1,y:0}}
         style={st.blend} />}
     </View>
@@ -90,7 +94,8 @@ export default function PlayHub({open, wide=false, active=true}: {
   const tile = (item:Activity, i:number) => (
     <Animated.View key={item.id} style={[i > 0 && st.cell,cards[i]]}>
       <ActivityCard item={item} open={open} wide={wide} motion={motion} hero={i === 0}
-        split={i === 0 && width >= 390 && fontScale <= 1.15} compact={i > 0 && columns === 1 && fontScale < 1.45} />
+        split={i === 0 && width >= 390 && fontScale <= 1.15}
+        compact={i > 0 && (columns === 1 || i === GAMES.length - 1) && fontScale < 1.45} />
     </Animated.View>
   );
   const rows = [];

@@ -12,7 +12,7 @@ const {PNG}=require('pngjs');
 const {craft,weather,workshop,broadcast}=require('./biscuit-motion.cjs');
 const app=path.resolve(__dirname,'..');
 const check=process.argv.includes('--check');
-const args=process.argv.slice(2).filter(t=>t!=='--check');
+const args=require.main!==module ? [] : process.argv.slice(2).filter(t=>t!=='--check');
 if(args.length && (args.length!==2 || args[0]!=='--kit'))throw Error('Use [--kit path] [--check]');
 const kit=args.length?path.resolve(args[1]):null;
 if(kit)for(const n of ['craftzilla','weather'])assert(fs.existsSync(path.join(kit,'addons-src',n,n+'.lua')), 'Not a game kit: '+kit);
@@ -26,19 +26,20 @@ const palette = {
 };
 const colours = Object.fromEntries(Object.entries(palette).map(([key,hex])=>[key,parseInt(hex+'ff',16)]));
 function dog([pose,opts={}],forecast) {
-  const img = Buffer.alloc(W*H*4);
+  const width = opts.offer ? 80 : W;
+  const img = Buffer.alloc(width*H*4);
   const cheer=pose==='cheer',sad=pose==='oops',wow=pose==='wow',work=pose.startsWith('work');
   const pointing=pose.startsWith('point'),speaking=forecast && (pose==='talk0'||pose==='point0');
   const bounce=opts.head ?? (cheer?-3:sad?2:Number(pose.endsWith('1')));
   const body=opts.body ?? (cheer?-2:0);
   const wag=opts.wag ?? (cheer||wow?2:pose==='talk0'?0:bounce?1:-1);
-  let shift=0;
+  let shift=0, turn=0;
   // All drawing is on the logical grid. One named shade is one material step.
   function dot(x,y,col){
-    y+=shift;
-    if(x<0||x>=W||y<0||y>=H)return;
+    y+=shift; x+=turn;
+    if(x<0||x>=width||y<0||y>=H)return;
     assert(col in colours,col);
-    img.writeUInt32BE(colours[col],(W*y+x)*4);
+    img.writeUInt32BE(colours[col],(width*y+x)*4);
   }
   function box(x,y,r,b,col){for(let j=y;j<=b;j++)for(let i=x;i<=r;i++)dot(i,j,col)}
   function stroke(col,...pts){
@@ -132,7 +133,7 @@ function dog([pose,opts={}],forecast) {
     // Separate tool roll and brass-headed miniature mallet.
     stamp(12,65,['..KKKKKKK.','.KBBBBBBbK','KaaaaaaBbK','KBbbbbbbKK','KbbGYgbbKK','KBbgGgbBbK','KaBBBBbBbK','KBBbbbbbKK','.KKKKKKKK.']);
     stamp(42,66,['..KKKKKK.','.KbBBBBbK','KbbaaaaBK','KbBBBBbbK','KBbGGbbbK','KabbgBbbK','KBBbbbbKK','.KKKKKK..']);
-    stamp(44,60,['.KKKK....','KSGYGKK..','KDGGGGGKK','.KggggGSK','..KKBBgDK','...KaKKK.','..KBbK...','..KaK....','.KbBK....','.KKK.....']);
+    if(!opts.stable) stamp(44,60,['.KKKK....','KSGYGKK..','KDGGGGGKK','.KggggGSK','..KKBBgDK','...KaKKK.','..KBbK...','..KaK....','.KbBK....','.KKK.....']);
     // The knotted, windswept scarf sits above the apron.
     poly('K',36,52,48,49,52,51,48,54,51,58,46,57,42,55,32,59,19,53,23,49);
     poly('r',20,52,23,50,42,50,46,51,32,58);
@@ -161,11 +162,13 @@ function dog([pose,opts={}],forecast) {
     oval(x,41,9.6,7.8,'a');oval(x,40,9.2,7.6,'f');
     oval(x,43,2.8,1.6,'p');box(x-1,42,x+1,42,'P');
   }
+  turn=opts.turn||0;
   oval(31.5,44.5,13,8.8,'b');oval(31.5,44,12.6,8.6,'c');
   oval(31.5,43,12.3,8.6,'C');poly('C',29,22,34,22,34,29,35,36,39,41,24,41,28,35,29,31);
   stroke('w',30,26,30,31);oval(21,30,4,1.5,'h');
-  if(forecast){
-    // A natural fawn crown, folded ears and a swept forelock on air.
+  turn=0;
+  if(forecast || opts.stable){
+    // Natural fawn crown and folded ears for the broadcast and stable.
     // The jeweller's goggles and leather strap belong to the workshop.
     poly('K',20,21,25,16,23,14,29,15,35,12,34,16,41,15,38,20);
     poly('a',20,22,26,17,25,15,29,16,34,13,33,17,39,16,37,21);
@@ -200,6 +203,20 @@ function dog([pose,opts={}],forecast) {
     const edge=x===23?x-5:x+5;box(edge-1,22,edge+1,24,'b');box(edge,22,edge+1,23,'G');dot(edge,22,'Y');
   }
   }
+  if(opts.stable) {
+    // Soft cheek tufts and backlit ear tips match the trail portrait.
+    for(const side of [-1,1]){
+      mirrored(side,stroke,'h',9,38,11,36,12,37,14,35);
+      mirrored(side,stroke,'C',11,24,14,21,17,22);
+      mirrored(side,stroke,'a',12,45,15,47,16,46,19,48);
+      mirrored(side,stroke,'P',13,42,14,41);
+      mirrored(side,stroke,'p',16,43,17,42);
+    }
+    stroke('h',23,20,26,18,27,20,30,16);
+    stroke('C',27,22,29,20,28,23,29,23);
+    stroke('h',35,19,38,18,36,20);
+  }
+  turn=opts.turn||0;
   for(const eye of [22,41]){
     const x=eye+(opts.look||0), sign=eye===22?1:-1;
     if(opts.blink){
@@ -216,6 +233,7 @@ function dog([pose,opts={}],forecast) {
       oval(x,37,radius,radius+.3,'i');oval(x,38,radius-1,radius-1,'b');
       oval(x,36,radius-.6,radius-1,'i');box(x-2,35,x-1,36,'w');dot(x-3,36,'w');
       box(x+1,39,x+2,39,'h');if(wow){box(x+1,38,x+2,39,'w');dot(x-2,40,'w')}
+      if(opts.stable){dot(x+1,38,'C');dot(x-2,39,'B');dot(x,40,'a')}
       stroke('B',x-2,32-(wow?2:0),x+1,31-(wow?2:0),x+2,31-(wow?2:0));
     }
   }
@@ -234,8 +252,23 @@ function dog([pose,opts={}],forecast) {
     // Close his mouth between words. In the old broadcast idle1 and talk1 coincided.
     if(pose!=='talk1' && pose!=='point1')stamp(work?(pose==='work0'?35:36):32,47,['rtttr','rlttr','rtttr','.rtr.']);
   }
-  shift=body;
-  if(cheer){
+  shift=body; turn=0;
+  if(opts.offer){
+    // Biscuit reaches across the basket. The cuff follows his wrist.
+    const [x,y]=opts.offer;
+    const ex=Math.round((x+46)/2),ey=Math.round((y+60)/2)+2;
+    poly('K',41,57,46,54,ex,ey-5,x+1,y-4,x+3,y+4,ex+1,ey+5,43,66,40,61);
+    poly('B',42,57,46,55,ex,ey-4,x+1,y-3,x+2,y+3,ex+1,ey+4,43,65,41,61);
+    poly('f',43,57,ex,ey-3,x,y-3,x+1,y+1,ex,ey+3,46,64);
+    stroke('h',ex,ey-2,x,y-3);
+    poly('D',42,56,47,54,ex,ey-5,ex-1,ey+4,46,66,41,63);
+    poly('S',43,56,47,55,ex-1,ey-4,ex-3,ey+3,46,65,42,62);
+    stroke('w',43,57,47,55,ex-2,ey-4);
+    stroke('D',ex,ey-4,ex-2,ey+4);
+    stroke('g',ex+1,ey-4,ex-1,ey+3);
+    stroke('G',ex+1,ey-4,ex,ey);
+    paw(18,67); paw(x,y);
+  }else if(cheer){
     const r=opts.raise||0;
     for(const s of [-1,1]){
       mirrored(s,poly,'K',22,56,13,44+r,7,45+r,11,54+r,17,62);
@@ -301,26 +334,31 @@ function lua(data){
     Object.entries(data).map(([key,value])=>'  '+key+' = '+(Array.isArray(value)?
       '{\n'+value.map(row=>'    {' + row.join(',') + '},').join('\n')+'\n  }':value)+',').join('\n')+'\n}\n';
 }
-for(const [job,folder,base,poses,table] of [
-  ['craft','craftzilla','biscuit',craft,workshop],['weather','weather','newsdog',weather,broadcast],
-]){
-  const src=sheet(poses,job==='weather');
-  output(path.join(app,'assets',job,base+'.png'),PNG.sync.write(src));
-  output(path.join(app,'src',job==='craft'?'crafting':job,'motion.json'),JSON.stringify(table)+'\n');
-  if(kit){
-    const dir=path.join(kit,'addons-src',folder);
-    output(path.join(dir,'assets',base+'.png'),PNG.sync.write(pad(src,2048,1024)));
-    output(path.join(dir,'motion.lua'),lua(table));
-    if(job==='craft')for(const [name,w,h] of [['workshop',1024,512],['crystal',128,1024]]){
-      const original=PNG.sync.read(fs.readFileSync(path.join(app,'assets','craft',name+'.png')));
-      const file=path.join(dir,'assets',name+'.png');
-      const target=pad(original,w,h);
-      if(fs.existsSync(file)){
-        const cached=PNG.sync.read(fs.readFileSync(file));
-        if(cached.width===w&&cached.height===h&&cached.data.equals(target.data))continue;
+module.exports = { dog };
+if(require.main===module) main();
+
+function main(){
+  for(const [job,folder,base,poses,table] of [
+    ['craft','craftzilla','biscuit',craft,workshop],['weather','weather','newsdog',weather,broadcast],
+  ]){
+    const src=sheet(poses,job==='weather');
+    output(path.join(app,'assets',job,base+'.png'),PNG.sync.write(src));
+    output(path.join(app,'src',job==='craft'?'crafting':job,'motion.json'),JSON.stringify(table)+'\n');
+    if(kit){
+      const dir=path.join(kit,'addons-src',folder);
+      output(path.join(dir,'assets',base+'.png'),PNG.sync.write(pad(src,2048,1024)));
+      output(path.join(dir,'motion.lua'),lua(table));
+      if(job==='craft')for(const [name,w,h] of [['workshop',1024,512],['crystal',128,1024]]){
+        const original=PNG.sync.read(fs.readFileSync(path.join(app,'assets','craft',name+'.png')));
+        const file=path.join(dir,'assets',name+'.png');
+        const target=pad(original,w,h);
+        if(fs.existsSync(file)){
+          const cached=PNG.sync.read(fs.readFileSync(file));
+          if(cached.width===w&&cached.height===h&&cached.data.equals(target.data))continue;
+        }
+        output(file,PNG.sync.write(target));
       }
-      output(file,PNG.sync.write(target));
     }
   }
+  console.log('Biscuit '+(check?'verified':'built')+' for the app'+(kit?' and both game addons':'')+'.');
 }
-console.log('Biscuit '+(check?'verified':'built')+' for the app'+(kit?' and both game addons':'')+'.');

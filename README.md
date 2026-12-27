@@ -6,7 +6,7 @@ The phone app for [XI: Forever Offline](https://github.com/Hurami89/xi-forever-o
 
 - **Home**: the newest version and the start of its patch notes, who is in the chat room, The Hub, the Hall of Hardcore and links.
 - **Chat**: Stinkshell, the one chat room shared by players in game, on xiforever.com and on phones (you show as `mobile: Name`).
-- **Play**: three games behind a switch at the top, with your own characters. **Fishing**: portable fishing at the game's real fishing spots. **Ventures**: send squad mates off to level at the era's exp camps. **Cards**: Tetra Master with your character's cards. What they earn arrives in the game at the launcher's next PLAY.
+- **Play** includes Fishing, Ventures, Craftzilla, Cards, Crystal Boy, Gambits, Weather and [Chocobo Raising](wiki/chocobo-raising.md). In the stable, Biscuit tends the bird that belongs to your selected character. Care goes through the paired launcher to the game, which checks inventory, updates your bird and sends back the result.
 - **Wiki**: the guide, built in so it works offline, refreshed from this repo's `wiki/` folder whenever you're online.
 - **Me**: your characters as the launcher synced them (pair the phone with PAIR APP on the launcher's Characters page).
 
@@ -40,3 +40,7 @@ The Ventures squad mates (`assets/ventures/gm`, a file for each job and race loo
 
 ## License
 GPL-3.0, like the rest of XI: Forever Offline. XI: Forever Offline is an unofficial fan project, not affiliated with or endorsed by Square Enix. FINAL FANTASY is a registered trademark of Square Enix Holdings Co., Ltd. FINAL FANTASY XI © SQUARE ENIX CO., LTD.
+
+## Chocobo Raising artwork
+
+Run `node art/make_stable.cjs --kit PATH_TO_FFXISOLO` to rebuild the app sprites and the Ashita add-on's padded textures and motion tables together. Append `--check` to compare without writing. The images and timing are shared, while each client waits for a successful game response before playing a visit. See the [player guide](wiki/chocobo-raising.md) for care and replay controls.
