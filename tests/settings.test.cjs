@@ -11,29 +11,37 @@ const js = ts.transpileModule(fs.readFileSync(fileName, 'utf8') + '\nexport {Set
 }).outputText;
 
 const release = { tag: 'v3.0.0', url: 'https://example.invalid/app.apk' };
-function draw(OS, update = null) {
+function draw(OS, update = null, bottom = 32) {
   const result = { actions: {}, closed: 0, installed: [], updates: [] };
-  const parent = React.createContext({ pressed: false });
+  const parent = React.createContext({ pressed: false, blocked: false, scrolling: false });
   function container(props) {
     const inherited = React.useContext(parent);
     if (props.accessibilityLabel) result.actions[props.accessibilityLabel] = props.onPress;
+    if (props.accessibilityLabel === 'Close settings') result.outsideScroll = inherited.scrolling;
     return React.createElement(parent.Provider, { value: {
       pressed: inherited.pressed || !!props.onPress, style: StyleSheet.flatten(props.style),
+      blocked: inherited.blocked || ['box-only', 'none'].includes(props.pointerEvents),
+      scrolling: inherited.scrolling,
     } }, props.children);
   }
   function scroll(props) {
     result.parent = React.useContext(parent);
     result.scroll = StyleSheet.flatten(props.style);
-    return props.children;
+    result.canSwipe = props.scrollEnabled !== false && !props.horizontal &&
+      !['box-none', 'none'].includes(props.pointerEvents) && !result.parent.blocked;
+    return React.createElement(parent.Provider, { value: { ...result.parent, scrolling: true } },
+      React.createElement('section', null, props.children));
   }
   function button({ label, onPress }) {
+    const inherited = React.useContext(parent);
     result.actions[label] = onPress;
+    if (label === 'Close') result.closeScroll = inherited.scrolling;
     return React.createElement('button', null, label);
   }
   const mocks = {
     'react-native': { StyleSheet, Platform: { OS }, View: container, Pressable: container,
       Switch: () => null, ScrollView: scroll },
-    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 24, bottom: 32, left: 0, right: 0 }) },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 24, bottom, left: 0, right: 0 }) },
     './theme': { TH: {}, THEMES: {} },
     './ui': { T: ({ children }) => React.createElement('p', null, children), Btn: button, IconBtn: button, F: {} },
     './sfx': { useSound: () => ({}) },
@@ -68,6 +76,23 @@ test('Android check and install are ahead of sound controls and keep their callb
   install.actions['Update to v3.0.0']();
   assert.deepEqual(install.installed, [release]);
   assert.equal(install.closed + check.closed, 0);
+});
+
+test('Android keeps the full Settings body in one enabled vertical scroller, with close controls outside', () => {
+  for (const bottom of [0, 24, 48]) {
+    for (const update of [null, release]) {
+      const view = draw('android', update, bottom);
+      assert.equal(view.canSwipe, true);
+      assert.equal(view.parent.pressed, false);
+      assert.equal(view.parent.style.paddingBottom, bottom + 10);
+      assert.equal(view.outsideScroll, false);
+      assert.equal(view.closeScroll, false);
+      assert.equal((view.html.match(/<section>/g) || []).length, 1);
+      const body = view.html.match(/<section>(.*?)<\/section>/s)[1];
+      assert.match(body, /^<button>(?:Check for updates|Update to v3\.0\.0)<\/button>.*Sound.*Look.*About.*For testing/s);
+      assert.doesNotMatch(body, />Close</);
+    }
+  }
 });
 
 test('iOS and web keep their content-sized sheet and only web shows offline options', () => {
