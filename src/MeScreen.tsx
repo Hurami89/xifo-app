@@ -10,6 +10,7 @@ import { Card, claim, Equip, ERA_JOBS, JOBS, jobLine, modeName, NATIONS, Pending
 import { LINKS, setJSON } from './store';
 import RecruitMerits from './RecruitMerits';
 import GambitsButton from './GambitsScreen';
+import SquadEditor from './SquadEditor';
 import { GearGrid, GearHint, gearMateOf, gearWhoOf, useGear } from './GearEdit';
 
 const SLOT_ORDER = [0, 1, 2, 3, 4, 9, 11, 12, 5, 6, 13, 14, 15, 10, 7, 8];
@@ -28,7 +29,7 @@ export const ago = (t: number) => {
 const hours = (s: number) => (s >= 86400 ? `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`);
 
 /** Pairing with the launcher. `title=""`: without its own title line (inside a screen that has one already). */
-export function PairBox({ onPaired, title = 'Pair with my launcher' }: { onPaired: () => void; title?: string }) {
+export function PairBox({ onPaired, title = 'Pair this device' }: { onPaired: () => void; title?: string }) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -43,12 +44,11 @@ export function PairBox({ onPaired, title = 'Pair with my launcher' }: { onPaire
   return (
     <Win title={title}>
       <T style={st.h}>See your characters and play on the go</T>
-      <T style={st.p}>1. In the launcher: Characters page, <T style={st.b}>PAIR APP</T>.</T>
-      <T style={st.p}>2. Type the 6-character code here (it works for 10 minutes).</T>
-      <T style={st.p}>3. Press <T style={st.b}>SYNC NOW</T> in the launcher, so your characters are on xiforever.com.</T>
-      <T style={st.p}>Characters made on a PS2, a New 3DS or a phone: type <T style={st.b}>!app</T> in the game, or open xiforever.com/my-hub, for the code.</T>
+      <T style={st.p}><T style={st.b}>PS2, New 3DS or phone</T> · For a character made on The Hub, type <T style={st.b}>/say !app</T> in game or open xiforever.com/my-hub. The Hub syncs your characters for you.</T>
+      <T style={st.p}><T style={st.b}>PC world</T> · On the launcher's Characters page choose <T style={st.b}>PAIR APP</T>, then <T style={st.b}>SYNC NOW</T> after pairing.</T>
+      <T style={st.p}>Enter your private 6-character code within 10 minutes and tap Pair. To edit your squad, stay logged in and open Me → Squad.</T>
       <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
-        <Field boxStyle={{ flex: 1 }} value={code} onChangeText={(t) => setCode(t.toUpperCase())} placeholder="ABC123"
+        <Field accessibilityLabel="Pairing code" boxStyle={{ flex: 1 }} value={code} onChangeText={(t) => setCode(t.toUpperCase())} placeholder="ABC234"
           maxLength={8} autoCapitalize="characters" onSubmitEditing={go} style={{ letterSpacing: 4, fontFamily: F.bold, fontSize: 20 }} />
         <Btn primary label={busy ? 'Pairing...' : 'Pair'} onPress={go} disabled={busy || code.trim().length < 6} />
       </View>
@@ -68,7 +68,7 @@ export default function MeScreen({ gallery=false, wide=false, view = 'char', car
   }
   const c = cards && cards[Math.min(pick, cards.length - 1)];
   return (
-    <ScrollView contentContainerStyle={[st.wrap, wide && st.wrapWide]} refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[st.wrap, wide && st.wrapWide]} refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}>
       {note ? <T style={st.warn}>{note}</T> : null}
       {cards && cards.length > 1 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.characters}>
@@ -83,11 +83,11 @@ export default function MeScreen({ gallery=false, wide=false, view = 'char', car
       )}
       {cards && !cards.length && (
         <Win title="No characters yet">
-          <T style={st.p}>This device is paired. Now press <T style={st.b}>SYNC NOW</T> on the launcher's Characters page, then pull down here.</T>
+          <T style={st.p}>This device is paired. On The Hub, pull down here to refresh your characters. For a PC world, press <T style={st.b}>SYNC NOW</T> on the launcher's Characters page first.</T>
         </Win>
       )}
       {c && view === 'char' && <Profile wide={wide} gallery={gallery} c={c} pending={pending.filter((p) => p.char === c.name)} />}
-      {c && view === 'squad' && <SquadPage c={c} />}
+      {c && view === 'squad' && <SquadPage key={c.name} c={c} />}
       {cards === null && !loading && <T style={st.warn}>Pull down to load your characters.</T>}
       <View style={st.manage}>
         <Btn small label="Refresh" onPress={reload} style={st.action} />
@@ -262,20 +262,13 @@ export function SquadPage({ c }: { c: Card }) {
   const [base, setBase] = useState(LINKS.website);
   useEffect(() => { siteUrl().then(setBase).catch(() => {}); }, []);
   const gear = useGear(c.name);          // (2026-12-15) gear changes for the mates too
-  if (!c.squad.length) {
-    return (
-      <>
-        <GambitsButton char={c.name} />
-        <ProfilePanel title={`${c.name}'s Squad`}>
-          <T style={st.p}>No squad mates at the last sync. Make one in the game (!squad) or on the launcher's Squad tab, then sync.</T>
-        </ProfilePanel>
-        <RecruitMerits char={c.name} />
-      </>
-    );
-  }
   return (
     <>
+      <SquadEditor key={c.name} char={c.name} />
       <GambitsButton char={c.name} />
+      <Win title="Last synced squad" style={{ marginBottom: 12 }}>
+        <T style={st.p}>{c.squad.length ? 'Levels, appearance and equipment reflect your last sync. Recent squad changes may appear here later.' : 'No mates were saved at the last sync. Your live squad above shows current changes.'}</T>
+      </Win>
       {c.squad.map((m) => {
         const hasEquipment = m.equip.some(item => SLOT_ORDER.includes(item.slot));
         const mine = gearMateOf(gear.view, m.name);

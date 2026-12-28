@@ -75,7 +75,7 @@ export default function GambitsButton({ char }: { char: string }) {
   return (
     <>
       <Win title="Gambits (test)" style={{ marginBottom: 12 }}>
-        <T style={st.p}>A test, so expect rough edges. Your squad's Rule Sets, the same window as /gambits in game. Loading and saving need {char} logged in on your own world on your PC, with the launcher open; it does not work on The Hub or a friend's world yet. Turn your phone sideways for more room.</T>
+        <T style={st.p}>Edit your squad's Rule Sets while {char} is logged in. For a PS2 character made on The Hub, pair with /say !app first. For a PC character, keep your own world running in the launcher. Turn your phone sideways for more room.</T>
         <View style={st.row}><Btn primary label="Open Gambits" onPress={() => setOpen(true)} /></View>
       </Win>
       <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)} supportedOrientations={['portrait', 'landscape']}>
