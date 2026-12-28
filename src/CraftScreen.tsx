@@ -17,10 +17,10 @@ import { Bonus, NO_BONUS } from './toolgear';
 import { ItemIcon, PairBox } from './MeScreen';
 import { getJSON, LINKS, setJSON } from './store';
 import * as E from './crafting/engine';
+import { capLine, RANKS } from './guildRank';
 import Scene, { Burst, Phase } from './crafting/Scene';
 import { sfx } from './sfx';
 
-const RANKS = ['Amateur', 'Recruit', 'Initiate', 'Novice', 'Apprentice', 'Journeyman', 'Craftsman', 'Artisan', 'Adept', 'Veteran', 'Expert'];
 const WHY: Record<string, string> = { content: "that content is switched off in your world", key: 'it needs a guild key item you do not have',
   skill: 'it is more than 15 levels above your skill', rare: 'you already have that Rare item', materials: 'the materials ran out',
   gil: 'the gil ran out', cap: 'this recipe gives no more skill-ups (Stop at skill cap is on)' };
@@ -327,7 +327,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
         say(`${E.CRAFTS[u.craft]} skill rises ${E.fmtSkill(u.amount)} (${E.fmtSkill(total)}).`, 'skill');
         if (Math.floor(total / 10) > Math.floor((total - u.amount) / 10)) { say(`${E.CRAFTS[u.craft]} reaches level ${Math.floor(total / 10)}!`, 'skill'); sfx('levelup'); }
         else sfx('skill', 0.6);
-        if (total >= (x.skills.rank[u.craft] + 1) * 100) say(`${E.CRAFTS[u.craft]} is at your guild rank's cap. Pass the guild's test in the game to go on.`, 'info');
+        if (total >= (x.skills.rank[u.craft] + 1) * 100) say(capLine(E.CRAFTS[u.craft], x.skills.rank[u.craft]), 'info');
       } else {
         say(`${E.CRAFTS[u.craft]} skill falls ${E.fmtSkill(-u.amount)} (crafting specialization).`, 'bad');
       }

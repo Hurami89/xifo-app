@@ -15,13 +15,13 @@ import { ItemIcon, PairBox } from './MeScreen';
 import { getJSON, LINKS, setJSON } from './store';
 import * as E from './fishing/engine';
 import * as TK from './fishing/tackle';
+import { capLine, RANKS, TOP_RANK } from './guildRank';
 import { FISH_PIXELS, Phase } from './fishing/Scene';
 import FishingStation from './fishing/Station';
 import { LAKES } from './fishing/lakes';
 import { Swimmer } from './fishing/swimmers';
 import { sfx, useMusic } from './sfx';
 
-const RANKS = ['Amateur', 'Recruit', 'Initiate', 'Novice', 'Apprentice', 'Journeyman', 'Craftsman', 'Artisan', 'Adept', 'Veteran', 'Expert'];
 
 type Save = {
   starter: boolean;
@@ -81,6 +81,7 @@ export default function FishScreen({ cardsHint, goMe, active = true, visualsActi
   saveRef.current = save;
   const [loadedFor, setLoadedFor] = useState<string | null>(null);   // whose save is loaded (the game-gear check waits for it)
   const lineId = useRef(0);
+  const topSaid = useRef(false);
   const autoRef = useRef(false);
   const timers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const fightTimer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -466,7 +467,9 @@ export default function FishScreen({ cardsHint, goMe, active = true, visualsActi
       say(`Your fishing skill rises ${(gain / 10).toFixed(1)} points.${Math.floor(now / 10) > Math.floor(L.skill / 10) ? ` Fishing skill reaches level ${Math.floor(now / 10)}!` : ''}`, 'skill');
       update((d) => { d.unsent.skill += gain; d.skillHigh = Math.max(d.skillHigh, now); });
     } else if (L.skill >= L.cap && fish.skill > Math.floor(L.skill / 10)) {
-      say(`Your skill is capped at ${L.cap / 10} by your guild rank (${RANKS[L.rank]}). Rank up at the Fishermen's Guild in game to go higher.`, 'info');
+      // at the top rank nothing can be done about it: said once, not after every catch
+      if (L.rank < TOP_RANK || !topSaid.current) say(capLine('Fishing', L.rank), 'info');
+      topSaid.current = L.rank >= TOP_RANK;
     }
     soon();
     return size;

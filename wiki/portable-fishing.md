@@ -13,7 +13,7 @@ When something bites, arrows appear. Tap the matching side (**◀** or **▶**) 
 Watch the water while you fight: the fish's shadow runs the way the arrows point and comes closer as it tires, and a tired fish thrashes at the surface. Every fishing zone has its own pixel-art scene (the canals of Windurst, a mine in Gusgen, the deck of the ship to Mhaura...). Outdoors the sky follows the Vana'diel clock (shown in the corner, with the day of the week), so you'll fish at dawn, dusk and under the stars too. Each fish shows up as its own little sprite when you land it.
 
 ## Skill
-Skill-ups follow the server's own rules, starting from your character's real fishing skill. Your guild rank still caps it: rank up at the Fishermen's Guild in the game to go further. The world's fishing skill-up rate (or your hardcore mode's) applies here too.
+Skill-ups follow the server's own rules, starting from your character's real fishing skill. Your guild rank still caps it: rank up at the Fishermen's Guild in the game to go further. Veteran (100) is the top rank. The world's fishing skill-up rate (or your hardcore mode's) applies here too.
 
 ## Rods and bait
 - **Rods**: the fishing rods your character owns. No rod? The guild lends you a Willow Fishing Rod.

@@ -14,7 +14,7 @@ Hardcore characters (Iron, Steel, Silver) can't use the auction house, here or i
 
 - Recipes are the server's own, for the content your world has switched on. Recipes that need a guild key item need it here too.
 - Success, breaks, lost materials and high-quality results use the same chances as the game.
-- Skill rises only on recipes above your level, at your world's skill-up rate, and stops at your guild rank's cap. Pass the guild's test in the game to go further.
+- Skill rises only on recipes above your level, at your world's skill-up rate, and stops at your guild rank's cap. Pass the guild's test in the game to go further. Veteran (100) is the top rank.
 - Gear, food and guild support don't count here: it's your plain skill.
 
 ## Auto-craft and auto-rebuy
