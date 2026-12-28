@@ -8,7 +8,7 @@ import { Alert, Image, Platform, Pressable, RefreshControl, ScrollView, StyleShe
 import { LinearGradient } from 'expo-linear-gradient';
 import { Btn, F, Icon, Pane, Strip, T, Win } from './ui';
 import { PairBox } from './MeScreen';
-import { siteUrl } from './armory';
+import { JOBS, siteUrl } from './armory';
 import { TH } from './theme';
 import { sfx, useMusic } from './sfx';
 import { Camp, cachedCamps, cachedState, fetchState, markSeen, newVentureId, recall, RosterChar, RosterMate, setJob, start, State, Venture } from './ventures/api';
@@ -16,7 +16,6 @@ import Stage, { MatePortrait, pixelArt, stateAt } from './ventures/Stage';
 import { useVentureFocus } from './ventures/playback';
 import { SCENES } from './ventures/art';
 
-const JOBS = ['WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP'];
 const RACE = ['', 'Hume', 'Hume', 'Elvaan', 'Elvaan', 'Tarutaru', 'Tarutaru', 'Mithra', 'Galka'];
 const n = (v: number) => Math.round(v).toLocaleString('en-US');
 const clock = (sec: number) => {

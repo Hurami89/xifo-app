@@ -151,7 +151,8 @@ export function Profile({ c, pending, wide=false, gallery=false }: { c: Card; pe
   useEffect(() => { siteUrl().then(setBase).catch(() => {}); }, []);
   const [race, sex] = RACES[c.race] || ['Hume', 'Male'];
   const hasEquipment = c.equip.some(item => SLOT_ORDER.includes(item.slot));
-  const jobs = ERA_JOBS.filter(j => c.jobs[j]);
+  // the four optional jobs (DNC, SCH, GEO, RUN) only when the character plays them: a job never touched stays out
+  const jobs = JOBS.filter((j, i) => c.jobs[j] && (i < ERA_JOBS.length || c.jobs[j] > 1 || c.mjob === i + 1));
   const crafts = CRAFTS.map(k => ({ k, skill: (k === 'Fishing' ? c.fishing : c.crafts[k])?.skill || 0 })).filter(x => x.skill > 0);
   const open = async () => Linking.openURL((await siteUrl()) + c._link).catch(() => {});
   const gear = useGear(c.name);
