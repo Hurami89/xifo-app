@@ -102,10 +102,14 @@ ok(got.length === 1 && s.skill[1] === 801 && s.skill[2] === 800, 'every craft to
 // ---- the shop
 const w = world();
 const iron = E.offerOf(651, w);
-ok(iron && iron.source === 'ah' && iron.price === 1600, 'Iron Ingot: the auction house is cheaper than the guild');
+// (2026-12-27) the auction prices are refreshed with the kit's price list: take them from the data, not by number
+const ironAh = E.ITEMS[651].ah;
+ok(iron && iron.source === 'ah' && iron.price === ironAh && ironAh < E.ITEMS[651].shop, 'Iron Ingot: the auction house is cheaper than the guild');
 ok(E.offerOf(651, world({ ah: false })).source === 'shop' && E.offerOf(651, world({ ah: false })).price === 2700, 'hardcore: the guild shop only');
 ok(E.offerOf(4096, world({ ah: false })) === null, 'hardcore: nobody sells crystals without the auction house');
-ok(E.offerOf(651, world({ ahRate: 0.5 })).price === 800 && E.offerOf(649, world({ ahRate: 5 })).price === 57, 'the auction price rate, never above the shop');
+ok(E.offerOf(651, world({ ahRate: 0.5 })).price === Math.floor(ironAh / 2), 'the auction price rate');
+const above = Object.values(E.ITEMS).filter((it) => it.shop > 0 && [0.5, 1, 5, 50].some((ahRate) => E.offerOf(it.id, world({ ahRate })).price > it.shop));
+ok(above.length === 0, `never above the shop, at any auction price rate: ${above.map((it) => it.name).join(', ')}`);
 
 // ---- one craft at the bench
 const NEED = E.needOf(bronze);                                   // what one Bronze Ingot takes (besides the Fire Crystal)
