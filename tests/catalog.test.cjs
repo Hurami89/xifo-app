@@ -33,15 +33,16 @@ const rootsArt = path.join(media, 'A007', ROOTS + '.webp');
 test('Every collection has one cover that all its tracks show, and ordered track numbers', () => {
   assert.deepEqual(Object.fromEntries(albums.map(a => [a.info.albumId, a.tracks.length])),
     // (2026-12-26) The Dunes (A008), and four more battle themes: Vol. VI's three and Vol. XX's bonus track
-    {A001:12, A002:10, A003:8, A004:12, A005:8, A006:1, A007:14, A008:6, L001:11, G001:23, G002:1, G003:1, G004:1, G005:2});
+    {A001:12, A002:10, A003:8, A004:12, A005:8, A006:1, A007:14, A008:6, A009:4, L001:11, G001:23, G002:1, G003:1, G004:1, G005:2});
   // (2026-12-26, J's Title and Artist Consistency handoff) the names as J's approved list writes them
   assert.deepEqual(albums.filter(a => a.info.albumId.startsWith('A')).map(a => [a.info.albumId, a.info.album]).sort(), [
     ['A001', "RESONANCE OF VANA'DIEL"], ['A002', "Straight Outta Vana'diel"], ['A003', 'CHAINS OF CREATION'],
     ['A004', 'GILDED EMPIRE'], ['A005', 'また、ヴァナ・ディールで。｜See You Again in Vana’diel'], ['A006', 'Holiday Specials'],
     ['A007', 'VANA AFTER HOURS'],                      // (2026-12-25) a new album, the next unused id
-    ['A008', 'The Dunes']]);                           // (2026-12-26) and the next
+    ['A008', 'The Dunes'],                             // (2026-12-26) and the next
+    ['A009', 'Melodies of Forever — Boss Chronicles Vol. 01']]);  // (2026-12-27) and the next
   assert.ok(!albums.some(a => a.info.album === 'Launcher Themes'));
-  assert.equal(new Set(albums.map(a => a.info.art)).size, 14);
+  assert.equal(new Set(albums.map(a => a.info.art)).size, 15);
   // (2026-12-26) the rows of two battle volumes show their volume's cover: Vol. XX (its bonus track too) and Vol. VI
   const volumeArt = Object.fromEntries([...XX.map(id => [id, coverXX]), ...VI.map(id => [id, coverVI])]);
   for (const {info,tracks} of albums) {
@@ -56,13 +57,13 @@ test('Every collection has one cover that all its tracks show, and ordered track
       // (2026-12-25) every song shows its collection's cover, but for the one song with a picture of its own
       assert.equal(song.art, song.id === ROOTS ? rootsArt : volumeArt[song.id] ?? info.art, song.title);
       assert.ok(song.artist && song.title);
-      assert.equal(song.radio, !info.albumId.startsWith('G'), song.title);
+      assert.equal(song.radio, !info.albumId.startsWith('G') && info.albumId !== 'A009', song.title);
     });
   }
   // the podcast and the station promos show their collection's cover too
   assert.ok(episodes.every(t => t.art === path.join(media, 'P001', 'cover.webp')));
   assert.ok(spots.every(t => t.art === path.join(media, 'G006', 'cover.webp')));
-  for (const file of [...['A001','A002','A003','A004','A005','A006','A007','A008','P001','G001','G002','G003','G004','G005','G006']
+  for (const file of [...['A001','A002','A003','A004','A005','A006','A007','A008','A009','P001','G001','G002','G003','G004','G005','G006']
     .map(id => path.join(media, id, 'cover.webp')), rootsArt, coverXX, coverVI]) {
     const bytes = fs.readFileSync(file);
     assert.equal(bytes.subarray(0,4).toString('latin1') + bytes.subarray(8,12).toString('latin1'), 'RIFFWEBP', file);
@@ -101,8 +102,9 @@ test('Every collection has one cover that all its tracks show, and ordered track
 
 test('Stable IDs, distinct MP3s and no duplicated launcher replacements', () => {
   const digests = new Map();
+  // (2026-12-27) + Boss Chronicles' 4
   // 69 + NØX 07-08 + 24 game songs + Vana After Hours' 14; (2026-12-26) + The Dunes' 6, Vol. VI's 3, Vol. XX's bonus
-  assert.equal(new Set(catalog.map(t => t.id)).size, 119);
+  assert.equal(new Set(catalog.map(t => t.id)).size, 123);
   // (2026-12-23) a recording is packaged once. The mount theme is the same recording as the Launcher Collection's
   // Plume de Chocobo, so the two entries share that one file; nothing else may repeat.
   const twins = ['a81fc81a119fc68167cbd5a902bdd059'];
@@ -125,7 +127,7 @@ test('Each collection reaches the end in order. Radio honors existing exclusions
   const old = rows.A005[0].id;       // HELLO, FOREVER! (the NØX LP)
   s.restore({favorites:[old],exclude:[old]});
   assert.deepEqual(s.prefs.favorites,[old]);
-  assert.equal(songs.length,110);                      // (2026-12-25) 86 and Vana After Hours' 14, all 14 in Radio
+  assert.equal(songs.length,114);                      // (2026-12-25) 86 and Vana After Hours' 14, all 14 in Radio
   assert.equal(songs.filter(t=>t.radio).length,82);    // (2026-12-26) and The Dunes' 6; the 4 new battle tracks are not
   assert.equal(spots.length,8);
   assert.equal(episodes.length,1);
@@ -309,6 +311,10 @@ const TABLE = [
   ["A008", 4, "0c4cf770397420412be886c8865e339d", "{Magicked Skull} {Can I have it?}", "J-NULL × NØX"],
   ["A008", 5, "92f0771382432e3234864646a1ad7b98", "{Raise} {please}", "J-NULL × NØX"],
   ["A008", 6, "80dbb921fdea685c4632e40deebdfa07", "300 TNL {Just for a short time is fine.} (Camp Take)", "J-NULL × NØX"],
+  ["A009", 1, "2b190d9a7646adcb2a7902a1fa92cf22", "The Tunnels Have Teeth | BOSS-001", "J-NULL × NØX"],
+  ["A009", 2, "a8fb0eb71cb8e3d150e5f6e3c315616b", "A Throne Built on Sorrow | BOSS-002A", "J-NULL × NØX"],
+  ["A009", 3, "5f2fa97a978bb7917a386ba7e0e00bd6", "When the Crown Breaks | BOSS-002B", "J-NULL × NØX"],
+  ["A009", 4, "73d37f318716d69c13e26110a5c93d6e", "VanaSync Boss Victory Fanfare | FAN-001", "J-NULL × NØX"],
   ["G001", 1, "78d5829eb5edc85aaea418f897e9e4bc", "Against the Odds (Solo Battle)", "J-NULL × NØX"],
   ["G001", 2, "371d6059e3fd4ac4601d02feede4d9c2", "Beyond the Veil (Party Battle)", "J-NULL × NØX"],
   ["G001", 3, "2b914a51e1d9fdf0cc804fe65ac950c7", "The March of Many (Alliance Battle)", "J-NULL × NØX"],
@@ -407,7 +413,8 @@ test('Titles, artists and albums are the ones J approved, for every song, under 
     ['A001', "RESONANCE OF VANA'DIEL", 'J-NULL × NØX'], ['A002', "Straight Outta Vana'diel", 'J-NULL × NØX'],
     ['A003', 'CHAINS OF CREATION', 'DISSØNANCE'], ['A004', 'GILDED EMPIRE', 'CANDESCENCE'],
     ['A005', 'また、ヴァナ・ディールで。｜See You Again in Vana’diel', 'NØX'], ['A006', 'Holiday Specials', 'DISSØNANCE'],
-    ['A007', 'VANA AFTER HOURS', 'NØX'], ['A008', 'The Dunes', 'J-NULL × NØX']]);
+    ['A007', 'VANA AFTER HOURS', 'NØX'], ['A008', 'The Dunes', 'J-NULL × NØX'],
+    ['A009', 'Melodies of Forever — Boss Chronicles Vol. 01', 'J-NULL × NØX']]);
   // an album's songs all name that album; a battle theme names its volume (below)
   for (const {info,tracks} of albums.filter(a => a.info.albumId !== 'G001')) assert.ok(tracks.every(t => t.album === info.album), info.album);
   // J's preserve list, and the songs his list does not name, read as they did
@@ -582,4 +589,26 @@ test('NØX’s decisions: one label form, settled duo credits, and the bonus out
     assert.ok(!s.pool.includes(XX[0]));
     s.dispose();
   }
+});
+
+// (2026-12-27, J-NULL and NØX's Boss Chronicles Vol. 01 delivery) the PC player's boss themes, playable here when picked
+test('Boss Chronicles Vol. 01 plays in order with its cover and is never on Radio', () => {
+  const album = albums.find(a => a.info.albumId === 'A009'), ids = album.tracks.map(t => t.id);
+  assert.equal(hash(fs.readFileSync(album.info.art)), 'e1de6cb9d1c5c8c9843c706320e1f704a68dd496440758e115dea1df6847ad65');   // J's 512 x 512 PNG, without loss
+  album.tracks.forEach((t,i) => {
+    assert.equal(t.source, path.join(media, 'A009', `0${i+1}.mp3`));
+    assert.equal(hash(fs.readFileSync(t.source)).slice(0,32), t.id, t.title);
+    assert.deepEqual([t.album, t.artist, t.role, t.radio], [album.info.album, 'J-NULL × NØX', 'song', false], t.title);
+  });
+  const loads = [];
+  const s = new Session(catalog, () => ({ volume(){},stop(){},dispose(){},load(t){loads.push(t.id);} }), ()=>{}, ()=>{});
+  s.restore({ exclude: [ids[0]] });                       // whatever a listener saved: excluded, included again
+  s.edit('exclude', ids[0]);
+  assert.ok(!s.pool.some(id => ids.includes(id)));
+  s.edit('playlist', ids[2]);                              // but a playlist takes it
+  assert.deepEqual(s.prefs.playlist, [ids[2]]);
+  s.start('Album', ids);
+  for (let i = 1; i < ids.length; i++) s.next(true);
+  assert.deepEqual(loads, ids);
+  s.dispose();
 });

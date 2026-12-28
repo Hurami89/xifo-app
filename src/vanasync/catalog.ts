@@ -20,7 +20,7 @@ export type Track = {
 //   assets/vanasync/A004/01.mp3 = A Starlight to Remember (album A006, Holiday Specials)
 // A cover IS under its album's id: assets/vanasync/<album id>/cover.webp. tests/catalog.test.cjs pins all of this.
 // (2026-12-25) Vana After Hours is A007, the next unused id; its audio is in its own folder, A007/.
-// (2026-12-26) The Dunes is A008, the next one; its audio is in A008/.
+// (2026-12-26) The Dunes is A008, the next one; its audio is in A008/. (2026-12-27) Boss Chronicles Vol. 01 is A009.
 // No saved preference names an album (session.ts keeps song ids only), so the app has nothing to move over.
 // (2026-12-26, J's Title and Artist Consistency handoff of 25 Dec) Titles, artists and album names are the ones J
 // approved (his YouTube titles), the same as the PC player's catalog.json: the album is its own field and no longer
@@ -215,6 +215,20 @@ export const albums = [
     { no: 6, id: "80dbb921fdea685c4632e40deebdfa07", title: "300 TNL {Just for a short time is fine.} (Camp Take)", artist: "J-NULL × NØX",
       source: require('../../assets/vanasync/A008/06.mp3') },
   ]),
+  // (2026-12-27, J-NULL and NØX's Boss Chronicles Vol. 01 delivery) Album A009: the PC player's boss themes, to play
+  // when picked. radio false, for all four and for good: J wants the album never to be on Radio (it is not offered
+  // there, not listed and never shuffled in). J's listening order, titles (with the | and the cue id) and cover; the
+  // audio is in assets/vanasync/A009/, the delivery's MP3s unchanged, under the PC player's ids.
+  release('A009', "Melodies of Forever — Boss Chronicles Vol. 01", require('../../assets/vanasync/A009/cover.webp'), [
+    { no: 1, id: "2b190d9a7646adcb2a7902a1fa92cf22", title: "The Tunnels Have Teeth | BOSS-001", artist: "J-NULL × NØX", aliases: ["The Tunnels Have Teeth"],
+      source: require('../../assets/vanasync/A009/01.mp3') },
+    { no: 2, id: "a8fb0eb71cb8e3d150e5f6e3c315616b", title: "A Throne Built on Sorrow | BOSS-002A", artist: "J-NULL × NØX", aliases: ["A Throne Built on Sorrow"],
+      source: require('../../assets/vanasync/A009/02.mp3') },
+    { no: 3, id: "5f2fa97a978bb7917a386ba7e0e00bd6", title: "When the Crown Breaks | BOSS-002B", artist: "J-NULL × NØX", aliases: ["When the Crown Breaks"],
+      source: require('../../assets/vanasync/A009/03.mp3') },
+    { no: 4, id: "73d37f318716d69c13e26110a5c93d6e", title: "VanaSync Boss Victory Fanfare | FAN-001", artist: "J-NULL × NØX", aliases: ["VanaSync Boss Victory Fanfare"],
+      source: require('../../assets/vanasync/A009/04.mp3') },
+  ], false),
   release('L001', "FFXI Forever Offline — Launcher Collection", require('../../assets/vanasync/L001/cover.jpg'), [
     { no: 1, id: "b5cb4f53b14795169ac161cfc001e82e", title: "Beyond the Veil (Launcher Version)", artist: "JØ", sourceId: "beyond_the_veil",
       source: require('../../assets/vanasync/L001/01.mp3') },
