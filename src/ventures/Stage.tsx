@@ -33,7 +33,11 @@ const MOBT_SCALE = 1.1;
 
 /** Kaza's pixelled monster for this camp monster by name, else the drawn look. */
 function mobArt(mob: CampMob, scene: string) {
-  const own = MOBT[scene === 'ssg' && mob.name === 'Robber Crab' ? 'Robber_Crab_SSG' : mob.name.replace(/[^A-Za-z0-9]/g, '_')];
+  let key = mob.name.replace(/[^A-Za-z0-9]/g, '_');
+  if (scene === 'ssg' && mob.name === 'Robber Crab') key = 'Robber_Crab_SSG';
+  // Wingrats are a flock of bats. Their namesake sheet shows a rabbit.
+  if (scene === 'garlaige' && mob.name === 'Wingrats') key = 'Citadel_Bats';
+  const own = MOBT[key];
   return own
     ? { src: own, fw: MOBT_W, fh: MOBT_H, scale: MOBT_SCALE }
     : { src: MOBS[mob.look] || MOBS.slime, fw: MOB_W, fh: MOB_H, scale: MOB_SCALE };
