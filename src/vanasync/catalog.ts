@@ -21,6 +21,7 @@ export type Track = {
 // A cover IS under its album's id: assets/vanasync/<album id>/cover.webp. tests/catalog.test.cjs pins all of this.
 // (2026-12-25) Vana After Hours is A007, the next unused id; its audio is in its own folder, A007/.
 // (2026-12-26) The Dunes is A008, the next one; its audio is in A008/. (2026-12-27) Boss Chronicles Vol. 01 is A009.
+// (2026-12-30) Before the World Awoke is A010, its audio in A010/.
 // No saved preference names an album (session.ts keeps song ids only), so the app has nothing to move over.
 // (2026-12-26, J's Title and Artist Consistency handoff of 25 Dec) Titles, artists and album names are the ones J
 // approved (his YouTube titles), the same as the PC player's catalog.json: the album is its own field and no longer
@@ -228,6 +229,26 @@ export const albums = [
       source: require('../../assets/vanasync/A009/03.mp3') },
     { no: 4, id: "73d37f318716d69c13e26110a5c93d6e", title: "VanaSync Boss Victory Fanfare | FAN-001", artist: "J-NULL × NØX", aliases: ["VanaSync Boss Victory Fanfare"],
       source: require('../../assets/vanasync/A009/04.mp3') },
+  ], false),
+  // (2026-12-30, J-NULL and NØX's Before the World Awoke handoff) The five-song EP, album A010, under the PC player's
+  // ids. radio false for now, as J recommends: it plays when picked, until J and Hurami decide otherwise. Each song
+  // shows its own picture while it plays. The audio is in assets/vanasync/A010/, the handoff's MP3s unchanged.
+  release('A010', "Before the World Awoke | 世界が目覚める前に", require('../../assets/vanasync/A010/cover.webp'), [
+    { no: 1, id: "8087955f9503006b39e5819f32e7daed", title: "The Shore That Waited — 帰る場所 (Chamber Overture)", artist: "J-NULL × NØX", aliases: ["The Shore That Waited", "帰る場所", "Chamber Overture"],
+      ownArt: require('../../assets/vanasync/A010/8087955f9503006b39e5819f32e7daed.webp'),
+      source: require('../../assets/vanasync/A010/01.mp3') },
+    { no: 2, id: "e68811cdb05ec36435a7a611ca3d2237", title: "The Sun Goes Down Twice", artist: "J-NULL × NØX", aliases: ["Lost on Purpose", "Lost on Purpose (XI Finalized Version)"],
+      ownArt: require('../../assets/vanasync/A010/e68811cdb05ec36435a7a611ca3d2237.webp'),
+      source: require('../../assets/vanasync/A010/02.mp3') },
+    { no: 3, id: "0543cc542fe9de6f89100ff1b835e811", title: "帰り道", artist: "J-NULL × NØX", aliases: ["Kaerimichi"],
+      ownArt: require('../../assets/vanasync/A010/0543cc542fe9de6f89100ff1b835e811.webp'),
+      source: require('../../assets/vanasync/A010/03.mp3') },
+    { no: 4, id: "a0b0eedb8dc96f5e3da8ef12759033b2", title: "The Sun Goes Down Twice (Remix)", artist: "J-NULL × NØX", aliases: ["Lost on Purpose (Opening Mix II)", "The Sun Goes Down Twice Remix"],
+      ownArt: require('../../assets/vanasync/A010/a0b0eedb8dc96f5e3da8ef12759033b2.webp'),
+      source: require('../../assets/vanasync/A010/04.mp3') },
+    { no: 5, id: "383b64b9ceb3cb8d60e0b5939d074696", title: "The Shore That Waited — 帰る場所 (Piano Reprise)", artist: "J-NULL × NØX", aliases: ["The Shore That Waited", "帰る場所", "Concert Grand Piano", "Piano Reprise"],
+      ownArt: require('../../assets/vanasync/A010/383b64b9ceb3cb8d60e0b5939d074696.webp'),
+      source: require('../../assets/vanasync/A010/05.mp3') },
   ], false),
   release('L001', "FFXI Forever Offline — Launcher Collection", require('../../assets/vanasync/L001/cover.jpg'), [
     { no: 1, id: "b5cb4f53b14795169ac161cfc001e82e", title: "Beyond the Veil (Launcher Version)", artist: "JØ", sourceId: "beyond_the_veil",
