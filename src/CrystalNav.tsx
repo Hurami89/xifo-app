@@ -54,12 +54,14 @@ export function CrystalTab({ id, label, icon, selected, wide, live, motion, onPr
       accessibilityState={{selected}} aria-selected={selected}
       style={({pressed}) => [
         styles.tab, wide && styles.rail, (hovered || pressed) && styles.hovered,
-        selected && styles.tabOn, focused && styles.focused,
+        selected && styles.tabOn, !wide && TH.name==='dark' && styles.darkTab, focused && styles.focused,
       ]}>
-      {selected && <View pointerEvents="none" style={[styles.indicator, wide && styles.railIndicator]} />}
+      {selected && <View pointerEvents="none" style={[styles.indicator, !wide && TH.name==='dark' && styles.goldRule, wide && styles.railIndicator]}>
+        {!wide && TH.name==='dark' && <View style={styles.diamond}/>}
+      </View>}
       <Animated.View pointerEvents="none" style={[styles.tabBody, wide && styles.railBody, {transform:[{scale}]}]}>
         <View style={styles.icon}>
-          <Icon name={icon} size={20} color={tint} />
+          <Icon name={icon} size={TH.name==='dark'?22:20} color={tint} />
           {id === 'chat' && live && <View style={styles.live} />}
         </View>
         <T numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}
@@ -71,14 +73,14 @@ export function CrystalTab({ id, label, icon, selected, wide, live, motion, onPr
 
 function Segment({ label, selected, motion, onPress, weight }: KeyProps & { weight: number }) {
   const { scale, focused, hovered, handlers } = useKeyFeedback(motion);
-  const tint = selected ? TH.segOnText : TH.titleText;
+  const tint = TH.name==='dark' ? (selected ? TH.accent : TH.dim) : selected ? TH.segOnText : TH.titleText;
 
   return (
     <Pressable {...handlers} onPress={onPress} accessibilityRole="tab" accessibilityLabel={label}
       accessibilityState={{selected}} aria-selected={selected}
       style={({pressed}) => [
         styles.segment, {flex:weight}, (hovered || pressed) && styles.hovered,
-        selected && styles.segmentOn, focused && styles.focused, selected && focused && styles.focusedOn,
+        selected && styles.segmentOn, focused && styles.focused, selected && focused && TH.name!=='dark' && styles.focusedOn,
       ]}>
       <Animated.View pointerEvents="none" style={{transform:[{scale}]}}>
         <T numberOfLines={2} style={[styles.segmentLabel, {color:tint}, selected && styles.lit]}>{label}</T>
@@ -107,6 +109,9 @@ const styles = StyleSheet.create({
   },
   tabBody: {alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 5, paddingHorizontal: 2},
   tabOn: {backgroundColor: TH.barOnBg, borderColor: TH.rowLine},
+  darkTab: {minHeight:60, borderRadius:0, borderColor:'transparent'},
+  goldRule: {width:'80%', alignItems:'center', justifyContent:'center'},
+  diamond: {width:7, height:7, backgroundColor:TH.barOn, transform:[{rotate:'45deg'}]},
   hovered: {backgroundColor: TH.name === 'aero' ? TH.barOnBg : TH.rowPressed},
   focused: {borderColor: '#BDEFFF'},
   focusedOn: {borderColor: TH.segOnText},
@@ -130,6 +135,6 @@ const styles = StyleSheet.create({
     minHeight: 44, minWidth: 0, justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 3,
     borderRadius: 7, borderWidth: 1, borderColor: 'transparent',
   },
-  segmentOn: {backgroundColor: TH.segOn},
+  segmentOn: TH.name==='dark' ? {backgroundColor:'#253B50', borderBottomColor:TH.accent, borderBottomWidth:2} : {backgroundColor: TH.segOn},
   segmentLabel: {fontSize: 14, fontFamily: F.semi, textAlign: 'center'},
 });

@@ -206,10 +206,10 @@ test('Vana After Hours: 14 songs in J’s order, all in Radio; ROOTS alone shows
     assert.ok(!('ownArt' in t), t.title);
   });
   assert.equal(album.tracks[13].id, ROOTS);
-  // one song in the whole catalog shows a picture of its own: ROOTS, and only its own file
-  // ((2026-12-26) the rows of two battle volumes show their volume's cover, which is no song's own picture)
+  // ROOTS and each A010 song use individual artwork. G001 uses volume covers.
   const coverOf = Object.fromEntries(albums.map(a => [a.info.albumId, a.info.art]));
-  assert.deepEqual(songs.filter(t => t.art !== coverOf[t.albumId] && t.albumId !== 'G001').map(t => [t.id, t.art]), [[ROOTS, rootsArt]]);
+  const individualArt = [[ROOTS, rootsArt], ...rows.A010.map(t => [t.id, path.join(media, 'A010', t.id + '.webp')])];
+  assert.deepEqual(songs.filter(t => t.art !== coverOf[t.albumId] && t.albumId !== 'G001').map(t => [t.id, t.art]), individualArt);
   assert.deepEqual(album.tracks.map(t => t.art), [...Array(13).fill(cover), rootsArt]);
   assert.notEqual(hash(fs.readFileSync(rootsArt)), hash(fs.readFileSync(cover)));
   // what plays is what the player shows (its Cover is keyed by the playing song): from the album, then from Radio

@@ -47,6 +47,10 @@ export function Charge(p: Point & { t: number; color: string }) {
 }
 
 export function attackColor(action: Action, job: string, turn: number) {
+  if (job === 'DNC') return '#ff88bc';
+  if (job === 'SCH') return '#ffda80';
+  if (job === 'GEO') return '#60f2c5';
+  if (job === 'RUN') return Math.abs(turn) % 2 ? '#ff7062' : '#83ddff';
   if (action === 'heal') return '#95ffca';
   if (action === 'song') return '#ffe57a';
   if (action === 'magic') {
@@ -57,7 +61,7 @@ export function attackColor(action: Action, job: string, turn: number) {
   return action === 'shot' ? '#ffbe5c' : action === 'jump' ? '#8eefff' : '#ffdf8c';
 }
 
-export function Strike(p: Point & { dt: number; action: Action; color: string; target: { x: number; y: number } }) {
+export function Strike(p: Point & { job?: string; dt: number; action: Action; color: string; target: { x: number; y: number } }) {
   const { dt, action, color, target } = p;
   const shot = isShot(action), spell = isCast(action), support = isSupport(action);
   const tx = target.x, ty = target.y - 16;
@@ -90,11 +94,44 @@ export function Strike(p: Point & { dt: number; action: Action; color: string; t
         alpha={Math.sin(Math.PI * f)} color={color} size={7} />)}
     </>;
   }
+  // Signature flourishes use the existing attack clock and never change the fight.
+  if (p.job === 'GEO' && dt < 0.72) {
+    const u = dt / 0.72, drift = 1 - (1 - u) ** 2;
+    const cy = target.y + 2, a = 1 - u;
+    return <>
+      <Halo {...p} x={tx} y={cy} w={22 + 34 * drift} h={7 + 9 * drift} color={color} opacity={a} />
+      <Halo {...p} x={tx} y={cy} w={21 + 20 * drift} h={6 + 5 * drift} color="#edffce" opacity={a} />
+      {Array.from({ length: 6 }, (_, i) => {
+        const turn = i * tau / 6 + 1.6 * u, f = (i % 3 + 3) * 0.22;
+        return dot(p, i, tx + Math.cos(turn) * 18, cy + Math.sin(turn) * 5 - 33 * drift * f, 2.5, 5,
+          i % 2 ? '#e2ffa2' : color, Math.sin(u * Math.PI), Math.PI / 4);
+      })}
+      <Shimmer {...p} x={tx} y={ty} size={23 * a} color="#ebfff7" alpha={a} />
+    </>;
+  }
+  if (p.job === 'SCH' && dt < 0.6) {
+    const u = dt / 0.6, r = 11 + smooth(u) * 8;
+    return <>
+      {[0,1,2,3].map(i => {
+        const theta = i * Math.PI / 2 + Math.PI / 4 + 0.44 * u;
+        return dot(p,i,tx + Math.cos(theta) * r,ty + Math.sin(theta) * r,r * 2,1.1,color,1 - u,theta + Math.PI / 2);
+      })}
+      <Halo {...p} x={tx} y={ty} w={r * 1.72} h={r * 1.72} color="#fffbdd" opacity={1 - u} />
+      <Shimmer {...p} x={tx} y={ty} size={38 * (1 - u)} color="#fff1ae" alpha={1 - u} />
+    </>;
+  }
   const second = action === 'double' && dt >= 0.2;
   const t = clamp((dt - (second ? 0.2 : 0)) / (spell ? 0.6 : 0.38));
   const dir = action === 'pierce' ? -0.13 : action === 'jump' ? 1.25 : second ? -0.84 : 0.84;
   if (t === 1) return null;
   return <>
+    {p.job === 'DNC' && <>{[-1, 1].map(side => dot(p, side, tx + (9 + t * 12) * side, ty - 10 * t,
+      2.3, 5.7, second ? '#ffe6a5' : color, 1 - t, side * (t * 2.4 + 0.4)))}</>}
+    {p.job === 'RUN' && <>
+      {dot(p, 'rune', tx, ty, 2, 24 + 13 * t, '#ff858c', 1 - t, -dir)}
+      {[0,1,2,3].map(i => dot(p, 'seal' + i, tx + Math.cos(i * tau / 4) * 14, ty + Math.sin(i * tau / 4) * 14,
+        3.4, 3.4, i % 2 ? '#fff2df' : '#7ed8ff', 1 - t, Math.PI / 4))}
+    </>}
     {spell ? <Halo {...p} x={tx} y={ty} w={13 + 34 * t} h={13 + 34 * t} color={color} opacity={1 - t} /> : <>
       {dot(p, 'edge', tx, ty, 37 * (1 - t * 0.65), 4 - 3 * t, color, 0.75 * (1 - t), dir)}
       {dot(p, 'blade', tx, ty, 35 * (1 - t * 0.65), 1.55, '#fff', 1 - t, dir)}

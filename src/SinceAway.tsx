@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { faceOf } from './faces';
-import { C, F, Icon, T, Win } from './ui';
+import { Btn, C, F, Icon, T, Win } from './ui';
 import { Card, JOBS, Market, Pending, jobLine } from './armory';
 import { getJSON, setJSON } from './store';
 
@@ -68,6 +68,8 @@ type Props = {
   selectedName?: string;
   onMe?: () => void;
   onMarket?: () => void;
+  pinnedLabel?: string;
+  onPlay?: () => void;
 };
 
 // The clock is an absolute timestamp. It stays accurate while this tab sleeps and when cards come from cache.
@@ -78,7 +80,7 @@ function syncStamp(seconds: number) {
     ' · ' + t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
-export default function SinceAway({ cards, market, paired = true, selectedName, pending = [], onMe, onMarket }: Props) {
+export default function SinceAway({ cards, market, paired = true, selectedName, pending = [], onMe, onMarket, pinnedLabel, onPlay }: Props) {
   const [was, setWas] = useState<Record<string, Snap> | null | undefined>(undefined);
   const [seen, setSeen] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -104,6 +106,9 @@ export default function SinceAway({ cards, market, paired = true, selectedName, 
     }).filter((r) => r.lines.length + r.sales.length);
   }, [paired, cards, was, seen, market, snaps]);
 
+  const shortcut = pinnedLabel && onPlay ? (
+    <Btn primary wrap label={`Open ${pinnedLabel}  →`} onPress={onPlay} style={st.shortcut}/>
+  ) : null;
   if (!paired || !cards?.length) {
     if (!onMe || (paired && !cards)) return null;
     return (
@@ -116,6 +121,7 @@ export default function SinceAway({ cards, market, paired = true, selectedName, 
           </View>
           <T style={st.arrow}>›</T>
         </Pressable>
+        {shortcut}
       </Win>
     );
   }
@@ -165,13 +171,14 @@ export default function SinceAway({ cards, market, paired = true, selectedName, 
           {onMe && <T style={[st.arrow, { color: C.titleText }]}>›</T>}
         </LinearGradient>
       </Pressable>
-      {C.name==='dark' && <View style={st.metrics}>
+      <View style={st.metrics}>
         {[['Rank', c.rank],['Squad',c.squad?.length],['Gil',c.gil]].map(([label,value]) =>
           <View key={label} style={st.metric}>
             <T style={st.key}>{label}</T>
             <T style={st.value}>{typeof value === 'number' ? value.toLocaleString('en-US') : '—'}</T>
           </View>)}
-      </View>}
+      </View>
+      {shortcut}
       {orders > 0 && queue(`${orders} market order${orders === 1 ? '' : 's'} queued for PLAY`, onMarket, 'Auction House')}
       {catches > 0 && queue(`${catches} catch${catches === 1 ? '' : 'es'} waiting for PLAY`, onMe, 'My characters')}
       {updates > 0 && (
@@ -208,6 +215,7 @@ export default function SinceAway({ cards, market, paired = true, selectedName, 
 
 const st = StyleSheet.create({
   box: { marginBottom: 14 },
+  shortcut: {marginHorizontal:12, marginVertical:12},
   metrics:{flexDirection:'row',flexWrap:'wrap',backgroundColor:C.paneBg,paddingHorizontal:15,paddingVertical:9,gap:10},
   metric:{flexGrow:1,alignItems:'flex-start'},
   key:{fontFamily:F.semi,color:C.dim,fontSize:11,textTransform:'uppercase',letterSpacing:1.3},

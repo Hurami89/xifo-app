@@ -27,18 +27,19 @@ test('formation keeps tanks in front and preserves original indexes for level-up
   const ordered = formation(team);
   assert.deepEqual(ordered.map(({ i }) => i), [3, 4, 2, 1, 0, 5]);
   for (const { m, i } of ordered) assert.equal(m, team[i]);
-  for (const job of ['PLD', 'NIN', 'WAR']) {
+  for (const job of ['PLD', 'NIN', 'WAR', 'RUN']) {
     const [front] = formation([{ job: 'BRD' }, { job: 'MNK' }, { job }]);
     assert.equal(front.m.job, job);
   }
 });
 
-test('all 18 jobs get the expected solo or party actions, including alternating spells and support', () => {
+test('all 22 jobs get the expected solo or party actions, including alternating spells and support', () => {
   const patterns = {
     WAR: ['slash'], MNK: ['double'], WHM: ['heal', 'heal', 'magic'], BLM: ['magic'],
     RDM: ['magic', 'slash'], THF: ['pierce'], PLD: ['slash'], DRK: ['slash'], BST: ['slash'],
     BRD: ['song', 'magic'], RNG: ['arrow'], SAM: ['slash'], NIN: ['double'],
     DRG: ['jump', 'pierce', 'pierce'], SMN: ['magic'], BLU: ['magic', 'slash'], COR: ['shot'], PUP: ['double'],
+    DNC: ['double'], SCH: ['magic'], GEO: ['magic'], RUN: ['slash'],
   };
   for (const [job, pattern] of Object.entries(patterns)) {
     for (let turn = 0; turn < 6; turn++) {

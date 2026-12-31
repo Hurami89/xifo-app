@@ -12,9 +12,9 @@ export const ENEMY = { x: 184, y: 108 };
 
 // Sort a list of indices, keeping the hub's original indexes intact for level-ups.
 function rank(job: string) {
-  if (['PLD', 'NIN', 'WAR'].includes(job)) return 0;
+  if (['PLD', 'NIN', 'WAR', 'RUN'].includes(job)) return 0;
   if (['RNG', 'COR'].includes(job)) return 2;
-  if (['BLM', 'SMN', 'BRD', 'RDM', 'WHM'].includes(job)) return 3;
+  if (['BLM', 'SMN', 'BRD', 'RDM', 'WHM', 'GEO', 'SCH'].includes(job)) return 3;
   return 1;
 }
 export function formation<T extends Fighter>(team: T[]) {
@@ -23,6 +23,9 @@ export function formation<T extends Fighter>(team: T[]) {
 
 // Weapon codes match item_weapon.skill (skill_type.yaml). Guests may have no equipment data.
 export function actionFor({ job, weapon }: Fighter, turn: number, solo: boolean): Action {
+  if (job === 'RUN') return 'slash';
+  if (job === 'DNC') return 'double';
+  if (job === 'SCH' || job === 'GEO') return 'magic';
   if (job === 'WHM' && !solo && turn % 3 !== 2) return 'heal';
   if (job === 'BRD' && !solo && turn % 2 === 0) return 'song';
   if (['BLM', 'WHM', 'SMN', 'BRD'].includes(job) || (['RDM', 'BLU'].includes(job) && turn % 2 === 0)) return 'magic';
@@ -66,10 +69,10 @@ export function beats(count: number, seconds: number) {
 export const isCast = (a: Action) => a === 'magic' || a === 'heal' || a === 'song';
 export const isShot = (a: Action) => a === 'arrow' || a === 'shot';
 export const isSupport = (a: Action) => a === 'heal' || a === 'song';
-export function stride(action: Action, dt: number, start: { x: number; y: number }) {
+export function stride(action: Action, dt: number, start: { x: number; y: number }, job?: string) {
   if (isCast(action) || isShot(action)) return start;
   const reach = smooth((dt + 0.56) / 0.5) * (1 - smooth((dt - 0.14) / 0.52));
-  const lift = Math.sin(Math.PI * clamp((dt + 0.59) / 0.62)) * (action === 'jump' ? 36 : 2);
+  const lift = Math.sin(Math.PI * clamp((dt + 0.59) / 0.62)) * (action === 'jump' ? 36 : job === 'DNC' ? 7 : 2);
   const x = start.x + (ENEMY.x - (action === 'pierce' ? 34 : 29) - start.x) * reach;
   return { x, y: start.y + (ENEMY.y - start.y) * reach - lift };
 }

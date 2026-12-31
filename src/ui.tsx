@@ -37,13 +37,16 @@ export const ART = {
   },
 };
 
-/** One-colour icons (art/make_ui_icons.py draws them), tinted with the look's colours. */
+/** The outline set shares the original icons' tint and sizing API. */
+const outline = TH.name === 'dark';
 export const ICONS = {
-  home: require('../assets/ui/home.png'), chat: require('../assets/ui/chat.png'), play: require('../assets/ui/play.png'),
-  book: require('../assets/ui/book.png'), person: require('../assets/ui/person.png'), gear: require('../assets/ui/gear.png'),
-  sound: require('../assets/ui/sound.png'), mute: require('../assets/ui/mute.png'), back: require('../assets/ui/back.png'),
-  close: require('../assets/ui/close.png'), check: require('../assets/ui/check.png'),
-  bag: require('../assets/ui/bag.png'), search: require('../assets/ui/search.png'),   // (2.0) Market
+  pin: require('../assets/ui/adventure/pin.png'), star: require('../assets/ui/adventure/star.png'),
+  right: require('../assets/ui/adventure/right.png'), arrow: require('../assets/ui/adventure/arrow.png'),
+  home: outline ? require('../assets/ui/adventure/home.png') : require('../assets/ui/home.png'), chat: outline ? require('../assets/ui/adventure/chat.png') : require('../assets/ui/chat.png'), play: outline ? require('../assets/ui/adventure/play.png') : require('../assets/ui/play.png'),
+  book: require('../assets/ui/book.png'), person: outline ? require('../assets/ui/adventure/person.png') : require('../assets/ui/person.png'), gear: outline ? require('../assets/ui/adventure/gear.png') : require('../assets/ui/gear.png'),
+  sound: outline ? require('../assets/ui/adventure/sound.png') : require('../assets/ui/sound.png'), mute: outline ? require('../assets/ui/adventure/mute.png') : require('../assets/ui/mute.png'), back: outline ? require('../assets/ui/adventure/back.png') : require('../assets/ui/back.png'),
+  close: outline ? require('../assets/ui/adventure/close.png') : require('../assets/ui/close.png'), check: outline ? require('../assets/ui/adventure/check.png') : require('../assets/ui/check.png'),
+  bag: outline ? require('../assets/ui/adventure/bag.png') : require('../assets/ui/bag.png'), search: require('../assets/ui/search.png'),   // (2.0) Market
 };
 export type IconName = keyof typeof ICONS;
 
@@ -56,7 +59,7 @@ export function IconBtn({ name, label, onPress, size = 22, color, dot, style }: 
   name: IconName; label: string; onPress?: () => void; size?: number; color?: string; dot?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={6}
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
       style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.6 }, style]}>
       <Icon name={name} size={size} color={color} />
       {dot ? <View style={s.iconDot} /> : null}
@@ -115,8 +118,8 @@ export function Seg<K extends string>({ items, value, onChange, style }: {
         const on = it.id === value;
         return (
           <Pressable key={it.id} onPress={() => onChange(it.id)} accessibilityRole="button" accessibilityLabel={it.label}
-            aria-selected={on} style={[s.segItem, tight && { paddingHorizontal: 1 }, five && { flex: Math.max(4, it.label.length) }, on && s.segOn]}>
-            <Text style={[s.segText, tight && { fontSize: 13 }, five && { fontSize: 12.5 }, on && s.segTextOn]} numberOfLines={1}>{it.label}</Text>
+            accessibilityState={{selected:on}} aria-selected={on} style={[s.segItem, tight && { paddingHorizontal: 1 }, five && { flex: Math.max(4, it.label.length) }, on && s.segOn]}>
+            <Text style={[s.segText, tight && { fontSize: 13 }, five && { fontSize: 12.5 }, on && s.segTextOn]} numberOfLines={2}>{it.label}</Text>
           </Pressable>
         );
       })}
@@ -129,15 +132,20 @@ export function Btn({ label, onPress, disabled, style, small, primary, active, t
   primary?: boolean; active?: boolean; textStyle?: StyleProp<TextStyle>; wrap?: boolean;
 }) {
   // (2026-11-26) a chosen button (`active`) is filled with the look's "on" colour; a brighter edge alone was easy to miss
+  const [focused, setFocused] = React.useState(false);
   const colors = disabled ? TH.disabledGrad : primary ? TH.primaryGrad : active ? [TH.chipOn, TH.chipOn] : TH.btnGrad;
   return (
-    <Pressable onPress={disabled ? undefined : onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled:!!disabled}} disabled={!!disabled} style={style}>
+    <Pressable onPress={disabled ? undefined : onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled:!!disabled, selected:active}}
+      aria-selected={active} onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
+      disabled={!!disabled} style={style}>
       {({ pressed }) => (
         <LinearGradient
           colors={(pressed && !disabled ? colors.slice().reverse() : colors) as any}
-          style={[s.btn, small && s.btnSmall, primary && s.btnPrimary, active && !primary && { borderColor: TH.chipOnEdge }, wrap && { flexGrow: 1 }]}>
+          style={[s.btn, small && s.btnSmall, primary && s.btnPrimary, active && !primary && { borderColor: TH.chipOnEdge }, wrap && { flexGrow: 1 },
+            focused && {borderColor:TH.link}, pressed && !disabled && {opacity:.82}]}>
           <View style={s.btnShine} />
-          <Text style={[s.btnText, small && { fontSize: 13 }, primary && s.btnTextPrimary, disabled && { color: TH.disabledText },
+          {active && !disabled && <View pointerEvents="none" style={[s.selection, {backgroundColor:primary ? TH.primaryText : TH.chipOnText}]} />}
+          <Text style={[s.btnText, small && { fontSize: 13.5 }, primary && s.btnTextPrimary, disabled && { color: TH.disabledText },
             active && !primary && !disabled && { color: TH.chipOnText }, wrap && { maxWidth: '100%', textAlign: 'center' }, textStyle]}
             numberOfLines={wrap ? undefined : 1}>{label}</Text>
         </LinearGradient>
@@ -179,7 +187,7 @@ const s = StyleSheet.create({
   title: { flexDirection: 'row', alignItems: 'center', minHeight: cinzel ? 42 : 36, paddingLeft: cinzel ? 16 : 12, paddingRight: 6, borderBottomWidth: 1, borderBottomColor: TH.rowLine },
   titleText: { flex: 1, color: TH.stripText, fontFamily: TH.titleFont, fontSize: 15, letterSpacing: cinzel ? 0.6 : 0.2, paddingVertical: 8 },
   jewel: { width: 7, height: 7, marginRight: 9, backgroundColor: TH.stripText, borderColor: TH.titleText, borderWidth: 1, transform: [{ rotate: '45deg' }] },
-  titleClose: { width: 32, height: 32 },
+  titleClose: { width: 44, height: 44 },
   // (2026-11-25) flexGrow, not flex: 1. On phones flex: 1 sizes a section that doesn't fill the screen from nothing, so
   // the Stinkshell sign-in showed only its title ("minimized"). Sections that fill the screen still do.
   body: { flexGrow: 1, flexShrink: 1, padding: 10 },
@@ -189,17 +197,18 @@ const s = StyleSheet.create({
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   iconDot: { position: 'absolute', top: 7, right: 7, width: 9, height: 9, borderRadius: 5, backgroundColor: '#E8302A', borderWidth: 1, borderColor: '#FFFFFF' },
   seg: { flexDirection: 'row', backgroundColor: cinzel ? 'transparent' : 'rgba(0,0,0,0.3)', borderRadius: 9, padding: cinzel ? 0 : 3, gap: 2 },
-  segItem: { flex: 1, minHeight: cinzel ? 44 : 32, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  segItem: { flex: 1, minHeight: 44, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   segOn: cinzel ? { borderBottomColor: TH.accent, borderBottomWidth: 2, borderRadius: 0, paddingTop:2 } : { backgroundColor: TH.segOn },
-  segText: { fontFamily: F.semi, fontSize: 14, color: cinzel ? TH.dim : TH.titleText, opacity: cinzel ? 1 : 0.85 },
+  segText: { textAlign:'center', fontFamily: F.semi, fontSize: 14, color: cinzel ? TH.dim : TH.titleText, opacity: cinzel ? 1 : 0.85 },
   segTextOn: { color: cinzel ? TH.accent : TH.segOnText, opacity: 1, fontFamily: F.bold },
-  btn: { borderRadius: TH.btnRadius, borderWidth: 1, borderColor: TH.btnBorder, paddingVertical: 7, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  selection: {position:'absolute', bottom:4, width:18, height:2, borderRadius:1},
+  btn: { minWidth:44, minHeight:44, borderRadius: TH.btnRadius, borderWidth: 1, borderColor: TH.btnBorder, paddingVertical: 7, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   btnSmall: { paddingVertical: 4, paddingHorizontal: 9 },
-  btnPrimary: { borderColor: TH.primaryBorder, borderRadius: TH.primaryRadius, paddingHorizontal: 18 },
+  btnPrimary: { minHeight:46, borderColor: TH.primaryBorder, borderRadius: TH.primaryRadius, paddingHorizontal: 16 },
   btnShine: { position: 'absolute', left: 1, right: 1, top: 1, height: '45%', backgroundColor: `rgba(255,255,255,${TH.btnShine})`, borderRadius: 3 },
   btnText: { color: TH.btnText, fontFamily: TH.btnFont, fontSize: TH.btnFont === 'Cinzel' ? 13.5 : 15 },
   btnTextPrimary: { color: TH.primaryText, fontFamily: TH.btnFont === 'Cinzel' ? 'Cinzel' : F.bold, textShadowColor: TH.primaryShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 1 },
   field: { backgroundColor: TH.fieldBg, borderWidth: 1, borderColor: TH.fieldEdge, borderRadius: cinzel ? 8 : vana ? 2 : 3 },
-  fieldText: { paddingHorizontal: 8, paddingVertical: 7, fontSize: 15, color: TH.fieldText, fontFamily: F.reg, minHeight: 36 },
+  fieldText: { paddingHorizontal: 8, paddingVertical: 7, fontSize: 16, color: TH.fieldText, fontFamily: F.reg, minHeight: 44 },
   t: { fontFamily: F.reg, fontSize: 15, color: TH.ink },
 });

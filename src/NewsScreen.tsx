@@ -117,7 +117,7 @@ export default function NewsScreen({ goChat, goWiki, goForecast, top, install, w
                 <T style={st.relTag}>{release ? `Kit ${release.tag}` : 'Game kit'}</T>
                 {release?.date ? <T style={st.muted}>{cachedRelease ? 'Saved · ' : ''}{release.date}</T> : null}
               </View>
-              <Btn primary wrap label="Get kit" onPress={() => open(LINKS.download)} style={st.download} />
+              <Btn wrap label="Get kit" onPress={() => open(LINKS.download)} style={st.download} />
             </View>
             {notes ? (
               <>

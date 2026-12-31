@@ -15,7 +15,7 @@ import StableScreen from './StableScreen';
 import VenturesScreen from './VenturesScreen';
 import WeatherScreen from './WeatherScreen';
 import TetraScreen from './TetraScreen';
-import PlayHub, { Game, GAMES } from './PlayHub';
+import PlayHub, { Game, GAMES, PinPicker } from './PlayHub';
 import MarketScreen, { Side, SIDES } from './MarketScreen';
 import SinceAway from './SinceAway';
 import CrystalBoyScreen from './CrystalBoyScreen';
@@ -25,7 +25,7 @@ import { ART, Btn, F, Field, Icon, IconBtn, IconName, T } from './ui';
 import { TH, THEMES, ThemeName } from './theme';
 import { getJSON, LINKS, setJSON } from './store';
 import { APP_VERSION, checkUpdate, installUpdate, Update } from './update';
-import { setFx, setMusic, useSound } from './sfx';
+import { setFx, setMusic, toggleMute, useSound } from './sfx';
 import { CrystalSeg, CrystalTab } from './CrystalNav';
 import { useSceneryMotion } from './scenery';
 import VanaSync from './vanasync/VanaSync';
@@ -38,7 +38,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 ];
 // Home holds the news, the wiki and kenny-wong's World monitor behind a switch (before 2.0: a Wiki tab)
 type Lib = 'home' | 'wiki' | 'world';
-const LIBS: { id: Lib; label: string }[] = [{ id: 'home', label: 'Home' }, { id: 'wiki', label: 'Wiki' }, { id: 'world', label: 'World' }];
+const LIBS: { id: Lib; label: string }[] = [{ id: 'home', label: 'News' }, { id: 'wiki', label: 'Wiki' }, { id: 'world', label: 'World' }];
 type MeView = 'char' | 'squad';
 const MES: { id: MeView; label: string }[] = [{ id: 'char', label: 'Character' }, { id: 'squad', label: 'Squad' }];
 type Channel = 'chat' | 'vs';
@@ -47,7 +47,13 @@ const TITLE: Record<Tab, string> = { home: 'XI: Forever Offline', chat: 'Stinksh
 const WIDE = Platform.OS === 'web';
 
 /** Settings, up from the bottom: sound, the look, the app's version and (for testing) the chat room's address. */
-function Settings({ close, update, setUpdate, gallery, onGallery, showBar, onShowBar }: { showBar:boolean; onShowBar:(v:boolean)=>void; gallery:boolean; onGallery:(v:boolean)=>void; close: () => void; update: Update | null; setUpdate: (u: Update | null) => void }) {
+type PinProps = {pinned: Game; onPin: (id: Game) => void};
+function Settings({ close, update, setUpdate, gallery, onGallery, showBar, onShowBar, pinned, onPin }: PinProps & {
+  showBar:boolean; onShowBar:(v:boolean)=>void; gallery:boolean; onGallery:(v:boolean)=>void;
+  close: () => void; update: Update | null; setUpdate: (u: Update | null) => void;
+}) {
+  const [picking, setPicking] = useState(false);
+  const closePicker = React.useCallback(() => setPicking(false), []);
   const sound = useSound();
   const insets = useSafeAreaInsets();
   const [relay, setRelay] = useState('');
@@ -78,11 +84,12 @@ function Settings({ close, update, setUpdate, gallery, onGallery, showBar, onSho
     <View style={[StyleSheet.absoluteFill, st.shade]}>
       {/* Keep outside taps separate from the scroll gesture inside the sheet. */}
       <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel="Close settings" />
-      <View style={[st.sheet, Platform.OS === 'android' && { height: '86%' }, { paddingBottom: insets.bottom + 10 }]}>
+      <View style={[st.sheet, (Platform.OS === 'android' || picking) && { height: '86%' }, { paddingBottom: insets.bottom + 10 }]}>
         <View style={st.sheetHead}>
           <T style={st.sheetTitle}>Settings</T>
           <IconBtn name="close" label="Close" onPress={close} size={18} color={TH.dim} />
         </View>
+        {picking ? <PinPicker pinned={pinned} onPin={onPin} close={closePicker}/> :
         <ScrollView style={Platform.OS === 'android' ? { flex: 1 } : undefined}
           contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 6 }}>
           {/* Keep the update action reachable even before the first swipe on short displays. */}
@@ -99,10 +106,14 @@ function Settings({ close, update, setUpdate, gallery, onGallery, showBar, onSho
           ) : null}
 
           <T style={st.setHead}>Sound</T>
+          {sound.muted && <Btn wrap label="Game sounds muted · Restore sound" onPress={toggleMute} />}
           {row('Sound effects', sound.fx, setFx)}
           {row('Game music', sound.music, setMusic)}
           {row('Show VanaSync mini-player', showBar, onShowBar)}
           <T style={st.setText}>Pin playback controls above the tabs. Hiding them keeps your music playing. Open Chat and choose VanaSync to listen or stop.</T>
+
+          <T style={st.setHead}>Play</T>
+          <Btn wrap label={'Pinned activity · ' + (GAMES.find(g=>g.id===pinned) || GAMES[0]).label + '  ›'} onPress={() => setPicking(true)} />
 
           <T style={st.setHead}>Look</T>
           <View style={st.looks}>
@@ -135,7 +146,7 @@ function Settings({ close, update, setUpdate, gallery, onGallery, showBar, onSho
               </View>
             </View>
           ) : null}
-        </ScrollView>
+        </ScrollView>}
       </View>
     </View>
   );
@@ -175,6 +186,23 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
   };
   const [tab, setTab] = useState<Tab>('home');
   const [game, setGame] = useState<Game | null>(null);       // null: the tiles
+  const [pinned, setPinned] = useState<Game>('vent');
+  const pinChanged = React.useRef(false);
+  const pinWrites = React.useRef(Promise.resolve());
+  useEffect(() => {
+    let live = true;
+    getJSON<string>('play.pin', 'vent').then(id => {
+      const choice = GAMES.find(g => g.id === id);
+      if (live && !pinChanged.current && choice) setPinned(choice.id);
+    });
+    return () => {live = false;};
+  }, []);
+  const onPin = (id:Game) => {
+    pinChanged.current = true;
+    setPinned(id);
+    pinWrites.current = pinWrites.current.then(() => setJSON('play.pin',id));
+  };
+  const favorite = GAMES.find(g=>g.id===pinned) || GAMES[0];
   const [lib, setLib] = useState<Lib>('home');
   const [side, setSide] = useState<Side>('bags');
   const [meView, setMeView] = useState<MeView>('char');
@@ -274,7 +302,7 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
     return () => sub.remove();
   }, [radio, settings]);
   const gameLabel = GAMES.find((g) => g.id === game)?.label || '';
-  const loud = sound.fx || sound.music;
+  const loud = !sound.muted && (sound.fx || sound.music);
   const full = !radio && ((tab === 'home' && lib === 'home') || (tab === 'play' && !game));
   const reading = wide && !radio && tab !== 'play';
   const hide = (shown: boolean) => [st.screen, !shown && st.hidden];
@@ -305,10 +333,14 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
       <View style={[st.shell,wide && st.wideShell]}>
         {wide && navigation}
         <View style={[st.column,full && st.roomy, reading && !full && st.reading, wide && {alignSelf:'stretch'}, wide && !full && st.panel]}>
-        <LinearGradient colors={TH.titleGrad as any} style={[st.top, { paddingTop: insets.top, paddingLeft: Math.max(insets.left, wide ? 22 : 12), paddingRight: Math.max(insets.right, wide ? 14 : 6) }]}>
+        <LinearGradient colors={TH.titleGrad as any} style={[st.top, { paddingTop: insets.top, paddingLeft: Math.max(insets.left, wide ? 22 : 12), paddingRight: Math.max(insets.right, wide ? 14 : 10) }]}>
+          {cinzel && <View pointerEvents="none" style={[StyleSheet.absoluteFill,{overflow:'hidden'}]}>
+            <Image source={TH.wallpaper} accessible={false} resizeMode="cover" style={st.sky} />
+            <LinearGradient colors={['#08162980','#091626DC','#091626']} style={StyleSheet.absoluteFill} />
+          </View>}
           <View style={st.topRow}>
-            {!wide && cinzel && width>=360 && fontScale<=1.12 && !radio && tab==='home' &&
-              <T style={st.stamp} allowFontScaling={false}>XI</T>}
+            {cinzel && !radio && ((tab==='play' && !game) || (!wide && tab==='home' && width>=360 && fontScale<=1.12)) &&
+              <Image accessible={false} source={require('../assets/ui/adventure/crystal.png')} style={st.stamp} />}
             {tab === 'chat' || radio ? <>
               {radio && tab !== 'chat' &&
                 <IconBtn name="back" label="Collapse VanaSync" color={TH.titleText} onPress={collapse} style={{marginLeft:-8}} />}
@@ -316,19 +348,19 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
                 style={{flex:1, maxWidth:wide ? 360 : undefined, marginRight:4}} />
             </> : <>
             {tab === 'play' && game ? (
-              <IconBtn name="back" label="Back to the games" color={TH.titleText} onPress={() => pick(null)} style={{ marginLeft: -8 }} />
+              <IconBtn name="back" label="Back to the games" color={TH.titleText} onPress={() => pick(null)} style={cinzel ? st.roundIcon : { marginLeft: -8 }} />
             ) : null}
             {tab === 'home' ? <CrystalSeg motion={motion} items={LIBS} value={lib} onChange={pickLib} style={{ flex: 1, maxWidth: wide ? 312 : undefined, marginRight: 4 }} />
               : tab === 'market' ? <CrystalSeg motion={motion} items={SIDES} value={side} onChange={setSide} style={{ flex: 1, maxWidth: wide ? 360 : undefined, marginRight: 4 }} />
               : tab === 'me' ? <CrystalSeg motion={motion} items={MES} value={meView} onChange={setMeView} style={{ flex: 1, maxWidth: wide ? 360 : undefined, marginRight: 4 }} />
-              : <T style={st.topTitle} numberOfLines={1}>{tab === 'play' && game ? gameLabel : TITLE[tab]}</T>}
+              : <T accessibilityRole="header" style={[st.topTitle, cinzel && !game && st.playTitle]} numberOfLines={2}>{tab === 'play' && game ? gameLabel : TITLE[tab]}</T>}
             {tab === 'play' ? (
-              <IconBtn name={loud ? 'sound' : 'mute'} label={loud ? 'Mute game sounds' : 'Enable game sounds'} color={TH.titleText}
-                onPress={() => { setFx(!loud); setMusic(!loud); }} />
+              <IconBtn name={loud ? 'sound' : 'mute'} label={loud ? 'Mute game sounds' : 'Enable game sounds'}
+                style={cinzel ? st.roundIcon : undefined} color={cinzel ? '#FFF7E4' : TH.titleText} onPress={toggleMute} />
             ) : null}
             </>}
             {wide && (radio || tab !== 'play') && <View style={{flex:1}}/>}
-            <IconBtn name="gear" label="Settings" color={TH.titleText} dot={!!update} onPress={() => setSettings((v) => !v)} />
+            <IconBtn name="gear" label="Settings" color={cinzel ? '#FFF7E4' : TH.titleText} style={cinzel ? st.roundIcon : undefined} dot={!!update} onPress={() => setSettings((v) => !v)} />
           </View>
         </LinearGradient>
         <View style={[{ flex: 1, paddingLeft: insets.left, paddingRight: insets.right }, radio && st.hidden]}>
@@ -339,9 +371,10 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
             <NewsScreen wide={wide} goForecast={() => { go('play'); pick('wx'); }} active={tab === 'home' && lib === 'home' && !settings && !radio}
               goChat={() => go('chat')} goWiki={() => { setTab('home'); setLib('wiki'); }}
               install={<InstallBanner />} top={<SinceAway cards={cards} market={market} pending={pending} paired={paired} selectedName={selectedName}
+                pinnedLabel={favorite.label} onPlay={() => { go('play'); pick(favorite.id); }}
                 onMarket={() => { setSide('ah'); go('market'); }} onMe={() => { setMeView('char'); go('me'); }} />} />
           </View>
-          {seen.hub && <View style={hide(tab === 'play' && !game)}><PlayHub wide={wide} active={tab === 'play' && !game && !settings && !radio} open={pick} /></View>}
+          {seen.hub && <View style={hide(tab === 'play' && !game)}><PlayHub wide={wide} active={tab === 'play' && !game && !settings && !radio} open={pick} pinned={favorite.id} onPin={onPin} /></View>}
           {seen.market && <View style={hide(tab === 'market')}><MarketScreen side={side} cards={cards} market={market} pending={pending} paired={paired} reload={reload} selectedName={selectedName} select={select} /></View>}
           {seen.cb && <View style={hide(playing('cb'))}><CrystalBoyScreen active={playing('cb')} /></View>}
           {seen.gb && <View style={hide(playing('gb'))}><GambitsPage /></View>}
@@ -359,7 +392,7 @@ export default function Desktop({initialGallery}: {initialGallery?:boolean} = {}
         {opened && <VanaSync expanded={radio} showBar={showBar} onShowBar={onShowBar} open={showRadio} />}
         {!wide && navigation}
         </View>
-        {settings && <Settings showBar={showBar} onShowBar={onShowBar} gallery={gallery} onGallery={onGallery} close={() => setSettings(false)} update={update} setUpdate={setUpdate} />}
+        {settings && <Settings pinned={favorite.id} onPin={onPin} showBar={showBar} onShowBar={onShowBar} gallery={gallery} onGallery={onGallery} close={() => setSettings(false)} update={update} setUpdate={setUpdate} />}
       </View>
     </ImageBackground>
   );
@@ -373,7 +406,10 @@ const st = StyleSheet.create({
   roomy:{maxWidth:1150},
   reading:{maxWidth:900},
   panel:{alignSelf:'stretch',marginHorizontal:'auto',borderLeftWidth:1,borderRightWidth:1,borderColor:TH.rowLine},
-  stamp:{fontFamily:'Cinzel',fontSize:24,color:TH.titleText,paddingRight:12,letterSpacing:-1.5},
+  stamp:{width:25,height:35,marginRight:4},
+  sky:{width:'100%',height:'195%',position:'absolute',top:'-12%'},
+  roundIcon:{borderRadius:22,borderWidth:1,borderColor:'#8EA9C44A',backgroundColor:'#0B1D319C'},
+  playTitle:{fontSize:25,letterSpacing:.2,color:'#FFF7E4'},
   side:{width:188,flexDirection:'column',paddingHorizontal:10,paddingTop:0,gap:5,borderRightWidth:1,borderLeftWidth:1,borderTopWidth:0,borderColor:TH.rowLine},
   vignette:{position:'absolute',bottom:0,left:0,right:0,height:'42%',opacity:.45},
   brand:{alignItems:'center',gap:11,marginHorizontal:4,marginBottom:9,paddingBottom:18,borderBottomWidth:1,borderColor:TH.rowLine},
@@ -385,11 +421,11 @@ const st = StyleSheet.create({
   build:{fontFamily:F.semi,fontSize:11.5,letterSpacing:1.6,color:TH.barIcon},
   screen: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   hidden: { display: 'none' },
-  top: { borderBottomWidth: 1, borderBottomColor: TH.taskEdge },
-  topRow: { minHeight: 60, paddingVertical: 5, flexDirection: 'row', alignItems: 'center' },
+  top: { borderBottomWidth: cinzel ? 0 : 1, borderBottomColor: TH.taskEdge },
+  topRow: { minHeight: cinzel ? 64 : 60, paddingVertical: 5, flexDirection: 'row', alignItems: 'center', gap: cinzel ? 6 : 0 },
   topTitle: { flex: 1, color: TH.titleText, fontFamily: TH.titleFont, fontSize: cinzel ? 17 : 18, letterSpacing: cinzel ? 0.6 : 0.2,
     textShadowColor: TH.titleTextShadow, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
-  bar: { flexDirection: 'row', paddingHorizontal: 6, paddingTop: 5, gap: 3, borderTopWidth: 1, borderTopColor: TH.taskEdge },
+  bar: { flexDirection: 'row', paddingHorizontal: 6, paddingTop: cinzel ? 0 : 5, gap: 3, borderTopWidth: 1, borderTopColor: TH.taskEdge },
   shade: { backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end', zIndex: 10 },
   sheet: { alignSelf:'center',width:'100%',maxWidth:590,maxHeight: '86%', backgroundColor: TH.menuBg, borderTopLeftRadius: 16, borderTopRightRadius: 16, borderWidth: 1, borderBottomWidth: 0,
     borderColor: TH.paneEdge },

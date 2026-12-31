@@ -149,15 +149,36 @@ export function gilFree(c: Card, pending: Pending[], fees: Market['fees'] = {}):
 
 /** A price typed in: whole gil, 1 to 999,999,999, or 0 when it isn't one. */
 export const priceOf = (text: string) => {
-  const n = Number(text.replace(/[^0-9]/g, ''));
+  // Keep pasted thousands separators, but never turn a decimal or minus sign into a different bid.
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text.trim())) return 0;
+  const n = Number(text.replace(/,/g, ''));
   return n >= 1 && n <= 999999999 ? n : 0;
 };
 
-async function send(c: Card, market: MarketOrders): Promise<string> {
-  const out = await sendReport({ id: newId(), char: c.name, catches: [], skill: 0, gil: 0, gilFound: 0, bait: [], market });
-  if (out.ok) return '';
-  return out.offline ? 'No connection: nothing was sent. Try again when you are online.' : out.error || 'That did not go through.';
+/** One in-flight request across the open listing and any bag or tab changes.
+ *  Retrying the same review uses its original report ID, including after timeouts. */
+function useOrders(done: (msg: string) => void) {
+  const lock = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const send = async (id: string, char: string, market: MarketOrders, message: string) => {
+    if (lock.current) return 'Another order is being sent.';
+    lock.current = true;
+    setBusy(true);
+    try {
+      const out = await sendReport({ id, char, catches: [], skill: 0, gil: 0, gilFound: 0, bait: [], market });
+      if (out.ok) { done(message); return ''; }
+      return out.offline ? 'Connection lost. Check pending orders or retry this order.' : out.error || 'That did not go through.';
+    } catch {
+      return 'Could not confirm delivery. Check pending orders or retry this order.';
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  };
+  return { busy, send };
 }
+
+type OrderProps = { c: Card; m: Market; free: number; orders: ReturnType<typeof useOrders> };
 
 const ago = (t: number) => {
   const s = Math.max(0, Date.now() / 1000 - t);
@@ -184,7 +205,7 @@ function MarketChip({ label, accessibilityLabel, selected, onPress }: {
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel || label} accessibilityState={{ selected }}
       onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
       style={({ pressed }) => [st.chip, selected && st.chipOn, pressed && st.chipPressed, focused && st.focused]}>
-      <T style={[st.chipText, selected && st.chipTextOn]}>{label}</T>
+      <T style={[st.chipText, selected && st.chipTextOn]}>{selected ? '✓ ' : ''}{label}</T>
     </Pressable>
   );
 }
@@ -193,38 +214,130 @@ function MarketIcon({ id, base }: { id: number; base: string }) {
   return <View style={st.rowArt}><ItemIcon id={id} base={base} size={30} /></View>;
 }
 
-function Stepper({ value, max, onChange }: { value: number; max: number; onChange: (n: number) => void }) {
+function StepButton({ up, disabled, onPress }: { up?: boolean; disabled: boolean; onPress: () => void }) {
+  const [focused, setFocused] = useState(false);
   return (
-    <View style={st.stepper}>
-      <Btn small label="−" disabled={value <= 1} onPress={() => onChange(Math.max(1, value - 1))} />
-      <T style={st.stepNum}>{value}</T>
-      <Btn small label="+" disabled={value >= max} onPress={() => onChange(Math.min(max, value + 1))} />
+    <Pressable accessibilityRole="button" accessibilityLabel={up ? 'Increase quantity' : 'Decrease quantity'}
+      accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      style={({ pressed }) => [st.step, pressed && st.rowPressed, disabled && st.stepOff, focused && st.focused]}>
+      <T allowFontScaling={false} style={st.stepSign}>{up ? '+' : '−'}</T>
+    </Pressable>
+  );
+}
+
+function SummaryLine({ label, value, total }: { label: string; value: string; total?: boolean }) {
+  return (
+    <View style={[st.summary, total && st.total]}>
+      <T style={st.label}>{label}</T>
+      <T style={[st.value, total && st.amount]}>{value}</T>
     </View>
   );
 }
 
-/** Buy one line of the auction house: how many, the most you'll pay each, then Buy. */
-function BuyPanel({ c, row, free, done, m }: { c: Card; row: AhRow; free: number; done: (msg: string) => void; m?: Market | null }) {
-  const sales = salesOf(m, row.id, row.stack);
-  const stats = m?.stats?.[String(row.id)] || '';
-  const gear = gearLine(row.level, row.jobs);
-  const [n, setN] = useState(1);
-  const [cap, setCap] = useState(String(row.price));
-  const [busy, setBusy] = useState(false);
+/** Both directions use the same review. Selling reserves only the listing fee. */
+function OrderForm({ c, m, free, orders, item, name, stack, bag, available, initialPrice, children }: OrderProps & {
+  item: number; name: string; stack: 0 | 1; bag?: string; available: number; initialPrice: number; children?: React.ReactNode;
+}) {
+  const selling = bag !== undefined;
+  const max = Math.min(12, available);
+  const [requested, setRequested] = useState(1);
+  const count = Math.min(requested, max);
+  const [text, setText] = useState(String(initialPrice || ''));
   const [err, setErr] = useState('');
-  const price = priceOf(cap);
-  const total = price * n;
-  const short = total > free;
-  const buy = async () => {
-    setBusy(true);
+  const price = priceOf(text);
+  const cost = price ? count * (selling ? listingFee(price, stack, m.fees) : price) : 0;
+  const valid = price > 0 && count > 0 && cost <= free;
+  const unit = stack ? 'stack' : 'item';
+  const costLabel = selling ? 'Total listing fee' : 'Maximum total';
+  const [review, setReview] = useState<{
+    id: string; c: Card; m: Market; free: number; available: number; count: number; price: number;
+  } | null>(null);
+  // A refresh can change inventory, eligibility, or fees while the summary is open.
+  // The caller also keys the form by character, item, bag and stack mode.
+  const stale = review && (review.c !== c || review.m !== m || review.free !== free ||
+    review.available !== available || review.count !== count || review.price !== price);
+  const ready = useRef<string | null>(null);
+  React.useLayoutEffect(() => {
+    ready.current = valid && !stale && review ? review.id : null;
+    return () => { ready.current = null; };
+  }, [review, valid, stale]);
+
+  const confirm = async () => {
+    if (!review || !valid || stale || orders.busy || ready.current !== review.id) return;
+    ready.current = null;
     setErr('');
-    const e = await send(c, { buys: [{ item: row.id, stack: row.stack ? 1 : 0, price, count: n, name: row.name }], sells: [] });
-    setBusy(false);
-    if (e) setErr(e);
-    else done(`Order sent for ${n} × ${row.name}${row.stack ? ' (stack)' : ''} at up to ${gilText(price)} each. It runs when your world starts.`);
+    const order = { item, name, stack, price, count };
+    const payload: MarketOrders = selling
+      ? { buys: [], sells: [{ ...order, bag }] }
+      : { buys: [order], sells: [] };
+    const action = selling ? 'List' : 'Buy';
+    const message = `${c.name} · ${action} ${count} × ${name}${stack ? ' (stack)' : ''} at ${selling ? '' : 'up to '}${gilText(price)} each. Order sent. It runs when your world starts.`;
+    const error = await orders.send(review.id, c.name, payload, message);
+    if (error) {
+      setErr(error);
+      // A retry keeps its ID. Never re-arm an old button after a refresh or unmount.
+      setReview(old => old === review ? { ...review } : old);
+    }
   };
+  if (review) return (
+    <View style={st.panel}>
+      <T accessibilityRole="header" style={st.heading}>{selling ? 'Review listing' : 'Review order'}</T>
+      {stale ? (
+        <T accessibilityRole="alert" style={st.error}>Your market data changed. Edit and check this order again.</T>
+      ) : (
+        <>
+          <SummaryLine label="Character" value={c.name} />
+          <SummaryLine label="Item" value={name} />
+          {selling && <SummaryLine label="From" value={bag} />}
+          <SummaryLine label={stack ? 'Stacks' : 'Quantity'} value={String(count)} />
+          <SummaryLine label={`${selling ? 'Price' : 'Limit'} per ${unit}`} value={gilText(price)} />
+          <SummaryLine label={costLabel} value={gilText(cost)} total />
+          <SummaryLine label={selling ? 'Balance after fees' : 'Balance at limit'} value={gilText(free - cost)} />
+          <T style={st.small}>The launcher processes this {selling ? 'listing' : 'order'} when your world starts.</T>
+        </>
+      )}
+      {err && !stale ? <T accessibilityRole="alert" style={st.error}>{err}</T> : null}
+      <Btn primary wrap label={orders.busy ? 'Sending…' : selling ? 'Confirm listing' : 'Confirm purchase'}
+        disabled={orders.busy || !valid || !!stale} onPress={confirm} />
+      <Btn wrap label={selling ? 'Edit listing' : 'Edit order'} disabled={orders.busy}
+        onPress={() => { ready.current = null; setReview(null); setErr(''); }} />
+    </View>
+  );
   return (
     <View style={st.panel}>
+      <T accessibilityRole="header" style={st.heading}>{selling ? 'Sell ' : ''}{name}</T>
+      {children}
+      <View style={st.panelRow}>
+        <T style={st.label}>{stack ? 'Stacks' : 'Quantity'}</T>
+        <View style={st.stepper}>
+          <StepButton disabled={count <= 1} onPress={() => setRequested(Math.max(1, count - 1))} />
+          <T style={st.stepNum} accessibilityLiveRegion="polite">{count}</T>
+          <StepButton up disabled={count >= max} onPress={() => setRequested(Math.min(max, count + 1))} />
+        </View>
+      </View>
+      <View style={st.panelRow}>
+        <T style={st.label}>{selling ? 'Gil' : 'Max. gil'} per {unit}</T>
+        <Field boxStyle={st.priceField} style={st.priceInput} value={text} onChangeText={setText}
+          keyboardType="number-pad" accessibilityLabel={`${selling ? 'Price' : 'Maximum gil'} per ${unit}`} />
+      </View>
+      <SummaryLine label="Available" value={gilText(free)} />
+      <SummaryLine label={costLabel} value={price ? gilText(cost) : '—'} total />
+      {!valid ? <T style={st.error} accessibilityLiveRegion="polite">
+        {!price ? 'Enter a price from 1 to 999,999,999 gil.' : !count ? 'None available.' : 'Not enough gil.'}
+      </T> : null}
+      <Btn primary wrap label={selling ? 'Review listing' : 'Review order'} disabled={orders.busy || !valid}
+        onPress={() => { if (valid && !orders.busy) setReview({ id: newId(), c, m, free, available, count, price }); }} />
+    </View>
+  );
+}
+
+function BuyPanel({ row, ...props }: OrderProps & { row: AhRow }) {
+  const sales = salesOf(props.m, row.id, row.stack);
+  const stats = props.m.stats?.[String(row.id)] || '';
+  const gear = gearLine(row.level, row.jobs);
+  return (
+    <OrderForm {...props} item={row.id} name={row.name} stack={row.stack ? 1 : 0} available={row.count} initialPrice={row.price}>
       {gear || stats ? (
         <View style={st.detail}>
           {gear ? <T style={st.label}>{gear}</T> : null}
@@ -237,20 +350,8 @@ function BuyPanel({ c, row, free, done, m }: { c: Card; row: AhRow; free: number
           {sales.map(([p, w], i) => <T key={i} style={st.line}>• {gilText(p)} <T style={st.where}>{w ? ago(w) : ''}</T></T>)}
         </View>
       ) : null}
-      <View style={st.panelRow}><T style={st.label}>How many</T><Stepper value={n} max={Math.min(12, row.count)} onChange={setN} /></View>
-      <View style={st.panelRow}>
-        <T style={st.label}>Pay up to (each)</T>
-        <Field boxStyle={{ width: 130 }} value={cap} onChangeText={setCap} keyboardType="number-pad" accessibilityLabel="Most to pay for each" />
-      </View>
-      <T style={[st.small, short && { color: C.err }]}>
-        {price ? `At most ${gilText(total)}. You have ${gilText(free)}${short ? ': not enough.' : '.'}` : 'Type a price.'}
-      </T>
-      <T style={st.small}>The cheapest ones at your price or less are bought. If someone else buys them first, you pay nothing.</T>
-      {err ? <T style={[st.small, { color: C.err }]}>{err}</T> : null}
-      <View style={{ alignItems: 'flex-start', marginTop: 6 }}>
-        <Btn small primary label={busy ? 'Sending…' : 'Buy'} disabled={busy || !price || short} onPress={buy} />
-      </View>
-    </View>
+      <T style={st.small}>You pay the lowest available price up to your limit. If the item sells out, you pay nothing.</T>
+    </OrderForm>
   );
 }
 
@@ -289,61 +390,33 @@ export function availableStacks(c: Card, pending: Pending[], m: Market | null): 
   });
 }
 
-/** Put one bag item on the auction house: single or stack, the price, how many, the fee. */
-function SellPanel({ c, s, m, free, done }: { c: Card; s: Stack; m: Market; free: number; done: (msg: string) => void }) {
+/** Keep the launcher's single-slot stack rule, including the separate pooled XITrove. */
+function SellPanel({ s, ...props }: OrderProps & { s: Stack }) {
+  const { m } = props;
   const [size, ok] = m.items[String(s.id)] || [1, 1];
   const stacks = s.full || 0;
   const [mode, setStack] = useState<0 | 1>(0);
   const stack = stacks ? mode : 0;
-  const usualOf = (k: number) => m.sold.find(([i, st2]) => i === s.id && st2 === k)?.[2] || m.on.find(([i, st2]) => i === s.id && st2 === k)?.[2] || 0;
-  const [price, setPrice] = useState(String(usualOf(0) || ''));
-  const [requested, setN] = useState(1);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  useEffect(() => { setPrice(String(usualOf(stack) || '')); setN(1); }, [stack]); // eslint-disable-line react-hooks/exhaustive-deps
   const name = s.name || nameIn(m, s.id);
-  // (2026-12-14, Hurami) XITrove items can be listed too: the launcher takes them out of the trove at PLAY (since 2026-12-13)
-  if (!ok) return <T style={[st.small, st.panel]}>{name} can't go on the auction house.</T>;
-  const p = priceOf(price);
-  const fee = p ? listingFee(p, stack, m.fees) : 0;
-  const max = Math.min(12, stack ? stacks : s.count);
-  const n = Math.min(requested, max);
-  const sell = async () => {
-    setBusy(true);
-    setErr('');
-    const e = await send(c, { buys: [], sells: [{ item: s.id, stack, price: p, count: n, bag: s.bag, name }] });
-    setBusy(false);
-    if (e) setErr(e);
-    else done(`Order sent for ${n} × ${name}${stack ? ' (stack)' : ''}. Listing for ${gilText(p)} each when your world starts.`);
-  };
+  if (!ok || s.worn || s.count <= 0) return <T style={[st.small, st.panel]}>{name} can't go on the auction house.</T>;
+  const usual = m.sold.find(([i, k]) => i === s.id && k === stack)?.[2] || m.on.find(([i, k]) => i === s.id && k === stack)?.[2] || 0;
   return (
-    <View style={st.panel}>
+    <OrderForm key={stack} {...props} item={s.id} name={name} stack={stack} bag={s.bag}
+      available={stack ? stacks : s.count} initialPrice={usual}>
       {stacks ? (
         <Seg items={[{ id: '0', label: 'Single' }, { id: '1', label: `Stack of ${size}` }]} value={String(stack) as '0' | '1'}
-          onChange={(v) => setStack(v === '1' ? 1 : 0)} style={{ marginBottom: 8 }} />
+          onChange={(v) => setStack(v === '1' ? 1 : 0)} />
       ) : null}
-      <View style={st.panelRow}>
-        <T style={st.label}>Price (each)</T>
-        <Field boxStyle={{ width: 130 }} value={price} onChangeText={setPrice} keyboardType="number-pad" accessibilityLabel="Price" />
-      </View>
-      {max > 1 ? <View style={st.panelRow}><T style={st.label}>How many</T><Stepper value={n} max={max} onChange={setN} /></View> : null}
-      <T style={[st.small, fee * n > free && { color: C.err }]}>
-        {p ? `Listing fee ${gilText(fee)}${n > 1 ? ` each (${gilText(fee * n)})` : ''}. You have ${gilText(free)}.` : 'Type a price.'}
-        {usualOf(stack) ? `  Usually ${gilText(usualOf(stack))}.` : ''}
-      </T>
-      {stack && s.bag !== 'XITrove' ? <T style={st.small}>A stack must be a full stack in one slot, as in the game.</T> : null}
+      {usual ? <T style={st.small}>Usually {gilText(usual)} per {stack ? 'stack' : 'item'}.</T> : null}
+      {stack && s.bag !== 'XITrove' ? <T style={st.small}>A stack must fill one slot.</T> : null}
       {s.bag === 'XITrove' ? <T style={st.small}>Taken out of your XITrove when your world starts.</T> : null}
-      {err ? <T style={[st.small, { color: C.err }]}>{err}</T> : null}
-      <View style={{ alignItems: 'flex-start', marginTop: 6 }}>
-        <Btn small primary label={busy ? 'Sending…' : 'Sell'} disabled={busy || !p || !max || fee * n > free} onPress={sell} />
-      </View>
-    </View>
+    </OrderForm>
   );
 }
 
 /** (2026-12-14, Hurami: "XITrove in the app can sell to the auction house when browsing items") under an item on the
  *  For sale list: the same item in your bags and XITrove, with the Sell panel, so you can list yours beside theirs. */
-function SellYours({ c, id, m, stacks, free, done }: { c: Card; id: number; m: Market; stacks: Stack[]; free: number; done: (msg: string) => void }) {
+function SellYours({ id, stacks, ...props }: OrderProps & { id: number; stacks: Stack[] }) {
   const mine = stacks.filter((s) => s.id === id && !s.worn && s.count > 0);
   const [at, setAt] = useState(0);
   if (!mine.length) return null;
@@ -355,7 +428,7 @@ function SellYours({ c, id, m, stacks, free, done }: { c: Card; id: number; m: M
         <Seg items={mine.map((x, i) => ({ id: String(i), label: x.bag }))} value={String(Math.min(at, mine.length - 1))}
           onChange={(v) => setAt(Number(v) || 0)} style={{ marginTop: 6 }} />
       ) : null}
-      <SellPanel key={`${s.bag}-${s.id}`} c={c} s={s} m={m} free={free} done={done} />
+      <SellPanel key={`${s.bag}-${s.id}`} s={s} {...props} />
     </View>
   );
 }
@@ -404,7 +477,11 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
   const hardcore = !!c?.hardcore && [1, 2, 3].includes(c.hardcore.mode);
   const free = c ? gilFree(c, pending, market?.fees) : 0;
   const waiting = pending.filter((p) => c && p.char === c.name && p.market);
-  const done = (msg: string) => { setOpen(''); setNote(msg); reload(); };
+  const orders = useOrders((msg) => {
+    setOpen(current => current === open ? '' : current);
+    setNote(msg);
+    reload();
+  });
 
   if (!paired) return <ScrollView contentContainerStyle={[st.wrap, st.pairWrap]}><PairBox onPaired={reload} /></ScrollView>;
   const noteBox = note ? (
@@ -423,7 +500,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
               <T style={st.accountName}>{c.name}</T>
               {c.world ? <T style={st.small}>{c.world}</T> : null}
             </View>
-            {side === 'ah' && market && !hardcore ? (
+            {market && !hardcore ? (
               <View style={st.balance}>
                 <T style={st.balanceLabel}>Available gil</T>
                 <T style={st.balanceValue}>{gilText(free)}</T>
@@ -475,7 +552,7 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
                     </View>
                     <T style={st.qty}>×{s.count}</T>
                   </Pressable>
-                  {expanded && market ? <SellPanel c={c} s={s} m={market} free={free} done={done} /> : null}
+                  {expanded && market ? <SellPanel key={c.name} c={c} s={s} m={market} free={free} orders={orders} /> : null}
                 </View>
               );
             })}
@@ -549,8 +626,12 @@ export default function MarketScreen({ side, cards, market, pending, paired, rel
                           </View>
                           <T style={st.price}>{gilText(r.price)}</T>
                         </Pressable>
-                        {expanded ? <BuyPanel c={c} row={r} free={free} done={done} m={market} /> : null}
-                        {expanded && market && !hardcore ? <SellYours c={c} id={r.id} m={market} stacks={stacks} free={free} done={done} /> : null}
+                        {expanded ? (
+                          <React.Fragment key={c.name}>
+                            <BuyPanel c={c} row={r} free={free} orders={orders} m={market} />
+                            <SellYours c={c} id={r.id} m={market} stacks={stacks} free={free} orders={orders} />
+                          </React.Fragment>
+                        ) : null}
                       </View>
                     );
                   })}
@@ -630,7 +711,7 @@ const st = StyleSheet.create({
   focused: { borderColor: C.link },
   filters: { ...WRAP, gap: 6 },
   chip: { backgroundColor: C.chipBg, borderRadius: 8, borderWidth: 1, borderColor: C.chipEdge,
-    minHeight: 38, maxWidth: '100%', paddingVertical: 6, paddingHorizontal: 11, justifyContent: 'center' },
+    minHeight: 44, maxWidth: '100%', paddingVertical: 6, paddingHorizontal: 11, justifyContent: 'center' },
   chipOn: { backgroundColor: C.chipOn, borderColor: C.chipOnEdge },
   chipPressed: { opacity: 0.8 },
   chipText: { fontFamily: F.semi, fontSize: 14, color: C.chipText },
@@ -658,12 +739,23 @@ const st = StyleSheet.create({
   small: { fontSize: 12.5, color: C.dim, marginVertical: 3 },
   sub: { fontFamily: F.bold, fontSize: 14, color: C.accent, marginVertical: 4 },
   line: { fontSize: 13.5, lineHeight: 19 },
-  panel: { padding: 12, margin: 8, borderRadius: 8, borderWidth: 1, borderColor: C.chipEdge, backgroundColor: C.chipBg },
-  panelRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
-  label: { fontFamily: F.semi, fontSize: 14 },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  stepNum: { fontFamily: F.bold, fontSize: 16, minWidth: 24, textAlign: 'center' },
-  detail: { marginBottom: 8, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: C.rowLine },
+  panel: { padding: 12, margin: 7, gap: 10, borderRadius: 10, borderWidth: 1, borderColor: C.chipEdge, backgroundColor: C.winBg },
+  panelRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  label: { fontFamily: F.semi, fontSize: 14, maxWidth: '100%' },
+  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: 144, maxWidth: '100%' },
+  step: { width: 46, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: C.btnRadius,
+    backgroundColor: C.btnGrad[1], borderColor: C.btnBorder, borderWidth: 1 },
+  stepOff: { opacity: 0.46 },
+  stepSign: { color: C.btnText, fontFamily: F.semi, fontSize: 22 },
+  stepNum: { fontFamily: F.bold, fontSize: 18, textAlign: 'center', flex: 1, fontVariant: ['tabular-nums'] },
+  priceField: { width: 144, maxWidth: '100%' },
+  priceInput: { minHeight: 44, textAlign: 'right', fontSize: 16, fontFamily: F.semi, fontVariant: ['tabular-nums'] },
+  summary: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, justifyContent: 'space-between' },
+  value: { fontFamily: F.semi, fontSize: 15, fontVariant: ['tabular-nums'], maxWidth: '100%', textAlign: 'right' },
+  amount: { fontFamily: F.bold, fontSize: 17, color: C.accent },
+  total: { borderTopWidth: 1, borderTopColor: C.rowLine, paddingTop: 10 },
+  error: { color: C.err, fontSize: 14 },
+  detail: { paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: C.rowLine },
   waitBox: { padding: 10, borderRadius: 8, borderWidth: 1, borderColor: C.chipEdge, backgroundColor: C.paneBg },
   noteBox: { padding: 10, borderRadius: 8, backgroundColor: C.chipOn, borderWidth: 1, borderColor: C.chipOnEdge },
   noteText: { color: C.chipOnText, fontSize: 13.5 },

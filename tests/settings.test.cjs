@@ -45,6 +45,7 @@ function draw(OS, update = null, bottom = 32) {
     './theme': { TH: {}, THEMES: {} },
     './ui': { T: ({ children }) => React.createElement('p', null, children), Btn: button, IconBtn: button, F: {} },
     './sfx': { useSound: () => ({}) },
+    './PlayHub': { GAMES: [{id:'vent', label:'Ventures'}] },
     './OfflinePanel': { OfflineSettings: () => 'Offline section' },
     './update': { APP_VERSION: '2.2.12', checkUpdate: async () => release, installUpdate: u => result.installed.push(u) },
   };

@@ -2,7 +2,7 @@
 // original: art/make_sounds.py makes the effects, and the music is by JØ, our Head of Music. Two switches, kept on the device: effects and music; both start on.
 // Music only plays while its screen is the one showing (Desktop.tsx tells the screen), and never before the first tap on
 // the web, where browsers refuse sound until the page has been touched.
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { createAudioPlayer, AudioPlayer } from 'expo-audio';
 import { getJSON, setJSON } from './store';
@@ -48,21 +48,22 @@ const MUSIC = {
 export type Fx = keyof typeof FX;
 export type Track = keyof typeof MUSIC;
 
-const S = { fx: true, music: true, loaded: false, want: null as Track | null };
+// A temporary mute is independent of both switches, including across restarts.
+let mix = { fx: true, music: true, muted: false, ready: false };
+let requested: Track | null = null;
 const players: Partial<Record<Fx, AudioPlayer>> = {};
 const tracks: Partial<Record<Track, AudioPlayer>> = {};
 const listeners = new Set<() => void>();
 let playing: Track | null = null;
 
 async function load() {
-  if (S.loaded) return;
-  S.loaded = true;
-  S.fx = await getJSON('sound.fx', true);
-  S.music = await getJSON('sound.music', true);
-  listeners.forEach((f) => f());
-  apply();
+  const [fx, music, muted] = await Promise.all([
+    getJSON('sound.fx', true), getJSON('sound.music', true), getJSON('sound.muted', false),
+  ]);
+  mix = { fx: fx !== false, music: music !== false, muted: muted === true, ready: true };
+  notify();
 }
-load();
+const loaded = load();
 
 function player(name: Fx) {
   if (!players[name]) {
@@ -73,7 +74,7 @@ function player(name: Fx) {
 
 /** A short effect (nothing when effects are off). */
 export function sfx(name: Fx, volume = 0.8) {
-  if (!S.fx) return;
+  if (!mix.ready || mix.muted || !mix.fx) return;
   const p = player(name);
   if (!p) return;
   try { p.volume = volume; p.seekTo(0); p.play(); } catch {}
@@ -84,7 +85,7 @@ export function reserveMusic(active: boolean) {
   if (vsrActive !== active) { vsrActive = active; apply(); }
 }
 function apply() {
-  const want = S.music && !away && !vsrActive ? S.want : null;
+  const want = mix.ready && mix.music && !mix.muted && !away && !vsrActive ? requested : null;
   if (playing && playing !== want) {
     try { tracks[playing]?.pause(); } catch {}
     playing = null;
@@ -121,29 +122,47 @@ try {
 
 /** The music a screen wants while it shows (null: none). */
 export function music(track: Track | null) {
-  S.want = track;
+  requested = track;
   apply();
 }
 
-export function setFx(on: boolean) { S.fx = on; setJSON('sound.fx', on); listeners.forEach((f) => f()); }
-export function setMusic(on: boolean) { S.music = on; setJSON('sound.music', on); apply(); listeners.forEach((f) => f()); }
+function notify() {
+  apply();
+  listeners.forEach(fn => fn());
+}
 
-/** { fx, music } for the switches, updated when either changes. */
+let writes = Promise.resolve();
+function change(update: Partial<Pick<typeof mix, 'fx' | 'music' | 'muted'>>) {
+  if (!mix.ready) { void loaded.then(() => change(update)); return; }
+  mix = { ...mix, ...update };
+  notify();
+  writes = writes.then(async () => {
+    for (const [key, value] of Object.entries(update)) await setJSON('sound.' + key, value);
+  });
+}
+export function setFx(fx: boolean) { change({fx, muted: false}); }
+export function setMusic(music: boolean) { change({music, muted: false}); }
+
+export function toggleMute() {
+  if (!mix.ready) { void loaded.then(toggleMute); return; }
+  // With both switches off there's no mix to restore. Enable effects only.
+  if (!mix.fx && !mix.music) setFx(true);
+  else change({muted: !mix.muted});
+}
+function subscribe(fn: () => void) {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+const getMix = () => mix;
 export function useSound() {
-  const [, bump] = useState(0);
-  useEffect(() => {
-    const f = () => bump((n) => n + 1);
-    listeners.add(f);
-    return () => { listeners.delete(f); };
-  }, []);
-  return { fx: S.fx, music: S.music };
+  return useSyncExternalStore(subscribe, getMix, getMix);
 }
 
 /** Plays `track` while `active` is true (the screen is the one showing). */
 export function useMusic(track: Track, active: boolean) {
   useEffect(() => {
     if (active) music(track);
-    else if (S.want === track) music(null);
+    else if (requested === track) music(null);
   }, [track, active]);
-  useEffect(() => () => { if (S.want === track) music(null); }, [track]);
+  useEffect(() => () => { if (requested === track) music(null); }, [track]);
 }

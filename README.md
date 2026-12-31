@@ -4,11 +4,15 @@
 
 The phone app for [XI: Forever Offline](https://github.com/Hurami89/xi-forever-offline). Five tabs:
 
-- **Home** has release notes, community links, World and the offline Wiki.
+- **Home** shows your character’s progress, your pinned activity, release notes, community links, World and the offline Wiki.
 - **Chat**: Stinkshell, the one chat room shared by players in game, on xiforever.com and on phones (you show as `mobile: Name`).
 - **Play** includes Fishing, Ventures, Craftzilla, Cards, Crystal Boy, Gambits, Weather and [Chocobo Raising](wiki/chocobo-raising.md). In the stable, Biscuit tends the bird that belongs to your selected character. Care goes through the paired launcher to the game, which checks inventory, updates your bird and sends back the result.
 - **Market** shows the auction house from the last launcher sync. For chocobo food and care supplies, open Chocobo Raising under Play.
 - **Me**: your characters as the launcher synced them (pair the phone with PAIR APP on the launcher's Characters page).
+
+In **Play**, choose **Change pin** to put your favorite activity at the top of the Adventure grid and on Home. The choice stays on this device. The speaker mutes game audio and restores your music and effects settings when you tap it again. VanaSync has its own controls.
+
+Review your squad, camp and duration before sending a venture. In Market, review an order or listing and check the maximum cost or fee before confirming. Your launcher processes confirmed orders when your world starts.
 
 **Get it:**
 - **No install, any device:** [xiforever.com/app](https://xiforever.com/app)

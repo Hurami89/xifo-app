@@ -43,7 +43,7 @@ SRC = os.path.join(HERE, 'gen')
 OUT = os.path.join(APP, 'assets', 'ventures', 'gm')
 TS = os.path.join(APP, 'src', 'ventures', 'gen_art.ts')
 
-JOBS = ['WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP']
+JOBS = ['WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP', 'DNC', 'SCH', 'GEO', 'RUN']
 NAMES = {'warrior': 'WAR', 'monk': 'MNK', 'whitemage': 'WHM', 'blackmage': 'BLM', 'redmage': 'RDM', 'thief': 'THF',
          'paladin': 'PLD', 'darkknight': 'DRK', 'beastmaster': 'BST', 'bard': 'BRD', 'ranger': 'RNG', 'samurai': 'SAM',
          'ninja': 'NIN', 'dragoon': 'DRG', 'summoner': 'SMN', 'bluemage': 'BLU', 'corsair': 'COR', 'puppetmaster': 'PUP'}

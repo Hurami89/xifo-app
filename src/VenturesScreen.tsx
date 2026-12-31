@@ -12,9 +12,10 @@ import { JOBS, siteUrl } from './armory';
 import { TH } from './theme';
 import { sfx, useMusic } from './sfx';
 import { Camp, cachedCamps, cachedState, fetchState, markSeen, newVentureId, recall, RosterChar, RosterMate, setJob, start, State, Venture } from './ventures/api';
-import Stage, { MatePortrait, pixelArt, stateAt } from './ventures/Stage';
+import Stage, { MatePortrait, stateAt } from './ventures/Stage';
 import { useVentureFocus } from './ventures/playback';
-import { SCENES } from './ventures/art';
+import { CampPreview, CampTile, JobPlate } from './ventures/CampPreview';
+import { jobColor } from './ventures/visuals';
 
 const RACE = ['', 'Hume', 'Hume', 'Elvaan', 'Elvaan', 'Tarutaru', 'Tarutaru', 'Mithra', 'Galka'];
 const n = (v: number) => Math.round(v).toLocaleString('en-US');
@@ -30,6 +31,13 @@ const confirm = (title: string, text: string, yes: () => void) => {
   Alert.alert(title, text, [{ text: 'No', style: 'cancel' }, { text: 'Yes', onPress: yes }]);
 };
 
+// Compare the facts a player approved, not the entire server response. A new clock
+// tick should not close a review, but a replacement in the same squad slot must.
+function planKey(owner: string, mates: RosterMate[], camp: Camp, hours: number, exp: number) {
+  return JSON.stringify([owner, mates.map(m => [m.slot, m.jobRef, m.name, m.job, m.sjob, m.level]),
+    camp.id, camp.title, camp.spot, hours, exp]);
+}
+
 export default function VenturesScreen({ active = true }: { active?: boolean }) {
   const focused = useVentureFocus(active);
   useMusic('ventures', focused);   // (2026-11-25) the Ventures music while this tab shows
@@ -43,6 +51,9 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
   const [campId, setCampId] = useState<string | null>(null);
   const [hours, setHours] = useState(2);
   const [busy, setBusy] = useState(false);
+  const [review, setReview] = useState<string | null>(null);
+  const sending = useRef(false);
+  const loadId = useRef(0);
   const [report, setReport] = useState<Venture | null>(null);
   const [how, setHow] = useState(false);
   const [allPast, setAllPast] = useState(false);
@@ -54,11 +65,14 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
   const now = () => Date.now() / 1000 + offset.current;
 
   const load = useCallback(async () => {
+    if (sending.current) return;
+    const id = ++loadId.current;
     setLoading(true);
     const haveCamps = Object.keys(camps).length > 0;
     const out = await fetchState(!haveCamps);
+    if (id !== loadId.current) return;
     setLoading(false);
-    if (out.unpaired) { setUnpaired(true); return; }
+    if (out.unpaired) { setReview(null); setPicked([]); setState(null); setUnpaired(true); return; }
     setUnpaired(false);
     if (out.error) { setNote(out.error); return; }
     setNote('');
@@ -102,7 +116,8 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
   const back = mine.filter((v) => t >= v.end).sort((a, b) => b.end - a.end);
   const fresh = back.filter((v) => !v.seen);
   const away = new Set(out.flatMap((v) => v.slots));
-  const chosen = (char?.mates || []).filter((m) => picked.includes(m.slot));
+  const home = (char?.mates || []).filter((m) => !away.has(m.slot));
+  const chosen = home.filter((m) => picked.includes(m.slot));
   const low = chosen.length ? Math.min(...chosen.map((m) => m.level)) : 0;
   const fits = useMemo(() => {
     if (!low) return [] as Camp[];
@@ -110,17 +125,34 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
     const ok = all.filter((c) => c.lo <= low && low <= c.hi && c.solo === (low < (state?.partyFrom || 10)));
     return ok.length ? ok : all.filter((c) => c.lo - 3 <= low && low <= c.hi + 3).slice(0, 4);
   }, [camps, low, state?.partyFrom]);
-  useEffect(() => { if (fits.length && !fits.find((c) => c.id === campId)) setCampId(fits[0].id); }, [fits, campId]);
+  const camp = fits.find((c) => c.id === campId) || fits[0];
+  const choices = state?.hours || [1, 2, 4, 8, 12];
+  const duration = choices.includes(hours) ? hours : choices[0];
+  const estimate = (state?.expPerHour || 3000) * duration;
+  const plan = char && camp && chosen.length && duration
+    ? planKey(char.name, chosen, camp, duration, estimate) : null;
+  useEffect(() => {
+    if (review && review !== plan && !busy) {
+      setReview(null);
+      setNote('Your squad or camp changed. Check the plan again.');
+    }
+  }, [review, plan, busy]);
 
   const send = async () => {
-    if (!char || !chosen.length || !campId) return;
+    if (!char || !camp || !review || review !== plan || loading || sending.current || !focused) return;
+    sending.current = true;
     setBusy(true);
-    const res = await start({ id: newVentureId(), char: char.name, slots: chosen.map((m) => m.slot), camp: campId, hours });
-    setBusy(false);
-    if (res.error) { setNote(res.error); sfx('miss', 0.5); return; }
-    sfx('depart');
-    setPicked([]);
-    load();
+    try {
+      const res = await start({ id: newVentureId(), char: char.name, slots: chosen.map((m) => m.slot), camp: camp.id, hours: duration });
+      if (res.error) { setNote(res.error); sfx('miss', 0.5); return; }
+      sfx('depart');
+      setPicked([]);
+      setReview(null);
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+    void load();
   };
   const bringHome = (v: Venture) => confirm('Call them home early?', 'They come back now with what they have earned so far.', async () => {
     const res = await recall(v.id);
@@ -137,13 +169,35 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
   if (unpaired) return <ScrollView contentContainerStyle={st.wrap}><PairBox onPaired={load} /></ScrollView>;
   if (report) return <Report v={report} camps={camps} active={focused} close={() => setReport(null)} />;
   if (jobsOf && char) return <Jobs char={char} m={jobsOf} close={(changed) => { setJobsOf(null); if (changed) load(); }} />;
+  if (review && review === plan && char && camp) return (
+    <ScrollView key="review" contentContainerStyle={st.wrap}>
+      <Win title="Review venture" style={st.gap} bodyStyle={st.review}>
+        <Stage active={visible} preview camps={camps} events={[{ t: 0, k: 'arrive', camp: camp.id }]} sec={10}
+          over={false} mates={chosen} party={[]} label={camp.title} />
+        <T style={st.heading}>{char.name}’s squad</T>
+        <Pane>
+          {chosen.map(m => <View key={m.slot} style={st.fact}>
+            <T style={st.b}>{m.name}</T><T style={st.value}>{JOBS[m.job - 1]} · Lv. {m.level}</T>
+          </View>)}
+        </Pane>
+        <T style={st.heading}>{camp.title}</T>
+        <T style={st.p}>{camp.spot}</T>
+        <Pane>
+          <View style={st.fact}><T>Duration</T><T style={st.value}>{duration} {duration === 1 ? 'hour' : 'hours'}</T></View>
+          <View style={st.fact}><T>Est. EXP each</T><T style={st.value}>{n(estimate)}</T></View>
+        </Pane>
+        {note ? <T accessibilityRole="alert" style={st.err}>{note}</T> : null}
+        <Btn primary wrap label={busy ? 'Sending…' : 'Send them off'} disabled={busy || loading || !focused} onPress={send} />
+        <Btn label="Edit plan" disabled={busy} onPress={() => setReview(null)} />
+      </Win>
+    </ScrollView>
+  );
 
   const intro = (
     <T style={st.p}>Send squad mates out to level at the real exp camps of the era while you do something else.
       They earn <T style={st.b}>{n(state?.expPerHour || 3000)} exp an hour</T>, plus whatever the camp drops. It all
       arrives in your game: exp and gil when you're logged in, items according to your storage settings.</T>
   );
-  const home = (char?.mates || []).filter((m) => !away.has(m.slot));
   const gone = (char?.mates || []).filter((m) => away.has(m.slot));
   const past = back.filter((v) => v.seen);
 
@@ -157,14 +211,11 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
           ))}
         </View>
       ) : null}
-      {!mine.length ? (
+      {!roster.length ? (
         <Win title="Ventures" style={st.gap}>
           {intro}
-          {!roster.length ? (
-            <T style={[st.p, { marginTop: 6 }]}>No squads yet. Press PLAY once in the launcher (with this app paired) and your squad
-              mates show up here. Era characters and fallen permadeath characters don't send their squads on ventures, so they
-              aren't listed.</T>
-          ) : null}
+          <T style={[st.p, { marginTop: 6 }]}>No squads yet. Press PLAY once in the paired launcher to sync your squad.
+            Era characters and fallen permadeath characters can’t send squads on ventures.</T>
         </Win>
       ) : null}
 
@@ -211,70 +262,82 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
       })}
 
       {char ? (
-        <Win title={`Send ${char.name}'s squad`} style={st.gap}>
+        <Win title="" style={st.gap}>
+          <View style={st.sectionHead}>
+            <T accessibilityRole="header" style={st.heading}>{char.name}’s squad</T>
+            {home.length ? <T accessibilityLiveRegion="polite" style={st.hint}>{chosen.length} of {home.length} selected</T> : null}
+          </View>
           {home.length ? (
-            <>
-              <Strip title="Who goes" right={<T style={st.hint}>one, or several together</T>} />
-              <Pane style={{ marginBottom: 8 }}>
+              <Pane style={st.choices}>
                 {home.map((m) => {
                   const on = picked.includes(m.slot);
+                  const code = JOBS[m.job - 1] || '?';
+                  const tone = jobColor[code] || '#efd499';
                   return (
-                    <Pressable key={m.slot} onPress={() => setPicked((p) => (on ? p.filter((x) => x !== m.slot) : [...p, m.slot]))}
-                      accessibilityRole="checkbox" accessibilityLabel={m.name} aria-checked={on}
-                      style={[st.mate, on && { backgroundColor: TH.rowPressed }]}>
-                      <View style={[st.tick, on && st.tickOn]}>{on ? <Icon name="check" size={13} color={TH.chipOnText} /> : null}</View>
-                      <LinearGradient colors={['#263E69', '#091331']} style={[st.badge, on && st.gilt]}>
-                        {on ? <MatePortrait mate={m} /> : <T style={st.job}>{JOBS[m.job - 1] || '?'}</T>}
-                      </LinearGradient>
-                      <View style={{ flex: 1 }}>
-                        <T style={[st.b, on && { color: TH.accent }]} numberOfLines={1}>{m.name}</T>
-                        <T style={[st.small, { color: TH.dim }]}>{RACE[m.race]} · {JOBS[m.job - 1] || '?'} Lv.{m.level}{m.sjob ? `/${JOBS[m.sjob - 1] || '?'}` : ''}{m.pending ? ' *' : ''}</T>
-                      </View>
+                    <View key={m.slot} style={[st.squadRow, on && st.marked]}>
+                      <Pressable onPress={() => setPicked((p) => p.includes(m.slot) ? p.filter((x) => x !== m.slot) : [...p, m.slot])}
+                        accessibilityRole="checkbox" accessibilityLabel={`${m.name}, ${code}, level ${m.level}`}
+                        accessibilityState={{ checked: on }} aria-checked={on}
+                        style={({ pressed }) => [st.pickMate, pressed && st.pressed]}>
+                        <LinearGradient colors={['#273e5c', '#102032', '#081326']} style={[st.badge, { borderColor: on ? '#ffd987' : tone + '85' }]}>
+                          <MatePortrait mate={m} size={50} />
+                        </LinearGradient>
+                        <View style={{ flex: 1 }}>
+                          <T style={[st.b, on && { color: TH.accent }]}>{m.name}</T>
+                          <T style={[st.small, { color: TH.dim }]}>{RACE[m.race]} · {code} Lv.{m.level}{m.sjob ? `/${JOBS[m.sjob - 1] || '?'}` : ''}{m.pending ? ' *' : ''}</T>
+                        </View>
+                        <View style={[st.tick, on && st.tickOn]}>{on ? <Icon name="check" size={16} color={TH.chipOnText} /> : null}</View>
+                      </Pressable>
                       <Btn small label="Jobs" onPress={() => { sfx('select', 0.5); setJobsOf(m); }} />
-                    </Pressable>
+                    </View>
                   );
                 })}
               </Pane>
-            </>
           ) : (
             <T style={st.p}>{char.mates.length ? 'Everyone is out on a venture.' : 'No squad mates on this character yet.'}</T>
           )}
           {gone.length && home.length ? <T style={[st.small, { color: TH.dim, marginBottom: 8 }]}>Away: {gone.map((m) => m.name).join(', ')}</T> : null}
           {chosen.length ? (
             <>
-              <Strip title={low < (state?.partyFrom || 10) ? 'Where' : 'Which camp'}
-                right={low < (state?.partyFrom || 10) ? <T style={st.hint}>solo hunting below level 10</T> : undefined} />
-              <Pane style={{ marginBottom: 8 }}>
+              <View style={st.sectionHead}>
+                <T accessibilityRole="header" style={st.heading}>Camp</T>
+                {low < (state?.partyFrom || 10) ? <T style={st.hint}>Solo hunting below level {state?.partyFrom || 10}</T> : null}
+              </View>
+              <Pane style={st.choices}>
                 {fits.map((c) => (
                   <Pressable key={c.id} onPress={() => { setCampId(c.id); sfx('select', 0.5); }} accessibilityRole="radio" accessibilityLabel={c.title}
-                    aria-checked={campId === c.id} style={[st.camp, campId === c.id && { backgroundColor: TH.rowPressed }]}>
-                    <View style={[st.tick, st.round, campId === c.id && st.tickOn]}>{campId === c.id ? <View style={st.pip} /> : null}</View>
-                    {SCENES[c.scene] ? <Image source={SCENES[c.scene].bg} style={[st.landscape, pixelArt, campId === c.id && st.gilt]} /> : null}
+                    accessibilityState={{ checked: camp === c }} aria-checked={camp === c}
+                    style={({ pressed }) => [st.camp, camp === c && st.marked, pressed && st.pressed]}>
+                    <View style={[st.tick, st.round, camp === c && st.tickOn]}>{camp === c ? <View style={st.pip} /> : null}</View>
+                    <CampTile camp={c} selected={camp === c} />
                     <View style={{ flex: 1 }}>
-                      <T style={[st.b, campId === c.id && { color: TH.accent }]}>{c.title}</T>
+                      <T style={[st.b, camp === c && { color: TH.accent }]}>{c.title}</T>
                       <T style={st.small}>{c.spot} · Lv {c.lo}-{c.hi}</T>
                       <T style={[st.small, { color: TH.dim }]} numberOfLines={2}>{c.mobs.map((m) => m.name).join(', ')}</T>
                     </View>
                   </Pressable>
                 ))}
               </Pane>
-              {campId && camps[campId] ? (
-                <View style={st.preview}>
-                  <Stage active={visible} preview camps={camps} events={[{ t: 0, k: 'arrive', camp: campId }, { t: 90, k: 'kill', c: campId, m: 0 }]} sec={10} over={false}
-                    mates={chosen} party={[]} label={camps[campId].title} />
-                </View>
-              ) : null}
-              <Strip title="How long" />
-              <View style={st.hours}>
-                {(state?.hours || [1, 2, 4, 8, 12]).map((h) => (
-                  <Btn key={h} small label={`${h} h`} active={hours === h} onPress={() => setHours(h)} style={{ flex: 1 }} />
+              {camp ? (
+                <CampPreview key={camp.id} camp={camp} camps={camps} mates={chosen} active={visible} />
+              ) : <T style={st.p}>No camp fits these levels. Try another squad.</T>}
+              <View style={st.sectionHead}>
+                <T accessibilityRole="header" style={st.heading}>Duration</T>
+                {duration ? <T style={st.hint}>{duration} {duration === 1 ? 'hour' : 'hours'}</T> : null}
+              </View>
+              <View style={st.hours} accessibilityRole="radiogroup" accessibilityLabel="Duration">
+                {choices.map((h) => (
+                  <Pressable key={h} accessibilityRole="radio" accessibilityLabel={`${h} ${h === 1 ? 'hour' : 'hours'}`}
+                    accessibilityState={{ checked: duration === h }} aria-checked={duration === h}
+                    onPress={() => setHours(h)} style={({ pressed }) => [st.hour, duration === h && st.hourOn, pressed && st.pressed]}>
+                    <T style={[st.hourText, duration === h && st.hourSelected]}>{h} h</T>
+                  </Pressable>
                 ))}
               </View>
-              <T style={[st.small, { marginTop: 8, color: TH.dim }]}>
-                About {n((state?.expPerHour || 3000) * hours)} exp for {chosen.length > 1 ? 'each of them' : chosen[0].name}.
-                {chosen.length > 1 ? ' They go as one party.' : ''}
-              </T>
-              <Btn primary label={busy ? 'Sending...' : 'Send them off'} disabled={busy || !campId} onPress={send} style={{ marginTop: 8 }} />
+              <T accessibilityLiveRegion="polite" style={st.estimate}>{duration
+                ? `About ${n(estimate)} EXP ${chosen.length > 1 ? 'per squad member' : 'for ' + chosen[0].name}.`
+                : 'No durations available.'}</T>
+              <Btn primary wrap label="Review venture" disabled={busy || !plan} onPress={() => setReview(plan)} />
             </>
           ) : null}
         </Win>
@@ -300,9 +363,10 @@ export default function VenturesScreen({ active = true }: { active?: boolean }) 
         </Win>
       ) : null}
 
-      {mine.length ? (
+      {roster.length ? (
         <Win title="" style={st.gap}>
-          <Pressable onPress={() => setHow((v) => !v)} accessibilityRole="button" accessibilityLabel="How Ventures work" hitSlop={8}>
+          <Pressable onPress={() => setHow((v) => !v)} accessibilityRole="button" accessibilityLabel="How Ventures work"
+            accessibilityState={{expanded:how}} style={{minHeight:44,justifyContent:'center'}}>
             <T style={st.link}>How Ventures work {how ? '▴' : '▾'}</T>
           </Pressable>
           {how ? <View style={{ marginTop: 8 }}>{intro}</View> : null}
@@ -363,6 +427,7 @@ function Jobs({ char, m, close }: { char: RosterChar; m: RosterMate; close: (cha
           </>
         ) : <>
         {m.allowed?.length ? <T style={[st.small, { marginBottom: 6 }]}>Randomized: only the jobs Fate gave {m.name}.</T> : null}
+        <JobPlate mate={{ ...m, job, level: lv(job) }} sub={sjob} />
         <Strip title="Main job" />
         <View style={st.chips}>
           {jobs.map((j) => (
@@ -433,7 +498,7 @@ function Report({ v, camps, close, active }: { v: Venture; camps: Record<string,
   return (
     <ScrollView contentContainerStyle={st.wrap}>
       <Win title={`Report: ${names(v.mates)}`} onClose={close}>
-        <LinearGradient colors={['#22375F', '#091331']} style={st.summary}>
+        <LinearGradient colors={['#1c3652', '#091629']} style={st.summary}>
           <T style={st.destination}>{camps[v.camp]?.title || v.camp}</T>
           <T style={st.totals}>+{n(v.results.exp.reduce((sum, xp) => sum + xp, 0))} total exp  ·  {n(v.results.gil || 0)} gil  ·  {n(v.results.items.reduce((sum, item) => sum + item[1], 0))} items</T>
         </LinearGradient>
@@ -489,31 +554,47 @@ const st = StyleSheet.create({
   err: { color: TH.err, marginTop: 6 },
   link: { color: TH.link, fontFamily: F.semi },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
-  hours: { flexDirection: 'row', gap: 6 },
+  sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 9, marginTop: 4 },
+  heading: { fontSize: 17, fontFamily: TH.titleFont, color: TH.accent },
+  choices: { marginBottom: 12, borderColor: TH.paneEdge, borderWidth: 1, overflow: 'hidden' },
+  squadRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 8, borderBottomWidth: 1, borderBottomColor: TH.rowLine,
+    borderLeftWidth: 3, borderLeftColor: 'transparent' },
+  pickMate: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8 },
+  marked: { backgroundColor: TH.rowPressed, borderLeftColor: TH.accent },
+  pressed: { opacity: 0.74 },
+  hours: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, borderRadius: 10, borderColor: TH.paneEdge,
+    borderWidth: 1, padding: 3, backgroundColor: TH.paneBg },
+  hour: { flexGrow: 1, flexBasis: 46, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 7,
+    borderBottomWidth: 2, borderBottomColor: 'transparent', paddingTop: 2 },
+  hourOn: { backgroundColor: TH.rowPressed, borderBottomColor: TH.accent },
+  hourText: { fontSize: 14, color: TH.ink, fontFamily: F.semi, textAlign: 'center' },
+  hourSelected: { color: TH.accent, fontFamily: F.bold },
+  estimate: { fontSize: 14, color: TH.dim, marginVertical: 12 },
+  review: { gap: 10 },
+  fact: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6,
+    borderBottomWidth: 1, borderBottomColor: TH.rowLine, padding: 12 },
+  value: { fontFamily: F.bold, color: TH.accent },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  barBack: { height: 4, backgroundColor: TH.barBg, overflow: 'hidden' },
-  bar: { height: '100%', backgroundColor: TH.barFill },
-  under: { padding: 10 },
+  barBack: { height: 6, backgroundColor: TH.barBg, overflow: 'hidden' },
+  bar: { height: '100%', backgroundColor: '#5bcbbb', borderTopWidth: 1, borderTopColor: '#c5fff2' },
+  under: { paddingHorizontal: 12, paddingVertical: 11 },
   who: { flex: 1, fontFamily: F.bold, fontSize: 14.5 },
   left: { fontSize: 13, color: TH.dim, paddingRight: 6 },
-  hint: { fontSize: 12, color: TH.dim },
+  hint: { fontSize: 13, color: TH.dim },
   mate: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: TH.rowLine },
-  camp: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: TH.rowLine },
-  tick: { width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: TH.dim, alignItems: 'center', justifyContent: 'center' },
+  camp: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 9,
+    borderBottomWidth: 1, borderBottomColor: TH.rowLine, borderLeftWidth: 3, borderLeftColor: 'transparent' },
+  tick: { width: 23, height: 23, borderRadius: 6, borderWidth: 1.5, borderColor: TH.dim, alignItems: 'center', justifyContent: 'center' },
   tickOn: { backgroundColor: TH.chipOn, borderColor: TH.chipOnEdge },
-  round: { borderRadius: 10 },
+  round: { borderRadius: 12 },
   pip: { width: 8, height: 8, borderRadius: 4, backgroundColor: TH.chipOnText },
-  badge: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1, borderRadius: 5, borderColor: '#8798BB' },
-  job: { color: '#DEE7F8', fontFamily: F.bold, fontSize: 12 },
-  landscape: { width: 62, height: 36, borderRadius: 4, borderWidth: 1, borderColor: '#8798BB', backgroundColor: '#091331' },
-  gilt: { borderColor: '#E6C477' },
-  preview: { marginBottom: 4 },
+  badge: { width: 52, height: 52, overflow: 'hidden', borderWidth: 1, borderRadius: 5 },
   replay: { gap: 6, marginBottom: 10 },
-  summary: { borderWidth: 1, borderColor: '#A8B4CF', paddingVertical: 8, paddingHorizontal: 10, marginBottom: 8, borderRadius: 4 },
+  summary: { borderWidth: 1, borderLeftWidth: 3, borderColor: '#bf9b61', paddingVertical: 8, paddingHorizontal: 10, marginBottom: 8, borderRadius: 4 },
   destination: { color: '#F4D795', fontFamily: F.bold, fontSize: 16 },
   totals: { color: '#E9ECF7', fontFamily: F.semi, fontSize: 13, marginTop: 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  cell: { flexBasis: '46%', minWidth: 122, flexGrow: 1, backgroundColor: '#0D1D3D' },
+  cell: { borderWidth: 1, borderRadius: 4, overflow: 'hidden', borderColor: '#ac9167', flexBasis: '46%', minWidth: 122, flexGrow: 1, backgroundColor: '#0D1D3D' },
   caption: { color: '#E9ECF7', fontFamily: F.semi, fontSize: 13, paddingVertical: 5, paddingHorizontal: 7 },
   ordinal: { color: '#E6C477', fontFamily: F.bold, fontSize: 12 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
