@@ -58,7 +58,7 @@ test('Every collection has one cover that all its tracks show, and ordered track
       // (2026-12-25) every song shows its collection's cover, but for the one song with a picture of its own
       assert.equal(song.art, song.id === ROOTS ? rootsArt : info.albumId === 'A010' ? path.join(media, 'A010', song.id + '.webp') : volumeArt[song.id] ?? info.art, song.title);
       assert.ok(song.artist && song.title);
-      assert.equal(song.radio, !info.albumId.startsWith('G') && !['A009','A010'].includes(info.albumId), song.title);
+      assert.equal(song.radio, !info.albumId.startsWith('G') && info.albumId !== 'A009', song.title);
     });
   }
   // the podcast and the station promos show their collection's cover too
@@ -129,7 +129,7 @@ test('Each collection reaches the end in order. Radio honors existing exclusions
   s.restore({favorites:[old],exclude:[old]});
   assert.deepEqual(s.prefs.favorites,[old]);
   assert.equal(songs.length,119);                      // (2026-12-25) 86 and Vana After Hours' 14, all 14 in Radio
-  assert.equal(songs.filter(t=>t.radio).length,82);    // (2026-12-26) and The Dunes' 6; the 4 new battle tracks are not
+  assert.equal(songs.filter(t=>t.radio).length,87);    // (2026-12-26) and The Dunes' 6; the 4 new battle tracks are not
   assert.equal(spots.length,8);
   assert.equal(episodes.length,1);
   assert.ok([...spots, ...episodes].every(t=>!t.radio));

@@ -69,13 +69,13 @@ function setup(prefs = null, extra = [], reserve = () => {}) {
 // (2026-12-25) thirteen with Vana After Hours (A007): 14 more songs, all of them Radio songs
 // (2026-12-26) fourteen with The Dunes (A008): 6 more Radio songs; Battle Themes gained 4 tracks, none of them in Radio
 // (2026-12-27) fifteen with Boss Chronicles Vol. 01 (A009): 4 more songs, never in Radio
-// (2026-12-30) sixteen with Before the World Awoke (A010): 5 more songs, not in Radio for now
+// (2026-12-30) sixteen with Before the World Awoke (A010): 5 more songs, in Radio too
 test('Sixteen collections, one shared Radio identity per song, and retired previews remain inert', () => {
   const { player: s, loads } = setup(null, previews.map(id => ({ ...songs[0], id, source: null })));
   assert.equal(albums.length, 16);
   assert.equal(songs.length, 119);
-  assert.equal(playable.length, 82);
-  assert.equal(new Set(playable).size, 82);
+  assert.equal(playable.length, 87);
+  assert.equal(new Set(playable).size, 87);
   assert.equal(new Set(allRows).size, 12);
   assert.deepEqual(s.pool, playable);
   assert.equal(s.tracks.size, songs.length + spots.length + episodes.length);

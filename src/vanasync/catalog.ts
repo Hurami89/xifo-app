@@ -231,7 +231,7 @@ export const albums = [
       source: require('../../assets/vanasync/A009/04.mp3') },
   ], false),
   // (2026-12-30, J-NULL and NØX's Before the World Awoke handoff) The five-song EP, album A010, under the PC player's
-  // ids. radio false for now, as J recommends: it plays when picked, until J and Hurami decide otherwise. Each song
+  // ids. On Radio too since J-NULL and Hurami said so the same evening (as on the PC, VanaSync 0.23.0). Each song
   // shows its own picture while it plays. The audio is in assets/vanasync/A010/, the handoff's MP3s unchanged.
   release('A010', "Before the World Awoke | 世界が目覚める前に", require('../../assets/vanasync/A010/cover.webp'), [
     { no: 1, id: "8087955f9503006b39e5819f32e7daed", title: "The Shore That Waited — 帰る場所 (Chamber Overture)", artist: "J-NULL × NØX", aliases: ["The Shore That Waited", "帰る場所", "Chamber Overture"],
@@ -249,7 +249,7 @@ export const albums = [
     { no: 5, id: "383b64b9ceb3cb8d60e0b5939d074696", title: "The Shore That Waited — 帰る場所 (Piano Reprise)", artist: "J-NULL × NØX", aliases: ["The Shore That Waited", "帰る場所", "Concert Grand Piano", "Piano Reprise"],
       ownArt: require('../../assets/vanasync/A010/383b64b9ceb3cb8d60e0b5939d074696.webp'),
       source: require('../../assets/vanasync/A010/05.mp3') },
-  ], false),
+  ]),
   release('L001', "FFXI Forever Offline — Launcher Collection", require('../../assets/vanasync/L001/cover.jpg'), [
     { no: 1, id: "b5cb4f53b14795169ac161cfc001e82e", title: "Beyond the Veil (Launcher Version)", artist: "JØ", sourceId: "beyond_the_veil",
       source: require('../../assets/vanasync/L001/01.mp3') },
