@@ -43,6 +43,8 @@ test('each portrait uses the original enemy strip and an in-frame foot anchor', 
     for (const [id, file] of Object.entries(assets)) {
       const fit = metrics[id];
       assert.ok(fs.existsSync(file) && fit, id);
+      assert.equal(path.basename(path.dirname(file)), 'detail', id);
+      assert.ok(fs.existsSync(path.resolve(path.dirname(file), '..', path.basename(file))), id);
       assert.ok(fit.w > 0 && fit.h > 0 && fit.x >= fit.w / 2 && fit.x + fit.w / 2 <= side, id);
       assert.ok(fit.y <= side && fit.y >= fit.h, id);
       const mob = assets === art.MOBT ? {name: id, look: 'slime'} : {name: '', look: id};

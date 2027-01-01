@@ -69,7 +69,8 @@ def main():
         path = os.path.join(OUT, 'm', look + '.png')
         up(sheet).save(path, optimize=True)
         total += os.path.getsize(path)
-        lines.append(f"  {look}: require('../../assets/ventures/m/{look}.png'),")
+        sub = "detail/" if os.path.isfile(os.path.join(OUT, "m", "detail", look + ".png")) else ""
+        lines.append(f"  {look}: require('../../assets/ventures/m/{sub}{look}.png'),")
     lines.append('};')
     # Kaza's monsters (his own renders, pixelled by oldgame_pixel.py), one per camp monster by name, 40 x 40 a frame
     mt = os.path.join(PACK, 'mt')
@@ -82,7 +83,8 @@ def main():
         path = os.path.join(OUT, 'mt', name + '.png')
         up(Image.open(os.path.join(mt, name + '.png')).convert('RGBA')).save(path, optimize=True)
         total += os.path.getsize(path)
-        lines.append(f"  {name}: require('../../assets/ventures/mt/{name}.png'),")
+        sub = "detail/" if os.path.isfile(os.path.join(OUT, "mt", "detail", name + ".png")) else ""
+        lines.append(f"  {name}: require('../../assets/ventures/mt/{sub}{name}.png'),")
     lines.append('};')
     # the party companions: Kaza's "Records of Vana'diel" sprites (his own art, with his permission), 32 x 32 a frame
     party = sorted(f[:-4] for f in os.listdir(os.path.join(PACK, 'party')) if f.endswith('.png')) \
