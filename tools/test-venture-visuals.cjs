@@ -38,7 +38,7 @@ test('all 22 jobs have their own 8 race sheets and portrait labels', () => {
   assert.equal(images.size, 176);
 });
 
-test('each portrait uses the original enemy strip and an in-frame foot anchor', () => {
+test('each portrait has detailed and original strips and an in-frame foot anchor', () => {
   for (const [assets, side] of [[art.MOBT, art.MOBT_W], [art.MOBS, art.MOB_W]]) {
     for (const [id, file] of Object.entries(assets)) {
       const fit = metrics[id];
@@ -47,6 +47,10 @@ test('each portrait uses the original enemy strip and an in-frame foot anchor', 
       assert.ok(fs.existsSync(path.resolve(path.dirname(file), '..', path.basename(file))), id);
       assert.ok(fit.w > 0 && fit.h > 0 && fit.x >= fit.w / 2 && fit.x + fit.w / 2 <= side, id);
       assert.ok(fit.y <= side && fit.y >= fit.h, id);
+      if (fit.original) {
+        assert.equal(fit.y, fit.original.y, id + ' foot moved');
+        assert.ok(Math.abs(fit.x - fit.original.x) <= 0.5, id + ' center moved');
+      }
       const mob = assets === art.MOBT ? {name: id, look: 'slime'} : {name: '', look: id};
       assert.equal(opponent(mob, '').src, file);
     }
