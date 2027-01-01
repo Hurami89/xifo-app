@@ -7,7 +7,7 @@ const stubs = {
   react: { useMemo: f => f(), useEffect() {}, useState: v => [v, () => {}], useRef: v => ({ current: v }),
     createElement: (type, props, ...children) => ({ type, props, children }) },
   'react-native': { Platform: { OS: 'web' }, StyleSheet: { create: v => v }, Pressable: 'Pressable' },
-  './ui': { C: {}, F: {} }, './armory': {}, './MeScreen': {}, './store': { LINKS: {} },
+  './ui': { C: { btnGrad: [0, 1] }, F: {} }, './armory': {}, './MeScreen': {}, './store': { LINKS: {} },
   './crafting/engine': { itemName: String }
 };
 const mod = { exports: {} };
