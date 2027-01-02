@@ -157,8 +157,15 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
   useEffect(() => { void refresh(cardsHint); }, [cardsHint, refresh]);
   useEffect(() => { setWho((w) => w || cards?.[0]?.name || null); }, [cards]);
   useEffect(() => { siteUrl().then(setBase).catch(() => {}); }, []);
-  // the character changes in the game: a fresh card each time this screen comes up (at most once a minute)
-  useEffect(() => { if (active && Date.now() - lastMe.current > 60000) refresh(); }, [active, refresh]);
+  // A world can restart while this screen stays open. Refresh the card and pending list together.
+  useEffect(() => {
+    if (!active) return;
+    const check = () => { if (Date.now() - lastMe.current >= 60000) void refresh(); };
+    check();
+    const timer = setInterval(check, 60000);
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') check(); });
+    return () => { clearInterval(timer); sub.remove(); };
+  }, [active, refresh]);
 
   useEffect(() => {
     if (!who) return;
@@ -218,17 +225,30 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
     if (!card?.craft) return null;
     const parts: CraftPart[] = pendingFor.map((p) => p.craft).filter(Boolean) as CraftPart[];
     if (outbox?.craft) parts.push(outbox.craft);
-    const skill = E.CRAFTS.map((name, i) => Math.round((card.crafts[name]?.skill || 0) * 10)
-      + parts.reduce((n, p) => n + (p.skills[name] || 0), 0) + s.bench.skill[i]);
     const rank = E.CRAFTS.map((name) => card.crafts[name]?.rank || 0);
+    // Match launcher_armory.apply_craft in report order. Each gain stops at
+    // the guild cap, and a specialization loss can follow a capped gain.
+    const skill = E.CRAFTS.map((name, i) => {
+      let value = Math.round((card.crafts[name]?.skill || 0) * 10);
+      const limit = (rank[i] + 1) * 100;
+      const changes = parts.map(p => p.skills[name] || 0);
+      changes.push(s.bench.skill[i] || 0);
+      for (const change of changes) {
+        value = Math.max(0, Math.min(value + change, Math.max(value, limit)));
+      }
+      return value;
+    });
     const bags: Record<number, number> = {};
     card.craft.bags.forEach(([id, n]) => { bags[id] = (bags[id] || 0) + n; });
     parts.forEach((p) => p.used.forEach((u) => { bags[u.item] = (bags[u.item] || 0) - u.count; }));
     Object.entries(s.bench.used).forEach(([id, n]) => { bags[Number(id)] = (bags[Number(id)] || 0) - n; });
     Object.keys(bags).forEach((id) => { if (bags[Number(id)] <= 0) delete bags[Number(id)]; });
     // (2026-12-06) gil from selling here (sent or not yet) can be spent at once: the launcher adds it before taking what was spent
-    const earned = parts.reduce((n, p) => n + (p.earned || 0), 0) + (s.bench.earned || 0);
-    const gil = Math.max(0, card.gil + earned - pendingFor.reduce((n, p) => n + p.gil, 0) - (outbox?.craft?.gil || 0) - s.bench.gil - fishGil);
+    const applyGil = (balance: number, earned: number, spent: number) =>
+      Math.max(0, Math.min(999999999, balance + earned) - spent);
+    let gil = pendingFor.reduce((balance, p) => applyGil(balance, p.craft?.earned || 0, p.gil), card.gil);
+    if (outbox?.craft) gil = applyGil(gil, outbox.craft.earned || 0, outbox.craft.gil);
+    gil = applyGil(gil, s.bench.earned || 0, s.bench.gil + fishGil);
     return { world, skills: { skill, rank, bonus: gear.craft, ring: gear.ring }, keys: card.craft.keys, bags, gil,
       bench: JSON.parse(JSON.stringify(s.bench)), rebuy: s.rebuy, keep: s.keep, stopAtCap: !!s.stopCap,
       sellTo: s.sellTo === 'ah' && !world.ah ? null : s.sellTo || null,
@@ -522,6 +542,15 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
   const have = (id: number) => E.holding(x, id);
   const shelfCount = Object.values(save.bench.stock).reduce((n, v) => n + v, 0);
   const delivery = craftDelivery(pendingFor, outbox, save.bench);
+  const projection = (craft?: number) => {
+    const before = craft === undefined ? undefined : Math.round((card.crafts[E.CRAFTS[craft]]?.skill || 0) * 10);
+    const values: string[] = [];
+    if (craft !== undefined && before !== undefined && before !== x.skills.skill[craft]) {
+      values.push(`${E.CRAFTS[craft]} ${E.fmtSkill(before)}`);
+    }
+    if (card.gil !== x.gil) values.push(`${card.gil.toLocaleString()} gil`);
+    return values.length ? <T style={st.note}>Last sync · {values.join(' · ')}. Craftzilla includes pending changes.</T> : null;
+  };
 
   if (view === 'recipes') {
     const tab = save.tab;
@@ -568,6 +597,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
               <Btn small active={desynth} label="Desynthesis" onPress={() => { setDesynth(true); turnPage(0); }} />
             </View>
             <T style={st.note}>{E.CRAFTS[tab]} {E.fmtSkill(x.skills.skill[tab])} · {RANKS[x.skills.rank[tab]] || 'Amateur'} (cap {(x.skills.rank[tab] + 1) * 10}). Skill rises only on recipes above your level.</T>
+            {projection(tab)}
           </Win>
         </View>
         <View style={st.recipeTools}>
@@ -653,6 +683,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
           {stock.length ? <Btn label="Send everything home" onPress={() => { update((d) => { E.sendHome(d.bench); }); flush(); }} style={{ marginTop: 8 }} /> : null}
           {delivery.unsent ? <Btn label="Send now" onPress={() => flush()} style={{ marginTop: 8 }} /> : null}
           <T style={[st.note, { marginTop: 10 }]}>{delivery.message || 'No crafting changes waiting.'}</T>
+          {projection()}
         </Win>
       </ScrollView>
     );
@@ -678,6 +709,7 @@ export default function CraftScreen({ cardsHint, goMe, active = true }: { cardsH
         <Stat label="Gil" value={x.gil.toLocaleString()} />
         <Stat label="Crafted" value={String(save.total)} sub={save.total ? `${save.hq} HQ · ${save.breaks} failed` : undefined} />
       </View>
+      {projection(recipe?.craft)}
       <ToolGear game="craft" card={card} base={base} crafts={E.CRAFTS} locked={!!running} onBonus={setGear} />
       <Win title={recipe ? recipe.desynth ? `Desynthesis: ${recipe.name}` : `${recipe.name}${recipe.qty[0] > 1 ? ` x${recipe.qty[0]}` : ''}` : 'Craftzilla'} style={{ marginTop: 10 }}
         right={<Btn small label="Recipes ›" onPress={() => setView('recipes')} style={st.headBtn} />}>

@@ -87,6 +87,8 @@ export default function FishScreen({ cardsHint, goMe, active = true, visualsActi
   const fightTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const checked = useRef<Record<string, boolean>>({});
   const sendTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sendingFor = useRef(new Set<string>());
+  const saveFor = useRef<string | null>(null);
   const tackleBusy = useRef(false);
   const whoRef = useRef<string | null>(null);
   whoRef.current = who;
@@ -127,13 +129,19 @@ export default function FishScreen({ cardsHint, goMe, active = true, visualsActi
 
   // this character's saved fishing (per character, on this phone)
   useEffect(() => {
+    saveFor.current = null;
+    setLoadedFor(null);
+    setSending('');
     if (!who) return;
+    let cancelled = false;
     (async () => {
       const s = { ...fresh(), ...(await getJSON<Save>('fish.' + who, fresh())) };
+      if (cancelled || whoRef.current !== who) return;
       // (2026-12-12) a character that already has a tackle box on xiforever.com (another device of yours) got its
       // starter pack there: this device takes that box instead of a second pack
       if (!s.starter) {
         const box = await tackleGet(who).catch(() => ({} as any));
+        if (cancelled || whoRef.current !== who) return;
         if (box.ok && box.exists) s.starter = true;
       }
       if (!s.starter) {
@@ -145,12 +153,15 @@ export default function FishScreen({ cardsHint, goMe, active = true, visualsActi
       setView(s.zone ? 'spot' : 'where');
       setJSON('fish.' + who, s);
       saveRef.current = s;
+      saveFor.current = who;
       setLoadedFor(who);
     })();
+    return () => { cancelled = true; };
   }, [who]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const card = cards?.find((c) => c.name === who) || null;
   const update = (fn: (s: Save) => void) => {
+    if (!who || whoRef.current !== who || saveFor.current !== who) return;
     const s: Save = JSON.parse(JSON.stringify(saveRef.current));
     fn(s);
     saveRef.current = s;
@@ -213,33 +224,58 @@ export default function FishScreen({ cardsHint, goMe, active = true, visualsActi
 
   // ------------------------------------------------------------------ sending catches to the character
   const flush = useCallback(async () => {
-    const s = saveRef.current;
-    if (!who) return;
-    const u = s.unsent;
-    const hasNew = Object.keys(u.catches).length || u.skill || u.gil || u.gilFound || Object.keys(s.ownedUsed).length;
-    if (!s.outbox && !hasNew) return;
-    if (!s.outbox) {
-      update((d) => {
-        d.outbox = {
-          id: newId(), char: who,
-          catches: Object.entries(d.unsent.catches).map(([id, n]) => ({ item: Number(id), count: n, name: E.FISH[id]?.name || '' })),
-          skill: d.unsent.skill, gil: d.unsent.gil, gilFound: d.unsent.gilFound,
-          bait: Object.entries(d.ownedUsed).map(([id, n]) => ({ item: Number(id), count: n })),
-        };
-        d.unsent = { catches: {}, skill: 0, gil: 0, gilFound: 0 };
-        d.ownedUsed = {};
-      });
-    }
-    const out = saveRef.current.outbox!;
-    setSending('Sending to your character...');
-    const res = await sendReport(out);
-    if (res.ok) {
-      update((d) => { if (d.outbox?.id === out.id) d.outbox = null; });
-      setPending((p) => p.some((x) => x.id === out.id) ? p   // (2026-12-03) a /me answer may already list it
-        : [...p, { id: out.id, char: out.char, made: Date.now() / 1000, count: out.catches.reduce((n, c) => n + c.count, 0), skill: out.skill, gil: out.gil }]);
-      setSending('Sent. Delivery is queued until your world starts.');
-    } else {
-      setSending(res.offline ? 'Offline: your catches are kept and sent later.' : res.error || 'Not sent yet.');
+    const current = () => whoRef.current === who && saveFor.current === who;
+    if (!who || !current() || sendingFor.current.has(who)) return;
+    sendingFor.current.add(who);
+    try {
+      // Drain an old outbox first, then the catches that accumulated behind it.
+      for (let pass = 0; pass < 2 && current(); pass++) {
+        const s = saveRef.current;
+        const u = s.unsent;
+        const hasNew = Object.keys(u.catches).length || u.skill || u.gil || u.gilFound || Object.keys(s.ownedUsed).length;
+        if (!s.outbox && !hasNew) return;
+        if (!s.outbox) {
+          update((d) => {
+            d.outbox = {
+              id: newId(), char: who,
+              catches: Object.entries(d.unsent.catches).map(([id, n]) => ({ item: Number(id), count: n, name: E.FISH[id]?.name || '' })),
+              skill: d.unsent.skill, gil: d.unsent.gil, gilFound: d.unsent.gilFound,
+              bait: Object.entries(d.ownedUsed).map(([id, n]) => ({ item: Number(id), count: n })),
+            };
+            d.unsent = { catches: {}, skill: 0, gil: 0, gilFound: 0 };
+            d.ownedUsed = {};
+          });
+        }
+        const out = saveRef.current.outbox;
+        if (!out || out.char !== who) return;
+        setSending('Sending to your character...');
+        const res = await sendReport(out);
+        if (!current() || saveRef.current.outbox?.id !== out.id) return;
+        if (!res.ok) {
+          setSending(res.offline ? 'Offline. Your catches will be sent later.' : res.error || 'Not sent yet.');
+          return;
+        }
+        let queued = true;
+        if (res.again) {
+          // The service says "again" for both pending and already imported IDs.
+          const snapshot = await me();
+          if (!current() || saveRef.current.outbox?.id !== out.id) return;
+          if (!snapshot.cards || !Array.isArray(snapshot.pending)) {
+            setSending('Report received. Use Send now to recheck delivery when the armory is available.');
+            return;
+          }
+          queued = snapshot.pending.some(p => p.char === who && p.id === out.id);
+          setCards(snapshot.cards);
+          setPending(snapshot.pending);
+        } else {
+          setPending((p) => p.some((x) => x.id === out.id) ? p
+            : [...p, { id: out.id, char: out.char, made: Date.now() / 1000, count: out.catches.reduce((n, c) => n + c.count, 0), skill: out.skill, gil: out.gil }]);
+        }
+        update((d) => { d.outbox = null; });
+        setSending(queued ? 'Sent. Delivery is queued until your world starts.' : 'Your world already took this report.');
+      }
+    } finally {
+      sendingFor.current.delete(who);
     }
   }, [who]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -247,7 +283,7 @@ export default function FishScreen({ cardsHint, goMe, active = true, visualsActi
   // (2026-12-12, Hasuko) what was bought or used here goes to xiforever.com, and its answer is the stock (fishing/tackle.ts).
   // No answer (offline, an older xiforever.com, not paired): nothing changes here, and it is tried again later.
   const syncTackle = useCallback(async () => {
-    if (!who || tackleBusy.current || whoRef.current !== who) return;
+    if (!who || tackleBusy.current || whoRef.current !== who || saveFor.current !== who) return;
     tackleBusy.current = true;
     try {
       const s0 = saveRef.current;
@@ -483,7 +519,7 @@ export default function FishScreen({ cardsHint, goMe, active = true, visualsActi
     return () => sub.remove();
   }, []);
   useEffect(() => {
-    if (!who || !card || !spot || !rod) return;
+    if (!who || !card || !spot || !rod || loadedFor !== who) return;
     const s = saveRef.current;
     if (!s.auto?.on) return;
     const away = (Date.now() - s.auto.at) / 1000;
@@ -495,7 +531,7 @@ export default function FishScreen({ cardsHint, goMe, active = true, visualsActi
     quiet();
     clearScene(); // The old fight and result timers were cancelled. Never display them over the resumed cast.
     catchUp(Math.min(away, E.CATCHUP_HOURS * 3600));
-  }, [who, card, spot, rod, resume]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [who, card, spot, rod, resume, loadedFor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const resumeLive = () => {
     if (!live.current.bait) return;

@@ -86,8 +86,9 @@ export async function call(path: string, body?: unknown, timeoutMs = 20000): Pro
       signal: ctrl.signal,
     });
     const data = await res.json().catch(() => ({}));
-    if (res.status === 403) return { error: data.error || 'This phone is not paired.', unpaired: true };
-    if (!res.ok && !data.error) data.error = `xiforever.com answered ${res.status}.`;
+    if (res.status === 403) return { error: data?.error || 'This phone is not paired.', unpaired: true };
+    if (!res.ok) return { error: data?.error || `xiforever.com answered ${res.status}.` };
+    if (!data || typeof data !== 'object') return { error: 'The armory sent an unreadable response.' };
     return data;
   } catch {
     return { error: "Can't reach xiforever.com. Check your connection.", offline: true };
@@ -133,8 +134,27 @@ export type Report = { id: string; char: string; catches: { item: number; count:
   tetra?: { gil: number; wins: number; played: number; upgrades: { uid: number; id: number; type: string }[] };
   craft?: CraftPart; market?: MarketOrders };
 
+// Older hubs clip each catch row to 999 and bait row to 9999. Split rows, not
+// reports, so a retry uses the same ID and applies skill and gil only once.
+function reportRows<T extends { count: number }>(rows: T[], limit: number, perRow: number): T[] | null {
+  const parts: T[] = [];
+  for (const row of rows) {
+    const n = row.count;
+    if (!Number.isSafeInteger(n) || n < 1 || n > (limit - parts.length) * perRow) return null;
+    for (let left = n; left > 0; left -= perRow) {
+      parts.push({ ...row, count: Math.min(left, perRow) });
+    }
+  }
+  return parts;
+}
+
 export async function sendReport(r: Report): Promise<{ ok?: boolean; again?: boolean; error?: string; offline?: boolean }> {
-  return call('/fish', r);
+  const catches = reportRows(r.catches, 300, 999);
+  const bait = reportRows(r.bait, 40, 9999);
+  if (!catches || !bait) {
+    return { error: 'The catch or bait list is invalid or too large. Keep your app data and contact support.' };
+  }
+  return call('/fish', { ...r, catches, bait });
 }
 
 // (2026-12-10) Recruits (bot players that belong to one of your characters): their own merit points and merits, as the
