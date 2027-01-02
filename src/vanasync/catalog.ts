@@ -21,7 +21,7 @@ export type Track = {
 // A cover IS under its album's id: assets/vanasync/<album id>/cover.webp. tests/catalog.test.cjs pins all of this.
 // (2026-12-25) Vana After Hours is A007, the next unused id; its audio is in its own folder, A007/.
 // (2026-12-26) The Dunes is A008, the next one; its audio is in A008/. (2026-12-27) Boss Chronicles Vol. 01 is A009.
-// (2026-12-30) Before the World Awoke is A010, its audio in A010/.
+// (2026-12-30) Before the World Awoke is A010, its audio in A010/. (2027-01-01) ÆTHERIS is A011.
 // No saved preference names an album (session.ts keeps song ids only), so the app has nothing to move over.
 // (2026-12-26, J's Title and Artist Consistency handoff of 25 Dec) Titles, artists and album names are the ones J
 // approved (his YouTube titles), the same as the PC player's catalog.json: the album is its own field and no longer
@@ -249,6 +249,13 @@ export const albums = [
     { no: 5, id: "383b64b9ceb3cb8d60e0b5939d074696", title: "The Shore That Waited — 帰る場所 (Piano Reprise)", artist: "J-NULL × NØX", aliases: ["The Shore That Waited", "帰る場所", "Concert Grand Piano", "Piano Reprise"],
       ownArt: require('../../assets/vanasync/A010/383b64b9ceb3cb8d60e0b5939d074696.webp'),
       source: require('../../assets/vanasync/A010/05.mp3') },
+  ]),
+  // (2027-01-01, J-NULL and NØX's ÆTHERIS handoff v1.1) An album of its own, with the first of five planned hymns; the others
+  // join it, in order, when they are released. In Radio, as on the PC (VanaSync 0.24.0). The handoff's MP3, unchanged.
+  release('A011', "ÆTHERIS — Hymns Before the Sky", require('../../assets/vanasync/A011/cover.webp'), [
+    { no: 1, id: "dbb1ae0403b68fffff70866353ec7a4d", title: "Breath | O-ma — ÆTHERIS Hymn I", artist: "DISSØNANCE", aliases: ["Breath", "O-ma", "AETHERIS"],
+      ownArt: require('../../assets/vanasync/A011/dbb1ae0403b68fffff70866353ec7a4d.webp'),
+      source: require('../../assets/vanasync/A011/01.mp3') },
   ]),
   release('L001', "FFXI Forever Offline — Launcher Collection", require('../../assets/vanasync/L001/cover.jpg'), [
     { no: 1, id: "b5cb4f53b14795169ac161cfc001e82e", title: "Beyond the Veil (Launcher Version)", artist: "JØ", sourceId: "beyond_the_veil",
